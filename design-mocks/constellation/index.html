@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Constellation — Harness Config Adapter Design Mock</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+            serif: ['Instrument Serif', 'Georgia', 'serif']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      background-color: #06080d;
+      background-image:
+        radial-gradient(60% 42% at 50% -10%, rgba(99, 102, 241, 0.16), transparent 70%),
+        radial-gradient(35% 30% at 88% 8%, rgba(45, 212, 191, 0.08), transparent 70%);
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+      -webkit-font-smoothing: antialiased;
+    }
+    .glass-panel {
+      background: linear-gradient(180deg, rgba(16, 20, 31, 0.78) 0%, rgba(11, 14, 22, 0.86) 100%);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .hairline-card {
+      background: rgba(15, 19, 30, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.065);
+      transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
+    }
+    .hairline-card:hover {
+      background: rgba(20, 26, 40, 0.78);
+      border-color: rgba(255, 255, 255, 0.12);
+    }
+    .hairline-card.is-selected {
+      background: linear-gradient(90deg, rgba(99, 102, 241, 0.14) 0%, rgba(17, 22, 36, 0.85) 100%);
+      border-color: rgba(129, 140, 248, 0.42);
+      box-shadow: inset 2px 0 0 0 #818cf8;
+    }
+    .tabular { font-variant-numeric: tabular-nums; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.18); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.32); }
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+    .pulse-soft { animation: pulseSoft 2.4s ease-in-out infinite; }
+  </style>
+</head>
+<body class="text-slate-100 h-screen overflow-hidden flex flex-col select-none">
+
+  <!-- TOP SPATIAL HARNESS RIBBON -->
+  <header class="shrink-0 px-4 pt-3 pb-2.5 border-b border-white/[0.06] bg-[#07090f]/80 backdrop-blur-xl z-20">
+    <div class="flex items-center justify-between gap-4">
+      <!-- Brand + Gallery Back -->
+      <div class="flex items-center gap-3 shrink-0">
+        <a href="../index.html" class="group flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-white/[0.07] bg-white/[0.02] hover:bg-white/[0.06] text-[11px] text-slate-400 hover:text-white transition-colors">
+          <svg class="w-3.5 h-3.5 transition-transform group-hover:-translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+          Gallery
+        </a>
+        <div class="flex items-center gap-2.5">
+          <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500/30 to-teal-400/20 border border-indigo-400/30 flex items-center justify-center shadow-inner">
+            <svg class="w-4 h-4 text-indigo-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="3"/><circle cx="12" cy="4" r="1.5"/><circle cx="19" cy="16" r="1.5"/><circle cx="5" cy="16" r="1.5"/>
+              <path stroke-linecap="round" d="M12 5.5V9M17.7 15.2 14.6 13.5M6.3 15.2 9.4 13.5"/>
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-semibold tracking-tight text-white">Constellation</span>
+              <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[0.05] text-slate-400 border border-white/[0.06]">~/.agents</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Spatial Harness Pills (One Harness at a Time Spotlight) -->
+      <div id="harness-strip" class="flex items-center gap-1.5 overflow-x-auto py-0.5 no-scrollbar">
+        <!-- Populated by JS -->
+      </div>
+
+      <!-- Right Global Actions -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="reset-demo-btn" class="px-2.5 py-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.07] text-[11px] text-slate-400 hover:text-white transition-colors">
+          Reset demo
+        </button>
+        <button id="cmdk-btn" class="hidden xl:flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.07] text-[11px] text-slate-400 transition-colors">
+          <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="m20 20-3.5-3.5"/></svg>
+          <span>Jump to asset...</span>
+          <kbd class="font-mono text-[10px] px-1 py-0.5 rounded bg-white/[0.06] text-slate-400">⌘K</kbd>
+        </button>
+        <button id="open-sync-btn" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold shadow-lg shadow-indigo-500/20 transition-all">
+          <span class="w-1.5 h-1.5 rounded-full bg-amber-300 pulse-soft"></span>
+          <span>Sync Preview</span>
+          <span class="tabular text-[10px] px-1.5 py-0.5 rounded-full bg-black/25 font-mono">2</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 3-PANE SPATIAL WORKSPACE -->
+  <div class="flex-1 min-h-0 flex">
+
+    <!-- PANE 1: LEFT CATEGORY + NESTED GROUP TREE -->
+    <aside class="w-[248px] shrink-0 border-r border-white/[0.06] bg-[#080b12]/70 flex flex-col">
+      <!-- Category Switcher -->
+      <div class="p-3 border-b border-white/[0.06]">
+        <div class="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500 px-1.5 mb-2">Configuration</div>
+        <nav id="category-nav" class="space-y-0.5">
+          <!-- Populated by JS -->
+        </nav>
+      </div>
+
+      <!-- Nested Virtual Groups Tree -->
+      <div class="flex-1 overflow-y-auto p-3">
+        <div class="flex items-center justify-between px-1.5 mb-2">
+          <span class="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">Nested Groups</span>
+          <button title="New group" class="p-1 rounded-md text-slate-500 hover:text-indigo-300 hover:bg-white/[0.05] transition-colors">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+        <div id="group-tree" class="space-y-0.5 text-xs">
+          <!-- Populated by JS -->
+        </div>
+
+        <!-- Secondary Sources -->
+        <div class="mt-5 pt-4 border-t border-white/[0.06] space-y-1">
+          <div class="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500 px-1.5 mb-1.5">Sources & Hygiene</div>
+          <button class="w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-xs text-slate-400 hover:text-slate-200 hover:bg-white/[0.04] transition-colors">
+            <span class="flex items-center gap-2">
+              <svg class="w-3.5 h-3.5 text-sky-400/80" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 7h10v10M7 17 17 7"/></svg>
+              Cloned Git Repos
+            </span>
+            <span class="tabular text-[10px] px-1.5 py-0.5 rounded bg-white/[0.05] text-slate-400">1</span>
+          </button>
+          <button class="w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-xs text-slate-400 hover:text-slate-200 hover:bg-white/[0.04] transition-colors">
+            <span class="flex items-center gap-2">
+              <svg class="w-3.5 h-3.5 text-amber-400/80" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+              Found in Harnesses
+            </span>
+            <span class="tabular text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/25">1</span>
+          </button>
+          <button class="w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-xs text-slate-500 hover:text-slate-300 hover:bg-white/[0.04] transition-colors">
+            <span class="flex items-center gap-2">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A9.8 9.8 0 0 1 12 5c5 0 9 4 10 7a11.7 11.7 0 0 1-1.7 2.8M6.6 6.6A11.3 11.3 0 0 0 2 12c1 3 5 7 10 7 1.6 0 3.1-.4 4.4-1"/></svg>
+              Hidden & Defaults
+            </span>
+            <span class="tabular text-[10px] text-slate-500">4</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Bottom Status Footer -->
+      <div class="p-3 border-t border-white/[0.06] flex items-center justify-between text-[11px] text-slate-400">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span>Auto-sync on</span>
+        </div>
+        <button class="px-2 py-1 rounded-md hover:bg-white/[0.06] text-slate-400 hover:text-white transition-colors">Settings</button>
+      </div>
+    </aside>
+
+    <!-- PANE 2: CENTER CALM CONFIGURATION CANVAS -->
+    <main class="flex-1 min-w-0 flex flex-col overflow-hidden">
+      <!-- Spotlight Harness Context Banner -->
+      <div id="harness-banner" class="shrink-0 px-6 py-3.5 border-b border-white/[0.06] bg-gradient-to-r from-amber-500/[0.07] via-indigo-500/[0.05] to-transparent">
+        <!-- Populated by JS -->
+      </div>
+
+      <!-- Toolbar: Breadcrumb + Density + Multi-select hint -->
+      <div class="shrink-0 px-6 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.05]">
+        <div class="flex items-center gap-2 min-w-0">
+          <h1 id="canvas-title" class="text-sm font-semibold text-white tracking-tight">All Skills</h1>
+          <span id="canvas-count" class="tabular text-[11px] px-2 py-0.5 rounded-full bg-white/[0.05] text-slate-400 border border-white/[0.06]">12 items</span>
+          <span class="hidden md:inline text-[11px] text-slate-500 ml-1">· Shift+Click to multi-select & drag into groups</span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <div id="density-switcher" class="inline-flex items-center rounded-lg bg-white/[0.03] border border-white/[0.07] p-0.5 text-[11px]">
+            <button data-density="compact" class="density-btn px-2.5 py-1 rounded-md font-medium transition-colors">Compact</button>
+            <button data-density="normal" class="density-btn px-2.5 py-1 rounded-md font-medium transition-colors">Normal</button>
+            <button data-density="expanded" class="density-btn px-2.5 py-1 rounded-md font-medium transition-colors">Expanded</button>
+          </div>
+          <button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.11] border border-white/[0.09] text-xs font-medium text-white transition-colors">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
+            New Skill
+          </button>
+        </div>
+      </div>
+
+      <!-- Scrollable Asset List -->
+      <div id="asset-list" class="flex-1 overflow-y-auto px-6 py-4 space-y-2">
+        <!-- Populated by JS -->
+      </div>
+    </main>
+
+    <!-- PANE 3: RIGHT CONTEXTUAL INSPECTOR, DIFF & LIVE SYNC RAIL -->
+    <aside class="w-[410px] shrink-0 border-l border-white/[0.06] bg-[#090c14]/85 backdrop-blur-xl flex flex-col">
+      <!-- Inspector Tabs -->
+      <div class="shrink-0 px-4 pt-3 pb-2.5 border-b border-white/[0.06] flex items-center justify-between gap-2">
+        <div class="inline-flex items-center gap-1 bg-white/[0.03] border border-white/[0.07] rounded-lg p-0.5 text-[11px]">
+          <button data-rtab="diff" class="rtab-btn px-2.5 py-1 rounded-md font-medium transition-colors flex items-center gap-1.5">
+            <span>Compare</span>
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+          </button>
+          <button data-rtab="preview" class="rtab-btn px-2.5 py-1 rounded-md font-medium transition-colors">Markdown</button>
+          <button data-rtab="sync" class="rtab-btn px-2.5 py-1 rounded-md font-medium transition-colors flex items-center gap-1.5">
+            <span>Sync Plan</span>
+            <span class="tabular text-[10px] px-1.5 py-0.2 rounded-full bg-indigo-500/25 text-indigo-300">2</span>
+          </button>
+        </div>
+        <span class="text-[10px] font-mono text-slate-500">In-place rail</span>
+      </div>
+
+      <!-- Inspector Body -->
+      <div id="inspector-body" class="flex-1 overflow-y-auto p-4 space-y-4">
+        <!-- Populated by JS -->
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- COMMAND PALETTE MODAL (⌘K) -->
+  <div id="cmdk-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-start justify-center pt-24 px-4">
+    <div class="w-full max-w-lg glass-panel rounded-2xl shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-white/[0.07] flex items-center gap-2.5">
+        <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="m20 20-3.5-3.5"/></svg>
+        <input id="cmdk-input" type="text" placeholder="Jump to any skill, harness, group, or action..." class="flex-1 bg-transparent text-sm text-white placeholder:text-slate-500 focus:outline-none" />
+        <kbd class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-400">ESC</kbd>
+      </div>
+      <div class="p-2 space-y-1 text-xs">
+        <div class="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Suggested Scenario Steps</div>
+        <button data-cmd="opencode-diff" class="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-indigo-500/15 text-left text-slate-200 transition-colors">
+          <span>Compare <strong>feature-workflow</strong> in OpenCode vs Central</span>
+          <span class="text-[10px] text-amber-300">Conflict</span>
+        </button>
+        <button data-cmd="sync-plan" class="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-indigo-500/15 text-left text-slate-200 transition-colors">
+          <span>Preview sync changes for <strong>Claude Code</strong> &amp; <strong>Codex CLI</strong></span>
+          <span class="text-[10px] text-indigo-300">2 changes</span>
+        </button>
+        <button data-cmd="all-harnesses" class="w-full flex items-center justify-between px-3 py-2 rounded-lg hover:bg-indigo-500/15 text-left text-slate-200 transition-colors">
+          <span>Switch spotlight to <strong>All Harnesses (6 active)</strong></span>
+          <span class="text-[10px] text-slate-400">Overview</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const HARNESSES = [
+      { id: 'all', name: 'All Harnesses', count: '6 active', path: '~/.agents', status: 'warn', badge: '1 diverging' },
+      { id: 'opencode', name: 'OpenCode', count: '18/19', path: '~/.config/opencode', status: 'warn', badge: '1 local copy' },
+      { id: 'claude', name: 'Claude Code', count: '18/19', path: '~/.claude', status: 'pending', badge: '1 create' },
+      { id: 'codex', name: 'Codex CLI', count: '19/19', path: '~/.codex', status: 'ok', badge: 'Linked' },
+      { id: 'gemini', name: 'Gemini CLI', count: '19/19', path: '~/.gemini', status: 'ok', badge: 'Linked' },
+      { id: 'antigravity', name: 'Antigravity', count: '19/19', path: '~/.gemini/antigravity', status: 'ok', badge: 'Linked' }
+    ];
+
+    const CATEGORIES = [
+      { id: 'skills', label: 'Skills', count: 12 },
+      { id: 'instructions', label: 'Instructions', count: 3 },
+      { id: 'agents', label: 'Agents', count: 4 },
+      { id: 'mcps', label: 'MCP Servers', count: 5 },
+      { id: 'plugins', label: 'Plugins', count: 2 }
+    ];
+
+    const GROUPS = [
+      { id: 'all', name: 'All Skills', depth: 0, count: 12 },
+      { id: 'workflow', name: 'Workflow', depth: 0, count: 2 },
+      { id: 'workflow-core', name: 'Core Delivery', depth: 1, count: 1 },
+      { id: 'slack', name: 'Slack', depth: 0, count: 5 },
+      { id: 'slack-cli', name: 'API & CLI', depth: 1, count: 3 },
+      { id: 'opencli', name: 'OpenCLI', depth: 0, count: 4 },
+      { id: 'ungrouped', name: 'Ungrouped', depth: 0, count: 1 }
+    ];
+
+    const SKILLS = [
+      {
+        id: 'feature-workflow',
+        name: 'Feature workflow',
+        origin: 'local',
+        group: 'workflow-core',
+        enabled: true,
+        desc: 'Delegate a feature or fix, verify it in an isolated Git worktree, and deliver it in the original checkout on local main.',
+        perHarness: {
+          opencode: { state: 'diverged', label: 'Local Copy · Diverges' },
+          claude: { state: 'create', label: 'Create link' },
+          codex: { state: 'synced', label: 'Already linked' },
+          gemini: { state: 'synced', label: 'Already linked' },
+          antigravity: { state: 'synced', label: 'Already linked' }
+        }
+      },
+      {
+        id: 'block-kit',
+        name: 'block-kit',
+        origin: 'local',
+        group: 'slack',
+        enabled: true,
+        desc: 'Build or validate Block Kit layouts for Slack messages, modals, and Home tabs.',
+        perHarness: { opencode: { state: 'synced', label: 'Linked' }, claude: { state: 'synced', label: 'Linked' }, codex: { state: 'synced', label: 'Linked' } }
+      },
+      {
+        id: 'create-slack-app',
+        name: 'create-slack-app',
+        origin: 'local',
+        group: 'slack',
+        enabled: true,
+        desc: 'Scaffold or bootstrap a new Slack app or agent from scratch with the Slack CLI.',
+        perHarness: { opencode: { state: 'synced', label: 'Linked' }, claude: { state: 'synced', label: 'Linked' }, codex: { state: 'synced', label: 'Linked' } }
+      },
+      {
+        id: 'hf-cli',
+        name: 'hf-cli',
+        origin: 'local',
+        group: 'ungrouped',
+        enabled: true,
+        desc: 'Download, upload, and manage Hugging Face Hub models, datasets, and Spaces.',
+        perHarness: { opencode: { state: 'synced', label: 'Linked' }, claude: { state: 'synced', label: 'Linked' }, codex: { state: 'synced', label: 'Linked' } }
+      },
+      {
+        id: 'opencli-adapter-author',
+        name: 'opencli-adapter-author',
+        origin: 'jackwener-opencli',
+        group: 'opencli',
+        enabled: true,
+        desc: 'Build or improve an OpenCLI JS adapter using observed site behavior and browser APIs.',
+        perHarness: { opencode: { state: 'synced', label: 'Linked' }, claude: { state: 'synced', label: 'Linked' }, codex: { state: 'synced', label: 'Linked' } }
+      },
+      {
+        id: 'opencli-autofix',
+        name: 'opencli-autofix',
+        origin: 'jackwener-opencli',
+        group: 'opencli',
+        enabled: true,
+        desc: 'Automatically diagnose and fix broken OpenCLI adapters when commands fail.',
+        perHarness: { opencode: { state: 'synced', label: 'Linked' }, claude: { state: 'synced', label: 'Linked' }, codex: { state: 'synced', label: 'Linked' } }
+      },
+      {
+        id: 'opencli-browser',
+        name: 'opencli-browser',
+        origin: 'jackwener-opencli',
+        group: 'opencli',
+        enabled: false,
+        desc: 'Drive Chrome with OpenCLI to inspect pages, interact with logged-in sites, and capture API evidence.',
+        perHarness: { opencode: { state: 'disabled', label: 'Disabled' }, claude: { state: 'disabled', label: 'Disabled' }, codex: { state: 'disabled', label: 'Disabled' } }
+      },
+      {
+        id: 'slack-api',
+        name: 'slack-api',
+        origin: 'local',
+        group: 'slack-cli',
+        enabled: true,
+        desc: 'Look up Slack Web API methods, OAuth scopes, and token requirements.',
+        perHarness: { opencode: { state: 'synced', label: 'Linked' }, claude: { state: 'synced', label: 'Linked' }, codex: { state: 'synced', label: 'Linked' } }
+      }
+    ];
+
+    const state = {
+      harnessId: 'opencode',
+      category: 'skills',
+      groupId: 'all',
+      density: 'normal',
+      selectedSkillId: 'feature-workflow',
+      rightTab: 'diff',
+      openCodeChoice: 'unresolved', // 'unresolved' | 'keep-local' | 'replace'
+      showUpToDate: false,
+      syncFilter: 'all'
+    };
+
+    function renderHarnessStrip() {
+      const el = document.getElementById('harness-strip');
+      el.innerHTML = HARNESSES.map((h) => {
+        const active = state.harnessId === h.id;
+        const dotColor =
+          h.status === 'warn' && state.openCodeChoice === 'unresolved'
+            ? 'bg-amber-400'
+            : h.status === 'pending'
+              ? 'bg-indigo-400'
+              : 'bg-emerald-400';
+        return `
+          <button data-harness="${h.id}" class="harness-pill flex items-center gap-2 px-2.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all border ${
+            active
+              ? 'bg-white/[0.10] text-white border-indigo-400/50 shadow-sm shadow-indigo-500/15'
+              : 'bg-white/[0.02] text-slate-400 hover:text-slate-200 border-white/[0.06] hover:border-white/[0.12]'
+          }">
+            <span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span>
+            <span>${h.name}</span>
+            <span class="tabular text-[10px] font-mono ${active ? 'text-indigo-200' : 'text-slate-500'}">${h.count}</span>
+          </button>
+        `;
+      }).join('');
+
+      el.querySelectorAll('.harness-pill').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.harnessId = btn.dataset.harness;
+          renderAll();
+        });
+      });
+    }
+
+    function renderCategoryNav() {
+      const el = document.getElementById('category-nav');
+      el.innerHTML = CATEGORIES.map((c) => {
+        const active = state.category === c.id;
+        return `
+          <button data-cat="${c.id}" class="cat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+            active
+              ? 'bg-indigo-500/15 text-white border border-indigo-400/25'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04] border border-transparent'
+          }">
+            <span>${c.label}</span>
+            <span class="tabular text-[10px] font-mono ${active ? 'text-indigo-300' : 'text-slate-500'}">${c.count}</span>
+          </button>
+        `;
+      }).join('');
+
+      el.querySelectorAll('.cat-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.category = btn.dataset.cat;
+          renderAll();
+        });
+      });
+    }
+
+    function renderGroupTree() {
+      const el = document.getElementById('group-tree');
+      el.innerHTML = GROUPS.map((g) => {
+        const active = state.groupId === g.id;
+        const pad = g.depth > 0 ? 'pl-6 border-l border-white/[0.08] ml-3' : 'pl-2';
+        return `
+          <button data-group="${g.id}" class="grp-btn w-full flex items-center justify-between pr-2 py-1.5 rounded-lg transition-colors ${pad} ${
+            active
+              ? 'bg-white/[0.08] text-white font-medium'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.03]'
+          }">
+            <span class="flex items-center gap-2 truncate">
+              <svg class="w-3.5 h-3.5 shrink-0 ${active ? 'text-indigo-400' : 'text-slate-500'}" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/>
+              </svg>
+              <span class="truncate">${g.name}</span>
+            </span>
+            <span class="tabular text-[10px] font-mono text-slate-500">${g.count}</span>
+          </button>
+        `;
+      }).join('');
+
+      el.querySelectorAll('.grp-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.groupId = btn.dataset.group;
+          renderAll();
+        });
+      });
+    }
+
+    function renderBanner() {
+      const el = document.getElementById('harness-banner');
+      const h = HARNESSES.find((x) => x.id === state.harnessId) || HARNESSES[0];
+      const showAlert = (state.harnessId === 'opencode' || state.harnessId === 'all') && state.openCodeChoice === 'unresolved';
+      const resolvedLabel =
+        state.openCodeChoice === 'keep-local'
+          ? 'OpenCode local copy preserved · Ready to preview Claude Code & Codex'
+          : state.openCodeChoice === 'replace'
+            ? 'OpenCode replaced with Central link · Ready to sync'
+            : 'All linked assets healthy';
+      el.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="text-sm font-semibold text-white">${h.name}</div>
+            <span class="text-[11px] font-mono text-slate-400 px-2 py-0.5 rounded bg-white/[0.04] border border-white/[0.06] truncate">${h.path}</span>
+            ${
+              showAlert
+                ? `<span class="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-200 border border-amber-400/30">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                    Local copy of feature-workflow differs from Central
+                  </span>`
+                : `<span class="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/25">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                    ${resolvedLabel}
+                  </span>`
+            }
+          </div>
+          <div class="flex items-center gap-2 text-[11px]">
+            <button id="banner-compare-btn" class="px-2.5 py-1 rounded-md bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 border border-white/[0.08] transition-colors">
+              ${showAlert ? 'Inspect Diff →' : 'Open Sync Plan →'}
+            </button>
+          </div>
+        </div>
+      `;
+      document.getElementById('banner-compare-btn').addEventListener('click', () => {
+        state.selectedSkillId = 'feature-workflow';
+        state.rightTab = showAlert ? 'diff' : 'sync';
+        renderAll();
+      });
+    }
+
+    function renderAssetList() {
+      const list = document.getElementById('asset-list');
+      const filtered = SKILLS.filter((s) => {
+        if (state.groupId === 'all') return true;
+        if (state.groupId === 'workflow') return s.group.startsWith('workflow');
+        if (state.groupId === 'slack') return s.group.startsWith('slack');
+        return s.group === state.groupId;
+      });
+
+      const grp = GROUPS.find((g) => g.id === state.groupId);
+      document.getElementById('canvas-title').textContent = grp ? grp.name : 'All Skills';
+      document.getElementById('canvas-count').textContent = `${filtered.length} items`;
+
+      document.querySelectorAll('.density-btn').forEach((btn) => {
+        const active = btn.dataset.density === state.density;
+        btn.className = `density-btn px-2.5 py-1 rounded-md font-medium transition-colors ${
+          active ? 'bg-indigo-500/20 text-indigo-200 border border-indigo-400/30' : 'text-slate-400 hover:text-slate-200 border border-transparent'
+        }`;
+      });
+
+      list.innerHTML = filtered.map((skill) => {
+        const selected = skill.id === state.selectedSkillId;
+        const hKey = state.harnessId === 'all' ? 'opencode' : state.harnessId;
+        const hInfo = skill.perHarness[hKey] || { state: 'synced', label: 'Linked' };
+        const isDiverged = skill.id === 'feature-workflow' && state.openCodeChoice === 'unresolved' && (state.harnessId === 'opencode' || state.harnessId === 'all');
+        const isPreserved = skill.id === 'feature-workflow' && state.openCodeChoice === 'keep-local' && (state.harnessId === 'opencode' || state.harnessId === 'all');
+
+        const statusPill = isDiverged
+          ? `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-200 border border-amber-400/30 shrink-0">OpenCode Local Copy</span>`
+          : isPreserved
+            ? `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-700/80 text-slate-200 border border-white/15 shrink-0">Local copy preserved</span>`
+            : hInfo.state === 'create'
+              ? `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-400/25 shrink-0">Create link</span>`
+              : skill.enabled
+                ? `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300/90 border border-emerald-500/20 shrink-0">Already linked</span>`
+                : `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 shrink-0">Disabled</span>`;
+
+        const padClass = state.density === 'compact' ? 'px-3.5 py-2' : state.density === 'expanded' ? 'p-4' : 'px-4 py-3';
+        const descBlock = state.density === 'compact'
+          ? `<span class="text-[11px] text-slate-500 truncate min-w-0 flex-1 hidden lg:inline">— ${skill.desc}</span>`
+          : `<p class="text-xs text-slate-400 mt-1 leading-relaxed ${state.density === 'normal' ? 'line-clamp-1' : ''}">${skill.desc}</p>`;
+
+        return `
+          <div data-skill="${skill.id}" class="skill-row hairline-card rounded-xl ${padClass} cursor-pointer ${selected ? 'is-selected' : ''} ${!skill.enabled ? 'opacity-60' : ''}">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                <span class="text-xs font-semibold text-white whitespace-nowrap shrink-0">${skill.name}</span>
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[0.05] text-slate-400 shrink-0">${skill.origin}</span>
+                ${statusPill}
+                ${state.density === 'compact' ? descBlock : ''}
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button data-toggle="${skill.id}" type="button" class="toggle-btn relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${skill.enabled ? 'bg-indigo-500' : 'bg-slate-700'}">
+                  <span class="inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${skill.enabled ? 'translate-x-4.5' : 'translate-x-1'}"></span>
+                </button>
+              </div>
+            </div>
+            ${state.density !== 'compact' ? descBlock : ''}
+          </div>
+        `;
+      }).join('');
+
+      list.querySelectorAll('.skill-row').forEach((row) => {
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('.toggle-btn')) return;
+          state.selectedSkillId = row.dataset.skill;
+          renderAll();
+        });
+      });
+
+      list.querySelectorAll('.toggle-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const skill = SKILLS.find((s) => s.id === btn.dataset.toggle);
+          if (skill) {
+            skill.enabled = !skill.enabled;
+            renderAll();
+          }
+        });
+      });
+    }
+
+    function renderInspector() {
+      document.querySelectorAll('.rtab-btn').forEach((btn) => {
+        const active = btn.dataset.rtab === state.rightTab;
+        btn.className = `rtab-btn px-2.5 py-1 rounded-md font-medium transition-colors flex items-center gap-1.5 ${
+          active ? 'bg-indigo-500/20 text-indigo-100 border border-indigo-400/30' : 'text-slate-400 hover:text-slate-200 border border-transparent'
+        }`;
+      });
+
+      const body = document.getElementById('inspector-body');
+      const skill = SKILLS.find((s) => s.id === state.selectedSkillId) || SKILLS[0];
+
+      if (state.rightTab === 'diff') {
+        const badgeClass =
+          state.openCodeChoice === 'replace'
+            ? 'bg-emerald-500/15 text-emerald-300'
+            : state.openCodeChoice === 'keep-local'
+              ? 'bg-slate-700/80 text-slate-200 border border-white/15'
+              : 'bg-amber-500/15 text-amber-200 border border-amber-400/30';
+        const badgeText =
+          state.openCodeChoice === 'replace'
+            ? 'Replaced · Linked'
+            : state.openCodeChoice === 'keep-local'
+              ? 'Local copy preserved'
+              : 'OpenCode Diverges';
+
+        body.innerHTML = `
+          <div class="space-y-3">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="text-sm font-semibold text-white">${skill.name}</h2>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded-full ${badgeClass}">${badgeText}</span>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-1">
+                Comparing <span class="font-mono text-slate-300">~/.config/opencode/skills/feature-workflow</span> against Central.
+              </p>
+            </div>
+
+            <!-- Inline Diff Block (Shared Demo Script) -->
+            <div class="rounded-xl border border-white/[0.08] bg-[#06080d] overflow-hidden font-mono text-[11px] leading-relaxed">
+              <div class="px-3 py-1.5 bg-white/[0.03] border-b border-white/[0.06] flex items-center justify-between text-[10px] text-slate-400">
+                <span>SKILL.md · 1 local addition</span>
+                <span>Central vs OpenCode</span>
+              </div>
+              <div class="p-3 space-y-1.5">
+                <div class="text-slate-500">  ## Delivery Checklist</div>
+                <div class="px-2 py-1 rounded bg-white/[0.03] text-slate-200 border-l-2 border-slate-600">  - Run tests before merging.</div>
+                <div class="px-2 py-1 rounded bg-amber-500/15 text-amber-200 border-l-2 border-amber-400">+ - Attach a screenshot for UI changes. <span class="text-[10px] text-amber-300/70">(OpenCode local)</span></div>
+              </div>
+            </div>
+
+            <!-- Action Cluster -->
+            <div class="space-y-2 pt-1">
+              <button id="keep-local-btn" class="w-full py-2 px-3 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold transition-colors shadow-lg shadow-indigo-500/20">
+                ${state.openCodeChoice === 'keep-local' ? '✓ Keeping OpenCode Local Copy' : 'Keep Local (Preserve OpenCode Copy)'}
+              </button>
+              <div class="grid grid-cols-2 gap-2">
+                <button id="resolve-replace-btn" class="py-1.5 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] text-slate-200 transition-colors">
+                  ${state.openCodeChoice === 'replace' ? '✓ Replaced' : 'Backup & Replace'}
+                </button>
+                <button class="py-1.5 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] text-slate-300 hover:text-white transition-colors">
+                  Adopt into Central
+                </button>
+              </div>
+            </div>
+
+            <!-- Next Step Callout -->
+            <div class="rounded-xl border border-indigo-400/20 bg-indigo-500/[0.07] p-3 flex items-center justify-between gap-3">
+              <div class="text-[11px] text-indigo-100">
+                <div class="font-semibold">Next: Preview Sync Plan</div>
+                <div class="text-indigo-200/70 mt-0.5">Claude Code (create link), Codex (already linked), OpenCode (preserved)</div>
+              </div>
+              <button id="goto-sync-btn" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-indigo-500/25 hover:bg-indigo-500/40 text-indigo-100 text-[11px] font-semibold transition-colors">
+                Preview →
+              </button>
+            </div>
+          </div>
+        `;
+        document.getElementById('keep-local-btn').addEventListener('click', () => {
+          state.openCodeChoice = 'keep-local';
+          state.rightTab = 'sync';
+          renderAll();
+        });
+        document.getElementById('resolve-replace-btn').addEventListener('click', () => {
+          state.openCodeChoice = 'replace';
+          renderAll();
+        });
+        document.getElementById('goto-sync-btn').addEventListener('click', () => {
+          state.rightTab = 'sync';
+          renderAll();
+        });
+        return;
+      }
+
+      if (state.rightTab === 'preview') {
+        body.innerHTML = `
+          <div class="space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-white font-mono">${skill.id}/SKILL.md</span>
+              <div class="inline-flex rounded-md bg-white/[0.04] border border-white/[0.07] p-0.5 text-[10px]">
+                <span class="px-2 py-0.5 rounded bg-indigo-500/25 text-indigo-200 font-medium">Preview</span>
+                <span class="px-2 py-0.5 text-slate-400">Split</span>
+                <span class="px-2 py-0.5 text-slate-400">Edit</span>
+              </div>
+            </div>
+            <div class="rounded-xl border border-indigo-400/20 bg-indigo-950/20 p-3 font-mono text-[11px] text-indigo-200/90 space-y-0.5">
+              <div>name: ${skill.name}</div>
+              <div>origin: ${skill.origin}</div>
+            </div>
+            <div class="space-y-2.5 text-xs text-slate-300 leading-relaxed">
+              <h3 class="text-sm font-semibold text-white border-b border-white/[0.07] pb-1.5">Global Feature Workflow</h3>
+              <p>${skill.desc}</p>
+              <ul class="list-disc pl-5 space-y-1.5 text-slate-300">
+                <li>Consolidate edits and tests in an isolated Git worktree before merging.</li>
+                <li>Resume the owning implementer session by <code class="px-1 py-0.5 rounded bg-white/[0.07] text-indigo-300 font-mono text-[11px]">sessionID</code> for related follow-ups.</li>
+                <li>Verify live behavior in the user's checkout prior to final approval.</li>
+              </ul>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // SYNC PLAN TAB (Shared Demo Script)
+      const openCodeEntry =
+        state.openCodeChoice === 'replace'
+          ? { harness: 'OpenCode', action: 'create', badge: 'Replace with link', target: '~/.config/opencode/skills/feature-workflow', reason: 'Backup local copy and link to Central.' }
+          : { harness: 'OpenCode', action: 'preserved', badge: 'Local copy preserved', target: '~/.config/opencode/skills/feature-workflow', reason: state.openCodeChoice === 'keep-local' ? 'Keeping local copy untouched per your choice.' : 'Local copy differs — skipped until resolved.' };
+
+      const allItems = [
+        { harness: 'Claude Code', action: 'create', badge: 'Create link', target: '~/.claude/skills/feature-workflow', reason: 'Create new link to Central feature-workflow skill.' },
+        openCodeEntry
+      ];
+      const items = allItems.filter((it) => state.syncFilter === 'all' || state.syncFilter === it.action);
+
+      body.innerHTML = `
+        <div class="space-y-3.5">
+          <div>
+            <h2 class="text-sm font-semibold text-white">Live Sync Plan</h2>
+            <p class="text-[11px] text-slate-400 mt-0.5">Review exact file operations before applying. Local copies are safely preserved.</p>
+          </div>
+
+          <div class="flex flex-wrap gap-1.5 text-[11px]">
+            <button data-sf="all" class="sf-btn px-2.5 py-1 rounded-full border ${state.syncFilter === 'all' ? 'bg-white/[0.1] text-white border-white/20' : 'bg-white/[0.02] text-slate-400 border-white/[0.07]'}">All (${allItems.length})</button>
+            <button data-sf="create" class="sf-btn px-2.5 py-1 rounded-full border ${state.syncFilter === 'create' ? 'bg-indigo-500/20 text-indigo-200 border-indigo-400/40' : 'bg-white/[0.02] text-slate-400 border-white/[0.07]'}">+ Create link</button>
+            <button data-sf="preserved" class="sf-btn px-2.5 py-1 rounded-full border ${state.syncFilter === 'preserved' ? 'bg-amber-500/20 text-amber-200 border-amber-400/40' : 'bg-white/[0.02] text-slate-400 border-white/[0.07]'}">Local preserved</button>
+          </div>
+
+          <div class="space-y-2">
+            ${items.map((it) => `
+              <div class="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="text-xs font-semibold text-white">feature-workflow <span class="font-normal text-slate-400">→ ${it.harness}</span></div>
+                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full ${it.action === 'create' ? 'bg-indigo-500/20 text-indigo-300' : 'bg-amber-500/15 text-amber-200 border border-amber-400/25'}">${it.badge}</span>
+                </div>
+                <div class="font-mono text-[10px] text-slate-500 truncate">${it.target}</div>
+                <div class="text-[11px] text-slate-400">${it.reason}</div>
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- Collapsed by default Up to Date drawer -->
+          <div class="rounded-xl border border-white/[0.06] bg-white/[0.015] overflow-hidden">
+            <button id="toggle-uptodate" class="w-full px-3 py-2 flex items-center justify-between text-[11px] text-slate-400 hover:text-slate-200 transition-colors">
+              <span class="flex items-center gap-2">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                <span>Codex CLI — already linked (+ 17 up-to-date)</span>
+              </span>
+              <span class="text-[10px] text-slate-500">${state.showUpToDate ? 'Hide' : 'Show'}</span>
+            </button>
+            ${state.showUpToDate ? `<div class="px-3 pb-2.5 text-[11px] text-slate-400 font-mono space-y-1 border-t border-white/[0.05] pt-2"><div>✓ feature-workflow → Codex CLI (already linked)</div><div>✓ block-kit → 5 harnesses</div><div>✓ create-slack-app → 5 harnesses</div></div>` : ''}
+          </div>
+
+          <button class="w-full py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-semibold shadow-lg shadow-indigo-500/25 transition-all">
+            Apply Sync Plan
+          </button>
+        </div>
+      `;
+
+      body.querySelectorAll('.sf-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.syncFilter = btn.dataset.sf;
+          renderInspector();
+        });
+      });
+      document.getElementById('toggle-uptodate').addEventListener('click', () => {
+        state.showUpToDate = !state.showUpToDate;
+        renderInspector();
+      });
+    }
+
+    function renderAll() {
+      renderHarnessStrip();
+      renderCategoryNav();
+      renderGroupTree();
+      renderBanner();
+      renderAssetList();
+      renderInspector();
+    }
+
+    // Wire static controls
+    document.querySelectorAll('.density-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.density = btn.dataset.density;
+        renderAssetList();
+      });
+    });
+    document.querySelectorAll('.rtab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.rightTab = btn.dataset.rtab;
+        renderInspector();
+      });
+    });
+    document.getElementById('open-sync-btn').addEventListener('click', () => {
+      state.rightTab = 'sync';
+      renderInspector();
+    });
+    document.getElementById('reset-demo-btn').addEventListener('click', () => {
+      state.harnessId = 'opencode';
+      state.groupId = 'all';
+      state.selectedSkillId = 'feature-workflow';
+      state.rightTab = 'diff';
+      state.openCodeChoice = 'unresolved';
+      state.showUpToDate = false;
+      state.syncFilter = 'all';
+      renderAll();
+    });
+
+    // ⌘K Palette
+    const cmdkModal = document.getElementById('cmdk-modal');
+    const cmdkInput = document.getElementById('cmdk-input');
+    const openCmdk = () => { cmdkModal.classList.remove('hidden'); cmdkInput.focus(); };
+    const closeCmdk = () => { cmdkModal.classList.add('hidden'); };
+    document.getElementById('cmdk-btn').addEventListener('click', openCmdk);
+    cmdkModal.addEventListener('click', (e) => { if (e.target === cmdkModal) closeCmdk(); });
+    window.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdk(); }
+      if (e.key === 'Escape') closeCmdk();
+    });
+    cmdkModal.querySelectorAll('[data-cmd]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cmd = btn.dataset.cmd;
+        if (cmd === 'opencode-diff') { state.harnessId = 'opencode'; state.selectedSkillId = 'feature-workflow'; state.rightTab = 'diff'; }
+        if (cmd === 'sync-plan') { state.rightTab = 'sync'; }
+        if (cmd === 'all-harnesses') { state.harnessId = 'all'; }
+        closeCmdk();
+        renderAll();
+      });
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>

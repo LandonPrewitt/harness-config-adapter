@@ -1,0 +1,1941 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Matrix · Harness Config Adapter</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      --blue: #224dc5;
+      --ink: #192338;
+      --line: #e1e2e2;
+      --muted: #626d80;
+      --wash: #eef3ff;
+      --paper: #faf9f6;
+      --row: 51px;
+      --side: clamp(20px, 3.7vw, 76px);
+    }
+    body {
+      margin: 0;
+      font:
+        14px/1.45 "Segoe UI Variable Text",
+        "Segoe UI",
+        sans-serif;
+      background: var(--paper);
+      color: var(--ink);
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+    button,
+    input,
+    select,
+    textarea {
+      font: inherit;
+      color: inherit;
+    }
+    button,
+    select,
+    .flex,
+    header,
+    nav,
+    footer,
+    label {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    button,
+    select {
+      background: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 8px 12px;
+      font-weight: 550;
+      justify-content: center;
+      transition:
+        background 0.14s,
+        color 0.14s,
+        box-shadow 0.14s;
+    }
+    button:hover,
+    select:hover {
+      background: #1923380b;
+      color: var(--blue);
+    }
+    button:active {
+      transform: translateY(1px);
+    }
+    :focus-visible {
+      outline: 2px solid var(--blue);
+      outline-offset: -2px;
+    }
+    svg {
+      width: 17px;
+      height: 17px;
+      flex: none;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    header,
+    footer {
+      background: #fff;
+      padding: 0 var(--side);
+      flex: none;
+    }
+    header {
+      height: 68px;
+      border-bottom: 1px solid var(--line);
+    }
+    .brand {
+      font-size: 22px;
+      font-weight: 710;
+      letter-spacing: -1px;
+      gap: 10px;
+    }
+    .brand svg {
+      width: 31px;
+      height: 31px;
+    }
+    nav {
+      margin-left: 22px;
+      border-left: 1px solid var(--line);
+      padding-left: 24px;
+      gap: 4px;
+      color: var(--muted);
+    }
+    nav button {
+      padding: 7px 13px;
+    }
+    .active {
+      background: var(--wash);
+      color: var(--blue);
+    }
+    .push {
+      margin-left: auto;
+    }
+    .sub,
+    small {
+      color: var(--muted);
+    }
+    small {
+      font-size: 12px;
+    }
+    .outline,
+    select,
+    input,
+    textarea,
+    .search {
+      background: white;
+      border: 1px solid #d8dbe1;
+      box-shadow: 0 1px 2px #1a243909;
+      border-radius: 8px;
+    }
+    .outline:hover {
+      background: #f5f7fc;
+      border-color: #c2cbdd;
+    }
+    .primary {
+      background: var(--blue);
+      color: white;
+      box-shadow:
+        0 2px 4px #123fa622,
+        inset 0 1px 0 #ffffff33;
+      padding: 10px 17px;
+    }
+    .primary:hover {
+      background: #163fae;
+      color: white;
+    }
+    .icon {
+      padding: 8px;
+      color: var(--muted);
+    }
+    .divider {
+      width: 1px;
+      height: 21px;
+      background: var(--line);
+      margin: 0 7px;
+    }
+    kbd,
+    code,
+    .mono {
+      font:
+        12px Consolas,
+        monospace;
+    }
+    kbd {
+      border: 1px solid #dfe1e6;
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: #fafafa;
+    }
+    main {
+      margin: 0 var(--side);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      flex: 1;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 34px;
+      letter-spacing: -1.45px;
+      font-weight: 650;
+      line-height: 1.2;
+    }
+    .hero {
+      padding: 28px 0 23px;
+      gap: 16px;
+    }
+    .hero p {
+      margin-top: 6px;
+      color: var(--muted);
+    }
+    .dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #299778;
+      box-shadow: 0 0 0 3px #30957418;
+      margin: 0 4px;
+    }
+    .warning,
+    .count {
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #fff1ce;
+      color: #935400;
+      border-radius: 6px;
+      font-weight: 600;
+      padding: 2px 7px;
+    }
+    .warning svg {
+      width: 15px;
+    }
+    button.warning {
+      padding: 7px 11px;
+      border: 1px solid #f1d39c;
+      font-size: 14px;
+    }
+    button.warning:hover,
+    .alert:hover {
+      background: #ffe5a8;
+      color: #7a4200;
+    }
+    .tabs {
+      gap: 24px;
+      border-bottom: 1px solid #d9dbe0;
+      overflow: auto;
+      flex: none;
+    }
+    .tabs button {
+      position: relative;
+      border-radius: 0;
+      white-space: nowrap;
+      padding: 11px 1px 14px;
+      color: var(--muted);
+      border: 0;
+      gap: 8px;
+    }
+    .tabs .chosen,
+    .tabs button:hover {
+      color: var(--blue);
+      background: none;
+    }
+    .tabs .chosen:after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: currentColor;
+      border-radius: 4px;
+    }
+    .count {
+      color: #657084;
+      background: #ebececee;
+      padding: 1px 6px;
+      font-variant-numeric: tabular-nums;
+    }
+    .chosen .count {
+      background: #e1e9ff;
+      color: var(--blue);
+    }
+    .tools {
+      padding: 18px 0;
+      flex-wrap: wrap;
+    }
+    input,
+    textarea {
+      padding: 9px 12px;
+      min-width: 0;
+    }
+    .search {
+      padding: 0 11px;
+      color: var(--muted);
+      width: min(25vw, 340px);
+    }
+    .search input {
+      background: none;
+      border: none;
+      box-shadow: none;
+      width: 100%;
+      padding: 9px 0;
+      color: var(--ink);
+      outline: none;
+    }
+    .search:focus-within {
+      border-color: var(--blue);
+    }
+    #grid {
+      overflow: auto;
+      border: 1px solid #dcdfe4;
+      border-radius: 12px;
+      background: white;
+      box-shadow: 0 2px 6px #1e294207;
+      flex: 1;
+      min-height: 0;
+      scrollbar-width: thin;
+      scrollbar-color: #cfd3da transparent;
+      scroll-padding: 65px 0 0 min(32vw, 430px);
+    }
+    table {
+      width: 100%;
+      border-spacing: 0;
+      table-layout: fixed;
+      min-width: 980px;
+    }
+    th,
+    td {
+      padding: 0;
+      border-right: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      background: #fff;
+    }
+    th:last-child,
+    td:last-child {
+      border-right: 0;
+    }
+    th {
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      background: #f6f6f4;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    th:first-child,
+    td:first-child {
+      position: sticky;
+      left: 0;
+      z-index: 2;
+      width: 31%;
+    }
+    th:first-child {
+      z-index: 4;
+    }
+    th button {
+      width: 100%;
+      min-height: 58px;
+      border-radius: 0;
+      gap: 10px;
+      font-weight: 620;
+      padding: 6px;
+    }
+    th svg {
+      width: 23px;
+      height: 23px;
+    }
+    th:first-child > div {
+      padding: 0 20px;
+    }
+    th:first-child button {
+      width: auto;
+      padding: 0;
+      min-height: auto;
+    }
+    th:first-child svg {
+      width: 16px;
+      height: 16px;
+    }
+    .group td {
+      background: #f4f5f5;
+    }
+    .group .count {
+      color: #59657b;
+    }
+    .name {
+      position: relative;
+    }
+    .name:before {
+      content: "";
+      position: absolute;
+      left: calc(var(--indent) - 20px);
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: #dee3eb;
+    }
+    .name:after {
+      content: "";
+      position: absolute;
+      left: calc(var(--indent) - 20px);
+      top: 50%;
+      height: 1px;
+      width: 13px;
+      background: #dee3eb;
+    }
+    .name button:first-child {
+      font-size: 15px;
+    }
+    footer strong {
+      overflow-wrap: anywhere;
+      max-height: 56px;
+      overflow: auto;
+    }
+    @media (max-width: 540px) {
+      .name:before,
+      .name:after {
+        display: none;
+      }
+    }
+    .group button {
+      width: 100%;
+      justify-content: start;
+      min-height: 36px;
+      font-size: 13px;
+      font-weight: 600;
+      text-align: left;
+      overflow-wrap: anywhere;
+    }
+    .group svg {
+      width: 16px;
+      color: #687488;
+    }
+    .group .count {
+      background: none;
+      font-weight: 400;
+      padding: 0;
+    }
+    .name {
+      padding: 0 19px 0 var(--indent);
+      min-height: var(--row);
+      gap: 6px;
+    }
+    .name button:first-child {
+      justify-content: start;
+      text-align: left;
+      overflow-wrap: anywhere;
+      min-width: 0;
+      padding: 6px;
+      gap: 10px;
+    }
+    .name svg {
+      color: #74839b;
+    }
+    .name button:first-child:hover {
+      text-decoration: underline;
+      background: transparent;
+    }
+    .switch {
+      border: 0;
+      border-radius: 20px;
+      padding: 3px;
+      width: 30px;
+      min-width: 30px;
+      height: 17px;
+      background: #c6cbd4;
+    }
+    .switch:before {
+      content: "";
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: white;
+      box-shadow: 0 1px 2px #14213a33;
+      transform: translateX(-6px);
+      transition: transform 0.18s;
+    }
+    .switch[aria-checked="true"] {
+      background: var(--blue);
+    }
+    .switch[aria-checked="true"]:before {
+      transform: translateX(6px);
+    }
+    .switch:hover {
+      box-shadow: 0 0 0 4px #204dc519;
+    }
+    .cell {
+      height: var(--row);
+      width: 100%;
+      border: 0;
+      border-radius: 0;
+      font-size: 14px;
+      font-weight: 450;
+      color: #49576b;
+      gap: 7px;
+      padding: 4px;
+    }
+    .cell svg {
+      color: #22876e;
+      width: 16px;
+      height: 16px;
+      stroke-width: 2;
+    }
+    .cell:hover {
+      background: #e5edff;
+    }
+    .off,
+    .off svg {
+      color: #69768a;
+    }
+    .pending,
+    .pending svg,
+    .selected .name button:first-child,
+    .selected .name svg {
+      color: var(--blue);
+      font-weight: 600;
+    }
+    .local,
+    .local svg {
+      color: #7952ab;
+    }
+    .selected td {
+      background: #eff4ff;
+      box-shadow: inset 0 1px #c6d7ff;
+      border-bottom-color: #c6d7ff;
+    }
+    .selected td:first-child {
+      box-shadow:
+        inset 3px 0 var(--blue),
+        inset 0 1px #c6d7ff;
+    }
+    .cell.alert {
+      background: #fff0cb;
+      color: #8c4e00;
+      font-weight: 650;
+      box-shadow: inset 0 0 0 1.5px #e9ad46;
+    }
+    .alert svg {
+      color: #b96a00;
+    }
+    tr.target td {
+      background: #dbe7ff;
+    }
+    footer {
+      margin-top: 18px;
+      height: 66px;
+      border-top: 1px solid var(--line);
+      gap: 14px;
+    }
+    footer strong {
+      font-size: 14px;
+    }
+    footer .primary {
+      padding: 8px 14px;
+    }
+    .tile {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      background: var(--wash);
+      border-radius: 8px;
+      color: var(--blue);
+    }
+    dialog {
+      border: 1px solid #dedfe2;
+      box-shadow: 0 30px 100px #09183140;
+      padding: 0;
+      border-radius: 16px;
+      width: min(580px, 95vw);
+      max-height: 90vh;
+      color: inherit;
+    }
+    dialog[open] {
+      animation: open 0.17s ease-out;
+    }
+    @keyframes open {
+      from {
+        transform: translateY(8px);
+        opacity: 0.3;
+      }
+    }
+    dialog::backdrop {
+      background: #14203550;
+      backdrop-filter: blur(3px);
+    }
+    dialog.wide {
+      width: min(920px, 95vw);
+    }
+    .head,
+    .actions {
+      padding: 20px 26px;
+      background: #fcfcfa;
+      gap: 12px;
+    }
+    .head {
+      border-bottom: 1px solid var(--line);
+    }
+    .actions {
+      border-top: 1px solid var(--line);
+      justify-content: flex-end;
+      flex-wrap: wrap;
+    }
+    h2 {
+      font-size: 22px;
+      letter-spacing: -0.8px;
+    }
+    h3 {
+      font-size: 16px;
+      margin: 16px 0 8px;
+    }
+    .content {
+      padding: 23px 26px;
+    }
+    .content > p {
+      margin-bottom: 16px;
+    }
+    .content input:not([type="checkbox"]),
+    .content select {
+      width: 100%;
+    }
+    .line {
+      padding: 13px 0;
+      border-bottom: 1px solid var(--line);
+      gap: 12px;
+      overflow-wrap: anywhere;
+    }
+    .line:last-child {
+      border-bottom: none;
+    }
+    .line button {
+      flex: none;
+    }
+    .line small {
+      display: block;
+      margin-top: 2px;
+    }
+    .split {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .split > div + div {
+      border-left: 1px solid var(--line);
+    }
+    .split strong {
+      padding: 14px;
+      background: #f7f8fa;
+      border-bottom: 1px solid var(--line);
+    }
+    .diff {
+      display: flex;
+      padding: 7px 10px;
+      gap: 12px;
+      font:
+        13px/1.55 Consolas,
+        monospace;
+      overflow-wrap: anywhere;
+    }
+    .diff i {
+      color: #7b8494;
+      font-style: normal;
+    }
+    .added {
+      background: #def6e9;
+      color: #126347;
+    }
+    .pills {
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      gap: 5px;
+    }
+    .pills button {
+      font-size: 13px;
+      padding: 6px 10px;
+    }
+    details {
+      margin-top: 14px;
+      color: var(--muted);
+    }
+    summary {
+      cursor: pointer;
+    }
+    textarea,
+    .prose {
+      width: 100%;
+      height: 40vh;
+      overflow: auto;
+      padding: 18px;
+      resize: none;
+      border: 0;
+      outline-offset: -3px;
+      overflow-wrap: anywhere;
+    }
+    textarea {
+      font:
+        14px/1.7 Consolas,
+        monospace;
+      border-radius: 0;
+      background: #fbfbfa;
+    }
+    .prose {
+      line-height: 1.8;
+    }
+    .prose p {
+      min-height: 1em;
+    }
+    #toast {
+      position: fixed;
+      bottom: 82px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-radius: 8px;
+      background: var(--ink);
+      color: white;
+      padding: 10px 18px;
+      z-index: 7;
+      pointer-events: none;
+    }
+    #toast:empty {
+      display: none;
+    }
+    @media (max-height: 820px) {
+      .hero {
+        padding: 19px 0 12px;
+      }
+      header {
+        height: 58px;
+      }
+      .tools {
+        padding: 13px 0;
+      }
+      footer {
+        height: 58px;
+        margin-top: 12px;
+      }
+    }
+    @media (max-width: 1080px) {
+      .optional {
+        display: none;
+      }
+      nav {
+        margin-left: 8px;
+        padding-left: 10px;
+      }
+      .tabs {
+        gap: 16px;
+      }
+      footer {
+        gap: 6px;
+      }
+    }
+    @media (max-width: 820px) {
+      nav button,
+      .tools button {
+        padding: 7px;
+      }
+      .hero {
+        gap: 6px;
+      }
+      .hero h1 {
+        font-size: 27px;
+      }
+      header,
+      .hero,
+      footer {
+        flex-wrap: wrap;
+        height: auto;
+        padding-block: 10px;
+      }
+      .hero p,
+      .minor {
+        display: none;
+      }
+      .search {
+        width: 180px;
+      }
+      .split {
+        grid-template-columns: 1fr;
+      }
+      .split > div + div {
+        border-top: 1px solid var(--line);
+      }
+      .line {
+        flex-wrap: wrap;
+      }
+      main {
+        min-height: 420px;
+      }
+      .tabs {
+        gap: 14px;
+      }
+      body {
+        min-height: 680px;
+      }
+      th:first-child,
+      td:first-child {
+        width: 254px;
+      }
+    }
+    @media (max-width: 540px) {
+      :root {
+        --side: 10px;
+      }
+      nav {
+        order: 4;
+        width: 100%;
+        border: 0;
+        margin: 0;
+        padding: 0;
+      }
+      th:first-child,
+      td:first-child {
+        width: 188px;
+      }
+      .name {
+        padding: 0 6px;
+      }
+      .name svg {
+        display: none;
+      }
+      .hero h1 {
+        font-size: 22px;
+      }
+      .group button {
+        padding-left: 5px !important;
+      }
+      .tools {
+        gap: 4px;
+      }
+      .search {
+        width: 130px;
+      }
+      footer .sub {
+        display: none;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        transition: none !important;
+        animation: none !important;
+      }
+    }
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --blue: #7aa2ff;
+      --ink: #e8edf7;
+      --line: #232b3d;
+      --muted: #93a0b8;
+      --wash: #1b2848;
+      --paper: #0b0e14;
+    }
+    html[data-theme="dark"] header,
+    html[data-theme="dark"] footer,
+    html[data-theme="dark"] #grid,
+    html[data-theme="dark"] th,
+    html[data-theme="dark"] td,
+    html[data-theme="dark"] dialog {
+      background: #111622;
+    }
+    html[data-theme="dark"] th {
+      background: #161c2b;
+    }
+    html[data-theme="dark"] .group td {
+      background: #141a28;
+    }
+    html[data-theme="dark"] .group svg,
+    html[data-theme="dark"] .group .count,
+    html[data-theme="dark"] .name svg {
+      color: #8b98b2;
+    }
+    html[data-theme="dark"] .name:before,
+    html[data-theme="dark"] .name:after {
+      background: #273146;
+    }
+    html[data-theme="dark"] button:hover,
+    html[data-theme="dark"] select:hover {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--blue);
+    }
+    html[data-theme="dark"] .outline,
+    html[data-theme="dark"] select,
+    html[data-theme="dark"] input,
+    html[data-theme="dark"] textarea,
+    html[data-theme="dark"] .search {
+      background: #151b2a;
+      border-color: #293349;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+    html[data-theme="dark"] .outline:hover {
+      background: #1c2438;
+      border-color: #3a4866;
+    }
+    html[data-theme="dark"] .primary {
+      background: #3b66f5;
+      color: #ffffff;
+      box-shadow:
+        0 2px 6px rgba(15, 23, 42, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    }
+    html[data-theme="dark"] .primary:hover {
+      background: #4e77ff;
+      color: #ffffff;
+    }
+    html[data-theme="dark"] kbd {
+      background: #182032;
+      border-color: #2c374f;
+      color: #b4c0d8;
+    }
+    html[data-theme="dark"] .tabs {
+      border-bottom-color: var(--line);
+    }
+    html[data-theme="dark"] .count {
+      background: #1c2436;
+      color: #9ba8c0;
+    }
+    html[data-theme="dark"] .chosen .count {
+      background: #1f2e54;
+      color: var(--blue);
+    }
+    html[data-theme="dark"] #grid {
+      border-color: var(--line);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+      scrollbar-color: #2f3a52 transparent;
+    }
+    html[data-theme="dark"] .switch {
+      background: #33415c;
+    }
+    html[data-theme="dark"] .switch:before {
+      background: #f8fafc;
+    }
+    html[data-theme="dark"] .switch:hover {
+      box-shadow: 0 0 0 4px rgba(122, 162, 255, 0.18);
+    }
+    html[data-theme="dark"] .cell {
+      color: #b7c3d9;
+    }
+    html[data-theme="dark"] .cell svg {
+      color: #34d399;
+    }
+    html[data-theme="dark"] .cell:hover {
+      background: #192440;
+    }
+    html[data-theme="dark"] .off,
+    html[data-theme="dark"] .off svg {
+      color: #6b7892;
+    }
+    html[data-theme="dark"] .local,
+    html[data-theme="dark"] .local svg {
+      color: #c084fc;
+    }
+    html[data-theme="dark"] .selected td {
+      background: #16213b;
+      box-shadow: inset 0 1px #2b4275;
+      border-bottom-color: #2b4275;
+    }
+    html[data-theme="dark"] .selected td:first-child {
+      box-shadow:
+        inset 3px 0 var(--blue),
+        inset 0 1px #2b4275;
+    }
+    html[data-theme="dark"] .warning {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fcd34d;
+    }
+    html[data-theme="dark"] button.warning {
+      border-color: rgba(245, 158, 11, 0.38);
+    }
+    html[data-theme="dark"] button.warning:hover,
+    html[data-theme="dark"] .cell.alert:hover {
+      background: rgba(245, 158, 11, 0.25);
+      color: #fde68a;
+    }
+    html[data-theme="dark"] .cell.alert {
+      background: rgba(245, 158, 11, 0.15);
+      color: #fcd34d;
+      box-shadow: inset 0 0 0 1.5px rgba(245, 158, 11, 0.55);
+    }
+    html[data-theme="dark"] .alert svg {
+      color: #fbbf24;
+    }
+    html[data-theme="dark"] tr.target td {
+      background: #1e2f56;
+    }
+    html[data-theme="dark"] dialog {
+      border-color: #293349;
+      box-shadow: 0 30px 100px rgba(0, 0, 0, 0.72);
+    }
+    html[data-theme="dark"] dialog::backdrop {
+      background: rgba(4, 7, 13, 0.72);
+    }
+    html[data-theme="dark"] .head,
+    html[data-theme="dark"] .actions {
+      background: #0e131e;
+    }
+    html[data-theme="dark"] .split strong {
+      background: #161d2e;
+    }
+    html[data-theme="dark"] .diff i {
+      color: #6b7892;
+    }
+    html[data-theme="dark"] .added {
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+    }
+    html[data-theme="dark"] textarea {
+      background: #0c101a;
+      color: #e2e8f0;
+    }
+    html[data-theme="dark"] #toast {
+      background: #e8edf7;
+      color: #0b0e14;
+    }
+    html[data-theme="dark"] svg rect[fill="#202739"] {
+      fill: #27324a;
+      stroke: #3b4b6e;
+      stroke-width: 1;
+    }
+    html[data-theme="dark"] svg path[fill="#232327"] {
+      fill: #e2e8f0;
+    }
+  </style>
+  <header id="top"></header>
+  <main>
+    <div class="hero flex" id="hero"></div>
+    <div class="tabs flex" id="tabs"></div>
+    <div class="tools flex" id="tools"></div>
+    <div id="grid"></div>
+  </main>
+  <footer id="bar"></footer>
+  <dialog id="panel"></dialog>
+  <div role="status" id="toast"></div>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const paths = {
+      grid: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+      box: "M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5M12 12v10M7.5 4.5l9 5",
+      bolt: "M14 2L4 14h7l-1 8 10-13h-7z",
+      doc: "M5 2h9l5 5v15H5z M14 2v6h5M9 12h6M9 16h5",
+      bot: "M5 8h14q2 0 2 2v8q0 2-2 2H5q-2 0-2-2v-8q0-2 2-2M12 8V4H9M8 13v2m8-2v2M1 12v4m22-4v4",
+      server: "M3 4h18v6H3z M3 14h18v6H3z M7 7h1M7 17h1",
+      plug: "M9 3v5m6-5v5M5 8h14m-2 0v5a5 5 0 0 1-10 0V8m5 10v4",
+      warn: "M10 4q2-3 4 0l8 14q1 3-2 3H4q-3 0-2-3z M12 9v5m0 3v.2",
+      search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6",
+      reset: "M3 4v6h6M3 10a9 9 0 1 1 1 7",
+      gear: "M9 3l1-2h4l1 3 3 1 3 1 1 4-2 2 2 3-2 4-3-1-2 2-1 3h-4l-1-3-3-2-2 1-2-4 2-3-2-2 2-4 3-1z M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
+      sync: "M3 4v6h6M3 10a9 9 0 0 1 16-4M21 20v-6h-6m6 0a9 9 0 0 1-16 4",
+      down: "M6 9l6 6 6-6",
+      right: "M9 6l6 6-6 6",
+      arrow: "M4 12h16m-7-7 7 7-7 7",
+      plus: "M12 4v16M4 12h16",
+      close: "M5 5l14 14M5 19 19 5",
+      folder: "M2 6q0-2 2-2h6l2 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2z",
+      link: "M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2",
+      dash: "M6 12h12",
+      compare: "M3 7h17l-4-4m5 14H4l4 4",
+      layers: "M2 7l10-5 10 5-10 5z M2 12l10 5 10-5M2 17l10 5 10-5",
+      edit: "M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4",
+      check: "M4 12l5 5L20 6",
+      sort: "M12 20V4M6 10l6-6 6 6",
+      filter: "M3 6h18M6 12h12M9 18h6",
+      density: "M4 5h16M4 12h16M4 19h16",
+      moon: "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z",
+      sun: "M12 4V2m0 20v-2M4.9 4.9 3.5 3.5m17 17-1.4-1.4M4 12H2m20 0h-2M4.9 19.1l-1.4 1.4m17-17-1.4 1.4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z",
+    };
+    const icon = (k) =>
+      k ? '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + paths[k] + '"/></svg>' : "";
+    const logos = [
+      Array.from(
+        { length: 12 },
+        (_, i) =>
+          '<path stroke="#d16a46" stroke-width="2.5" transform="rotate(' + i * 30 + ' 12 12)" d="M12 2v8"/>',
+      ).join(""),
+      '<rect x="1" y="1" width="22" height="22" rx="6" fill="#202739" stroke="none"/><path stroke="white" d="M6 8l4 4-4 4m7 0h5"/>',
+      '<path fill="#232327" stroke="none" fill-rule="evenodd" d="M2 1H22V23H2Z M7 6V18H17V6Z"/><path stroke="none" fill="#99999f" d="M7 10h10v8H7z"/>',
+      '<defs><linearGradient id="gem" x2="1" y2="1"><stop stop-color="#e17689"/><stop offset=".5" stop-color="#7869e7"/><stop offset="1" stop-color="#19b6fc"/></linearGradient></defs><path stroke="none" fill="url(#gem)" d="M12 0Q13 11 24 12Q13 13 12 24Q11 13 0 12Q11 11 12 0"/>',
+      '<path stroke-width="3.2" stroke="#3479ed" d="M3 19Q8 18 10 7Q12 1 14 7L18 16"/><path stroke="#2da96a" stroke-width="3.2" d="M17 14Q18 18 22 19"/><path stroke="#f3b239" stroke-width="3.2" d="M8 13L10 7"/><path stroke="#e45d4c" stroke-width="3.2" d="M3 19Q6 18 8 13"/>',
+    ];
+    const logo = (i) => '<svg aria-hidden="true" viewBox="0 0 24 24">' + logos[i] + "</svg>";
+    const esc = (s) =>
+      String(s)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    const btn = (a, t, k = "", c = "", attrs = "") =>
+      `<button data-a="${a}" class="${c}" ${attrs}>${icon(k)}${t}</button>`;
+    const sw = (a, t, on) =>
+      btn(a, "", "", "switch push", `role="switch" aria-label="${esc(t)}" aria-checked="${on}"`);
+    const harness = ["Claude Code", "Codex CLI", "OpenCode", "Gemini CLI", "Antigravity"];
+    const categories = ["All assets", "Skills", "Instructions", "Agents", "MCP Servers", "Plugins"],
+      kinds = ["layers", "bolt", "doc", "bot", "server", "plug"];
+    const states = {
+      L: ["Linked", "link", ""],
+      C: ["Create link", "plus", "pending"],
+      X: ["Local copy", "warn", "alert"],
+      P: ["Local copy", "doc", "local"],
+      O: ["Off", "dash", "off"],
+      R: ["Remove", "dash", "pending"],
+      U: ["Update", "sync", "pending"],
+    };
+    let groups = ["Development", "Workflows", "OpenCLI", "Collaboration", "Slack", "Workspace"];
+    const rows = [
+      ["Code Review", 1, 0, "LLLLO"],
+      ["Feature Workflow", 1, 1, "CLXLO"],
+      ["Release Notes", 1, 1, "LLLOL"],
+      ["Test Runner", 3, 1, "OLLLL"],
+      ["OpenCLI Browser", 1, 2, "LLLLL"],
+      ["OpenCLI Sitemap Author", 1, 2, "LLOOL"],
+      ["OpenCLI Usage", 1, 2, "OLLLO"],
+      ["GitHub", 4, 0, "LLOLL"],
+      ["Slack Messaging", 1, 4, "LLLLL"],
+      ["Slack Search", 1, 4, "LLLLO"],
+      ["Slack API", 1, 4, "LLOOL"],
+      ["Slack CLI", 1, 4, "OOOOO"],
+      ["Documentation", 3, 3, "LLLOO"],
+      ["Linear", 4, 3, "OLLLL"],
+      ["Project Guidelines", 2, 5, "LLLLL"],
+      ["Commit Messages", 2, 5, "LLLLL"],
+      ["Reviewer", 3, 5, "LLLOO"],
+      ["Context7", 4, 5, "LLOOL"],
+      ["TypeScript LSP", 5, 5, "LOLOO"],
+      ["Git Defaults", 5, 5, "LLOOO"],
+      ["Skill Creator", 1, 5, "OLLLL"],
+      ["Style Guide", 2, 5, "LLLLL"],
+    ];
+    const assets = rows.map(([name, type, g, state], id) => ({
+      id,
+      name,
+      type,
+      g,
+      state: [...state],
+      on: state != "OOOOO",
+      text:
+        "# " +
+        name +
+        "\n\n" +
+        (id === 1
+          ? "## Before merging\n- Run tests before merging."
+          : "## Guidelines\n- Check project instructions.\n- Summarize results."),
+    }));
+    const local = assets[1].text + "\n- Attach a screenshot for UI changes.";
+    let parents = [-1, 0, 0, -1, 3, -1],
+      collapsed = new Set(),
+      selected = [1],
+      category = 0,
+      query = "",
+      filter = "All states",
+      density = "Normal",
+      asc = true,
+      auto = true,
+      active = harness.map(() => true),
+      root = "~/.config/harness",
+      focusBack,
+      mode = "Split",
+      timer,
+      syncTimer,
+      queue = [],
+      dragTimer,
+      theme = (() => {
+        try {
+          return localStorage.getItem("hca:matrix-theme") || "light";
+        } catch {
+          return "light";
+        }
+      })();
+    function applyTheme(next) {
+      theme = next === "dark" ? "dark" : "light";
+      document.documentElement.dataset.theme = theme;
+      try {
+        localStorage.setItem("hca:matrix-theme", theme);
+      } catch {}
+    }
+    applyTheme(theme);
+    const current = () => assets[selected.at(-1)],
+      conflict = () => assets[1].state[2] == "X";
+    const descendants = (g) => [g, ...parents.flatMap((p, i) => (p == g ? descendants(i) : []))];
+    const groupPath = (g) => (parents[g] < 0 ? groups[g] : groupPath(parents[g]) + " / " + groups[g]);
+    const sorted = (list) => list.sort((a, b) => (asc ? 1 : -1) * a.name.localeCompare(b.name));
+    const matches = (a) =>
+      (!category || a.type == category) &&
+      a.name.toLowerCase().includes(query.toLowerCase()) &&
+      {
+        "All states": true,
+        Pending: a.state.some((s) => "CRU".includes(s)),
+        Conflicts: a.state.includes("X"),
+        "Local copies": a.state.some((s) => "XP".includes(s)),
+        Disabled: !a.on,
+      }[filter];
+    const options = (list, val) =>
+      list.map((x) => `<option ${x === val ? "selected" : ""}>${esc(x)}</option>`).join("");
+    function render() {
+      $("top").innerHTML =
+        `<div class="brand flex"><svg viewBox="0 0 32 32" fill="none" stroke="none"><path fill="#244ed0" stroke="none" d="M1 9 10 4v18l-9 5zM12 9l9-5v18l-9 5zM23 9l8-5v18l-8 5z"/><path fill="#86acff" stroke="none" d="m1 9 9-5 11 18-9 5z"/></svg>Matrix</div>
+ <nav>${btn("home", "Overview", "", "active")}${btn("harness", "Harnesses")}${btn("conflict", "Conflicts " + (conflict() ? '<span class="warning">1</span>' : ""))}</nav>
+ ${btn("jump", '<span class="optional">Jump to</span> <kbd>Ctrl K</kbd>', "search", "push sub")}
+ <span class="divider"></span>${btn("theme", "", theme === "dark" ? "sun" : "moon", "icon", `title="Switch to ${theme === "dark" ? "light" : "dark"} mode" aria-label="Switch to ${theme === "dark" ? "light" : "dark"} mode"`)}${btn("reset", '<span class="optional">Reset demo</span>', "reset", "sub", 'title="Reset demo" aria-label="Reset demo"')}${btn("settings", "", "gear", "icon", 'title="Settings" aria-label="Settings"')}`;
+      $("hero").innerHTML =
+        `<div><h1>Sync matrix</h1><p>${assets.length} assets &nbsp;·&nbsp; ${active.filter(Boolean).length} active harnesses</p></div>
+ <div class="push flex sub minor"><span class="dot"></span>${queue.length ? "Syncing…" : auto ? "Auto-sync on" : "Manual sync"}</div>
+ ${conflict() ? btn("conflict", "1 conflict", "warn", "warning") : ""}
+ ${btn("preview", "Preview &amp; sync", "sync", "primary")}`;
+      $("tabs").innerHTML = categories
+        .map((n, i) =>
+          btn(
+            "tab:" + i,
+            n + ' <span class="count">' + assets.filter((a) => !i || a.type == i).length + "</span>",
+            kinds[i],
+            category == i ? "chosen" : "",
+          ),
+        )
+        .join("");
+      $("tools").innerHTML =
+        `<label class="search">${icon("search")}<input id="search" type="search" placeholder="Search assets…" aria-label="Search assets" value="${esc(query)}"><kbd>/</kbd></label>
+ <select id="filter" aria-label="Filter states">${options(["All states", "Pending", "Conflicts", "Local copies", "Disabled"], filter)}</select>
+ ${category === 1 ? btn("sources", "Found &amp; repos", "folder", "outline") : ""}
+ <div class="push"></div>
+ ${btn("groups", '<span class="minor">Groups</span>', "folder", "outline", 'aria-label="Groups"')}
+ <select id="density" aria-label="Density">${options(["Compact", "Normal", "Expanded"], density)}</select>
+ ${btn("add", "Add asset", "plus", "outline")}`;
+      draw();
+    }
+    function draw() {
+      const visible = assets.filter(matches);
+      document.body.style.setProperty("--row", { Compact: 37, Normal: 51, Expanded: 68 }[density] + "px");
+      function row(a, depth) {
+        return `<tr draggable="true" data-row="${a.id}" class="${selected.includes(a.id) ? "selected" : ""}"><td><div class="name flex" style="--indent:${Math.min(depth * 20 + 26, 95)}px">
+ ${btn("asset:" + a.id, esc(a.name), kinds[a.type], "", 'title="Select asset · Shift-click to select more"')}${sw("toggle:" + a.id, a.name, a.on)}</div></td>${a.state
+   .map((s, i) => {
+     const [label, k, c] = states[s];
+     return (
+       "<td>" +
+       btn(
+         "cell:" + a.id + ":" + i,
+         label + (s == "X" ? icon("right") : ""),
+         k,
+         "cell " + c,
+         `aria-label="${esc(a.name)}, ${harness[i]}, ${label}"`,
+       ) +
+       "</td>"
+     );
+   })
+   .join("")}</tr>`;
+      }
+      function tree(p = -1, depth = 0) {
+        return parents
+          .map((parent, g) => {
+            if (parent != p) return "";
+            const ids = descendants(g),
+              n = visible.filter((a) => ids.includes(a.g)).length;
+            if (!n && (query || category || filter != "All states")) return "";
+            const open = !collapsed.has(g);
+            return (
+              `<tr class="group" data-g="${g}"><td>${btn("group:" + g, icon("folder") + esc(groups[g]) + '<span class="count">' + n + "</span>", open ? "down" : "right", "", `style="padding-left:${Math.min(16 + depth * 20, 96)}px" aria-expanded="${!!open}"`)}</td><td colspan="5"></td></tr>` +
+              (open
+                ? tree(g, depth + 1) +
+                  sorted(visible.filter((a) => a.g == g))
+                    .map((a) => row(a, depth + 1))
+                    .join("")
+                : "")
+            );
+          })
+          .join("");
+      }
+      $("grid").innerHTML =
+        `<table aria-label="Sync matrix"><thead><tr><th><div class="flex">${btn("sort", "Asset " + icon(asc ? "sort" : "down"))}<small class="push">Enabled</small></div></th>${harness.map((h, i) => "<th>" + btn("harness:" + i, logo(i) + h + (!active[i] ? " · Paused" : "")) + "</th>").join("")}</tr></thead><tbody>${tree()}</tbody></table>` +
+        (!visible.length
+          ? '<div class="content">No matching assets.' +
+            btn("home", "Clear filters", "", "outline") +
+            "</div>"
+          : "");
+      footer();
+    }
+    function footer() {
+      const a = current(),
+        multi = selected.length > 1;
+      $("bar").innerHTML =
+        `<span class="tile">${icon(multi ? "layers" : kinds[a.type])}</span><strong>${multi ? selected.length + " selected" : esc(a.name)}</strong>
+ ${!multi && a.id == 1 ? '<span class="divider"></span><span class="flex sub">' + logo(2) + " OpenCode · " + { X: "Local copy differs", P: "Local copy preserved", C: "Link pending", L: "Linked", R: "Removal pending", O: "Off", U: "Update pending" }[a.state[2]] + "</span>" : ""}
+ <div class="push"></div>${btn("move", "Move", "folder", "sub")}${multi ? btn("clear", "Clear selection", "", "outline") : btn("edit", "Edit", "edit", "sub") + (a.id == 1 && "XP".includes(a.state[2]) ? btn("compare", "Compare versions", "compare", "primary") : btn("inspect", "Inspect", "right", "outline"))}`;
+    }
+
+    const panel = $("panel");
+    function modal(title, body, actions = "", wide = false) {
+      clearTimeout(syncTimer);
+      if (!panel.open) focusBack = document.activeElement?.dataset.a;
+      panel.className = wide ? "wide" : "";
+      panel.innerHTML = `<div class="head flex"><h2>${esc(title)}</h2>${btn("close", "", "close", "icon push", 'aria-label="Close"')}</div><div class="content">${body}</div>${actions ? '<div class="actions flex">' + actions + "</div>" : ""}`;
+      if (!panel.open) panel.showModal();
+      panel.scrollTop = 0;
+      (panel.querySelector("[autofocus]") || panel.querySelector("button")).focus();
+    }
+    function focusAction(a) {
+      document.querySelector('[data-a="' + a + '"]')?.focus({ preventScroll: true });
+    }
+    function close() {
+      panel.close();
+      focusAction(focusBack);
+    }
+    panel.onclose = () => schedule();
+    panel.oncancel = (e) => {
+      e.preventDefault();
+      close();
+    };
+    panel.onclick = (e) => {
+      if (e.target === panel) {
+        const r = panel.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
+      }
+    };
+    function notify(s) {
+      clearTimeout(timer);
+      $("toast").textContent = s;
+      timer = setTimeout(() => ($("toast").textContent = ""), 2200);
+    }
+    const primary = (a, t) => btn(a, t, "", "primary"),
+      cancel = btn("close", "Cancel", "", "outline");
+    const line = (main, end = "", desc = "") =>
+      `<div class="line flex"><div>${main}<small>${desc}</small></div><div class="push flex">${end}</div></div>`;
+    function reveal(id, i) {
+      selected = [id];
+      query = "";
+      filter = "All states";
+      if (category && category != assets[id].type) category = 0;
+      for (let g = assets[id].g; g >= 0; g = parents[g]) collapsed.delete(g);
+      render();
+      const el = document.querySelector(
+        '[data-a="' + (i == null ? "asset:" + id : "cell:" + id + ":" + i) + '"]',
+      );
+      el.scrollIntoView({ block: "nearest", inline: "nearest" });
+      el.focus({ preventScroll: true });
+    }
+    function compare() {
+      const central = assets[1].text.split("\n"),
+        copy = local.split("\n");
+      function side(label, lines, other) {
+        return (
+          '<div><strong class="flex">' +
+          label +
+          "</strong>" +
+          lines
+            .map(
+              (s, i) =>
+                '<div class="diff ' +
+                (!other.includes(s) ? "added" : "") +
+                '"><i>' +
+                (i + 1) +
+                "</i>" +
+                esc(s) +
+                "</div>",
+            )
+            .join("") +
+          "</div>"
+        );
+      }
+      modal(
+        "Feature Workflow",
+        `<p class="flex">${icon("compare")} Compare versions <span class="warning push">${conflict() ? "Local copy differs" : "Local copy preserved"}</span></p>
+ <div class="split">${side(icon("layers") + " Central skill", central, copy)}${side(logo(2) + " OpenCode · Local copy", copy, central)}</div>
+ <h3>Which version should OpenCode use?</h3><span class="sub">Keep Local preserves the independent file. Use central replaces it with a link on the next sync.</span>`,
+        btn("central", "Use central", "", "outline") + primary("keep", "Keep Local"),
+        true,
+      );
+    }
+    function inspect(i) {
+      const a = current();
+      modal(
+        a.name,
+        '<p class="sub">' +
+          esc(groupPath(a.g)) +
+          " · " +
+          categories[a.type] +
+          "</p>" +
+          harness
+            .map((h, j) =>
+              line(
+                '<span class="flex">' + logo(j) + h + "</span>",
+                btn("detail:" + j, states[a.state[j]][0] + " " + icon("right"), "", i == j ? "active" : ""),
+                !active[j] ? "Paused" : "",
+              ),
+            )
+            .join(""),
+        btn("edit", "Edit asset", "edit", "outline") + primary("preview", "Preview & sync"),
+      );
+    }
+    function preview(which = 0) {
+      const jobs = [],
+        linked = [];
+      const labels = {
+        C: "Create link",
+        L: "Already linked",
+        P: "Local copy preserved",
+        X: "Local copy differs",
+        R: "Remove link",
+        U: "Update link",
+      };
+      [assets[1], ...assets.filter((a) => a.id != 1)].forEach((a) =>
+        a.state.forEach((s, i) => {
+          if (s == "O") return;
+          const text = active[i] ? labels[s] : "Paused";
+          const item = line(
+            '<span class="flex">' + logo(i) + harness[i] + "</span>",
+            s == "X"
+              ? btn("conflict", "Compare", "compare", "warning")
+              : '<b class="' + ("CRU".includes(s) ? "pending" : "") + '">' + text + "</b>",
+            esc(a.name) + (s == "X" ? " · " + text : ""),
+          );
+          if (s == "L" && a.id != 1 && active[i]) linked.push(item);
+          else jobs.push({ item, type: !active[i] ? 3 : "CRU".includes(s) ? 1 : s == "X" ? 2 : 3, a, i, s });
+        }),
+      );
+      const changes = jobs.filter((j) => j.type == 1);
+      const body = jobs
+        .filter((j) => !which || j.type == which)
+        .map((j) => j.item)
+        .join("");
+      modal(
+        "Sync preview",
+        '<p class="sub">Review changes across active harnesses. This demo only updates the matrix.</p><div class="pills flex">' +
+          ["All", "Changes", "Conflicts", "Unchanged"]
+            .map((s, i) => btn("plan:" + i, s, "", which == i ? "active" : ""))
+            .join("") +
+          "</div>" +
+          body +
+          (!which || which == 3
+            ? "<details><summary>Other up-to-date links (" +
+              linked.length +
+              ")</summary>" +
+              linked.join("") +
+              "</details>"
+            : "") +
+          (!body && which != 3 ? "<p>No items in this view.</p>" : ""),
+        cancel +
+          (conflict()
+            ? primary("conflict", "Resolve conflict")
+            : changes.length
+              ? primary("apply", "Sync " + changes.length + " change" + (changes.length == 1 ? "" : "s"))
+              : primary("close", "Done")),
+      );
+    }
+    function apply(a) {
+      a.state = a.state.map((s, i) => (!active[i] ? s : s == "R" ? "O" : "CU".includes(s) ? "L" : s));
+    }
+    function schedule() {
+      clearTimeout(syncTimer);
+      if (!queue.length || !auto || panel.open) return;
+      syncTimer = setTimeout(() => {
+        const a = assets[queue.shift()];
+        apply(a);
+        render();
+        notify(a.name + " synced");
+        schedule();
+      }, 1100);
+    }
+    function editor() {
+      const a = current();
+      modal(
+        "Edit " + a.name,
+        '<div class="pills flex">' +
+          ["Edit", "Split", "Preview"].map((s) => btn("mode:" + s, s)).join("") +
+          '</div><div class="split" id="editor"><textarea aria-label="Markdown" id="md">' +
+          esc(a.text) +
+          '</textarea><div class="prose" id="prose"></div></div>',
+        cancel + primary("save", "Save changes"),
+        true,
+      );
+      $("md").oninput = markdown;
+      markdown();
+    }
+    function markdown() {
+      $("prose").innerHTML = $("md")
+        .value.split("\n")
+        .map((l) => {
+          const s = esc(l).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+          return s.startsWith("# ")
+            ? "<h2>" + s.slice(2) + "</h2>"
+            : s.startsWith("## ")
+              ? "<h3>" + s.slice(3) + "</h3>"
+              : "<p>" + s.replace(/^- /, "• ") + "</p>";
+        })
+        .join("");
+      $("editor").style.gridTemplateColumns = mode == "Split" && innerWidth > 820 ? "1fr 1fr" : "1fr";
+      $("md").hidden = mode == "Preview";
+      $("prose").hidden = mode == "Edit";
+      panel
+        .querySelectorAll(".pills button")
+        .forEach((b) => b.classList.toggle("active", b.textContent == mode));
+    }
+    function picker(action) {
+      const add = action == "add",
+        group = action == "groups";
+      modal(
+        add ? "Add asset" : group ? "Manage groups" : "Move to group",
+        (group
+          ? groups
+              .map((g, i) =>
+                line(
+                  esc(groupPath(i)),
+                  btn("group:" + i, collapsed.has(i) ? "Expand" : "Collapse", "", "outline"),
+                ),
+              )
+              .join("") + "<h3>New group</h3>"
+          : "") +
+          (add || group
+            ? '<input id="newName" maxlength="80" placeholder="Name" aria-label="Name" autofocus>'
+            : "<p>" + selected.map((id) => esc(assets[id].name)).join(", ") + "</p>") +
+          (add
+            ? '<h3>Asset type</h3><select id="kind">' +
+              options(categories.slice(1), categories[category || 1]) +
+              "</select>"
+            : "") +
+          "<h3>" +
+          (group ? "Parent group" : "Group") +
+          '</h3><select id="dest">' +
+          (group ? '<option value="-1">Top level</option>' : "") +
+          groups
+            .map(
+              (g, i) =>
+                '<option value="' +
+                i +
+                '" ' +
+                (!group && current().g == i ? "selected" : "") +
+                ">" +
+                esc(groupPath(i)) +
+                "</option>",
+            )
+            .join("") +
+          "</select>",
+        cancel + primary("submit:" + action, add ? "Create asset" : group ? "Create group" : "Move here"),
+      );
+    }
+    function move(g) {
+      selected.forEach((id) => (assets[id].g = g));
+      for (let i = g; i >= 0; i = parents[i]) collapsed.delete(i);
+      render();
+      document.querySelector('[data-row="' + current().id + '"]')?.scrollIntoView({ block: "nearest" });
+      notify("Moved to " + groups[g]);
+    }
+    let found = ["Browser Audit", "Feature Workflow", "Built-in Help"],
+      repos = ["opencli/skills", "slack/agent-skills"];
+    function sources() {
+      const item = (s, i) =>
+        line(
+          esc(s),
+          btn("import:" + i, s == "Feature Workflow" ? "Replace central" : "Transfer", "", "outline"),
+          s == "Feature Workflow" ? "Duplicate · Claude Code" : "Codex CLI",
+        );
+      modal(
+        "Skill sources",
+        "<h3>Found in harnesses</h3>" +
+          found.map((s, i) => (s && i != 2 ? item(s, i) : "")).join("") +
+          "<details><summary>Hidden &amp; harness defaults</summary>" +
+          (found[2] ? item(found[2], 2) : "No defaults") +
+          "</details><h3>Cloned Git repos</h3>" +
+          repos
+            .map((r, i) => line(esc(r), btn("pull:" + i, "Refresh", "sync", "outline"), "Up to date"))
+            .join("") +
+          '<div class="flex"><input aria-label="Repository" id="repo" placeholder="owner/repository">' +
+          primary("clone", "Clone") +
+          "</div>",
+      );
+    }
+    function settings() {
+      modal(
+        "Settings",
+        '<p class="sub">Changes last until the demo resets.</p><h3>Central root</h3><input aria-label="Central root" id="root" value="' +
+          esc(root) +
+          '">' +
+          line("Auto-sync", sw("auto", "Auto-sync", auto), "Sync toggles one at a time") +
+          line("Harness compatibility ledger", btn("ledger", "View", "right", "outline")) +
+          line("Setup guide", btn("setup", "Start", "right", "outline")),
+        primary("settingsSave", "Done"),
+      );
+    }
+    function harnesses(i) {
+      modal(
+        "Harnesses",
+        harness
+          .map((h, j) =>
+            line(
+              '<span class="flex ' + (i == j ? "pending" : "") + '">' + logo(j) + h + "</span>",
+              sw("active:" + j, h, active[j]),
+              (j == 1 ? "OpenAI Codex CLI · " : "") + (active[j] ? "Active" : "Paused"),
+            ),
+          )
+          .join(""),
+        btn("ledger", "Compatibility ledger", "", "outline") + primary("close", "Done"),
+      );
+    }
+    function jump() {
+      modal(
+        "Jump to asset",
+        '<input id="jump" aria-label="Jump to asset" placeholder="Type an asset name…" autofocus><div id="results"></div>',
+      );
+      $("jump").oninput = () => {
+        $("results").innerHTML =
+          sorted(assets.filter((a) => a.name.toLowerCase().includes($("jump").value.toLowerCase())))
+            .map((a) => btn("go:" + a.id, esc(a.name), kinds[a.type]))
+            .join("") || "No matches";
+      };
+      $("jump").oninput();
+    }
+    document.oninput = (e) => {
+      if (e.target.id == "search") {
+        query = e.target.value;
+        collapsed.clear();
+        draw();
+        $("grid").scrollTop = 0;
+      }
+    };
+    document.onchange = (e) => {
+      if (e.target.id == "filter") {
+        filter = e.target.value;
+        collapsed.clear();
+        $("grid").scrollTop = 0;
+        draw();
+      }
+      if (e.target.id == "density") {
+        density = e.target.value;
+        draw();
+      }
+    };
+    document.onkeydown = (e) => {
+      if (panel.open) {
+        if (e.target.id == "jump" && e.key == "Enter") {
+          e.preventDefault();
+          $("results").querySelector("button")?.click();
+        }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() == "k") {
+        e.preventDefault();
+        jump();
+      } else if (e.key == "/" && e.target.tagName != "INPUT") {
+        e.preventDefault();
+        $("search").focus();
+      }
+    };
+    document.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-a]");
+      if (!b) return;
+      const [action, arg, col] = b.dataset.a.split(":"),
+        n = Number(arg),
+        a = assets[n],
+        j = Number(col);
+      switch (action) {
+        case "close":
+          close();
+          break;
+        case "reset":
+          history.scrollRestoration = "manual";
+          location.reload();
+          break;
+        case "home":
+        case "tab":
+          category = n || 0;
+          query = "";
+          filter = "All states";
+          collapsed.clear();
+          selected = [category ? assets.find((a) => a.type == category).id : 1];
+          render();
+          $("grid").scrollTo(0, 0);
+          break;
+        case "sort":
+          asc = !asc;
+          draw();
+          break;
+        case "group":
+          if (collapsed.has(n)) collapsed.delete(n);
+          else collapsed.add(n);
+          draw();
+          if (panel.open) picker("groups");
+          else focusAction(b.dataset.a);
+          break;
+        case "asset":
+          if (e.shiftKey) {
+            if (selected.includes(n) && selected.length > 1) selected = selected.filter((i) => i != n);
+            else if (!selected.includes(n)) selected.push(n);
+          } else if (selected.length == 1 && current() == a) {
+            editor();
+            break;
+          } else selected = [n];
+          draw();
+          focusAction(b.dataset.a);
+          break;
+        case "clear":
+          selected = [current().id];
+          draw();
+          break;
+        case "toggle":
+          a.on = !a.on;
+          if (!a.on) {
+            a.saved = [...a.state];
+            a.state = a.state.map((s) => ("XP".includes(s) ? s : "CO".includes(s) ? "O" : "R"));
+          } else
+            a.state = a.state.map((s, i) =>
+              "XP".includes(s) ? s : s == "R" ? "L" : a.saved?.[i] == "O" ? "O" : "C",
+            );
+          if (auto) {
+            if (!queue.includes(n)) queue.push(n);
+            schedule();
+          } else notify("Change queued for preview");
+          render();
+          focusAction(b.dataset.a);
+          break;
+        case "cell":
+          selected = [n];
+          draw();
+          focusAction(b.dataset.a);
+          if ("XP".includes(a.state[j])) compare();
+          else inspect(j);
+          break;
+        case "inspect":
+          inspect();
+          break;
+        case "detail":
+          if ("XP".includes(current().state[n])) compare();
+          else
+            modal(
+              harness[n],
+              line(
+                esc(current().name),
+                states[current().state[n]][0],
+                esc(root) + " / " + esc(current().name),
+              ),
+              btn("inspect", "Back", "", "outline") + primary("preview", "Preview & sync"),
+            );
+          break;
+        case "conflict":
+        case "compare":
+          if (panel.open) close();
+          reveal(1, 2);
+          if (conflict() || action == "compare") compare();
+          else modal("Conflicts", "No unresolved conflicts.");
+          break;
+        case "keep":
+        case "central":
+          assets[1].state[2] = action == "keep" ? "P" : "C";
+          close();
+          reveal(1, 2);
+          notify(action == "keep" ? "OpenCode local copy preserved" : "Central link queued");
+          break;
+        case "preview":
+        case "plan":
+          preview(n || 0);
+          break;
+        case "apply":
+          assets.forEach(apply);
+          queue = [];
+          clearTimeout(syncTimer);
+          close();
+          render();
+          notify("Sync complete");
+          break;
+        case "edit":
+          editor();
+          break;
+        case "mode":
+          mode = arg;
+          markdown();
+          break;
+        case "save":
+          current().text = $("md").value;
+          close();
+          notify("Central asset saved");
+          break;
+        case "move":
+        case "groups":
+        case "add":
+          picker(action);
+          break;
+        case "submit": {
+          const g = Number($("dest").value),
+            name = $("newName")?.value.trim();
+          if (arg != "move" && !name) {
+            $("newName").focus();
+            break;
+          }
+          close();
+          if (arg == "move") move(g);
+          else if (arg == "groups") {
+            groups.push(name);
+            parents.push(g);
+            category = 0;
+            query = "";
+            filter = "All states";
+            collapsed.clear();
+            render();
+            document
+              .querySelector('[data-g="' + (groups.length - 1) + '"]')
+              .scrollIntoView({ block: "nearest" });
+          } else {
+            assets.push({
+              id: assets.length,
+              g,
+              name,
+              type: $("kind").selectedIndex + 1,
+              on: true,
+              state: [..."CCCCC"],
+              text: "# " + name,
+            });
+            reveal(assets.length - 1);
+            editor();
+          }
+          break;
+        }
+        case "sources":
+          sources();
+          break;
+        case "import": {
+          const name = found[n];
+          found[n] = "";
+          close();
+          if (n == 1) {
+            assets[1].text = "# Feature Workflow\n\n- Run tests before merging.\n- Review the test report.";
+            reveal(1);
+          } else {
+            assets.push({
+              id: assets.length,
+              name,
+              type: 1,
+              g: 5,
+              on: true,
+              state: [..."CLCCC"],
+              text: "# " + name,
+            });
+            reveal(assets.length - 1);
+          }
+          notify(n == 1 ? "Central copy replaced" : "Transferred to central skills");
+          break;
+        }
+        case "clone":
+          if ($("repo").value.trim()) {
+            repos.push($("repo").value.trim());
+            sources();
+          }
+          break;
+        case "pull":
+          b.textContent = "Updated";
+          break;
+        case "settings":
+          settings();
+          break;
+        case "theme":
+          applyTheme(theme === "dark" ? "light" : "dark");
+          render();
+          break;
+        case "auto":
+          auto = !auto;
+          b.setAttribute("aria-checked", auto);
+          schedule();
+          render();
+          break;
+        case "settingsSave":
+          root = $("root").value.trim() || root;
+          close();
+          break;
+        case "ledger":
+          modal(
+            "Compatibility ledger",
+            harness
+              .map((h, i) =>
+                line(
+                  '<span class="flex">' + logo(i) + h + "</span>",
+                  i < 3 ? "5 asset types" : "4 asset types",
+                  i < 3 ? "All supported" : "Plugins unavailable",
+                ),
+              )
+              .join(""),
+            primary("settings", "Settings"),
+          );
+          break;
+        case "setup":
+          modal(
+            "Set up Matrix",
+            '<h3>1. Choose a central folder</h3><input id="setupRoot" aria-label="Setup folder" value="' +
+              esc(root) +
+              '"><h3>2. Connect your harnesses</h3><p>Choose which harnesses receive updates, then preview your first sync.</p>',
+            primary("connect", "Choose harnesses"),
+          );
+          break;
+        case "connect":
+          root = $("setupRoot").value.trim() || root;
+          harnesses();
+          break;
+        case "harness":
+          harnesses(n);
+          break;
+        case "active":
+          active[n] = !active[n];
+          render();
+          harnesses(n);
+          break;
+        case "jump":
+          jump();
+          break;
+        case "go":
+          close();
+          reveal(n);
+          break;
+      }
+    });
+    const grid = $("grid");
+    grid.ondragstart = (e) => {
+      const id = Number(e.target.dataset.row);
+      if (!assets[id]) return;
+      if (!selected.includes(id)) selected = [id];
+      footer();
+      e.dataTransfer.setData("text/plain", selected.join(","));
+    };
+    function stopDrag() {
+      clearInterval(dragTimer);
+      grid.querySelector(".target")?.classList.remove("target");
+    }
+    grid.ondragover = (e) => {
+      e.preventDefault();
+      stopDrag();
+      e.target.closest("[data-g]")?.classList.add("target");
+      const box = grid.getBoundingClientRect(),
+        dy = e.clientY < box.top + 80 ? -8 : e.clientY > box.bottom - 40 ? 8 : 0;
+      if (dy) {
+        grid.scrollTop += dy;
+        dragTimer = setInterval(() => (grid.scrollTop += dy), 32);
+      }
+    };
+    grid.ondragleave = (e) => {
+      if (!grid.contains(e.relatedTarget)) stopDrag();
+    };
+    grid.ondragend = () => {
+      stopDrag();
+      draw();
+    };
+    grid.ondrop = (e) => {
+      e.preventDefault();
+      stopDrag();
+      if (!e.dataTransfer.types.includes("text/plain")) return;
+      const g = e.target.closest("[data-g]");
+      if (g) move(Number(g.dataset.g));
+    };
+    render();
+  </script>
+</html>

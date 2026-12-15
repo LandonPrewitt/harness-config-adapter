@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Harness Config Adapter — UI Redesign Gallery</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+            serif: ['Instrument Serif', 'Georgia', 'serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background: #f8f7f4;
+      color: #111318;
+      -webkit-font-smoothing: antialiased;
+    }
+    .concept-card {
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease, border-color 220ms ease;
+    }
+    .concept-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 24px 48px -18px rgba(17, 19, 24, 0.14);
+    }
+  </style>
+</head>
+<body class="min-h-screen px-6 py-12 md:px-12 lg:px-16">
+  <div class="max-w-6xl mx-auto space-y-10">
+
+    <!-- Editorial Header -->
+    <header class="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-black/10 pb-8">
+      <div class="space-y-3 max-w-2xl">
+        <div class="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.14em] text-neutral-500">
+          <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+          Phase 1 · Ground-Up UI Redesign Concepts
+        </div>
+        <h1 class="font-serif text-4xl md:text-5xl tracking-tight text-neutral-950 leading-[1.08]">
+          Three ways to reimagine Harness Config Adapter.
+        </h1>
+        <p class="text-sm text-neutral-600 leading-relaxed">
+          Each prototype explores a fundamentally different mental model, spatial orientation, and aesthetic while preserving every existing feature. Walk through the same shared scenario in all three: inspect a local copy of <span class="font-mono text-xs px-1.5 py-0.5 rounded bg-black/[0.06] text-neutral-800">feature-workflow</span> in <strong>OpenCode</strong>, compare it against Central, and preview downstream changes for <strong>Claude Code</strong> &amp; <strong>Codex CLI</strong>.
+        </p>
+      </div>
+      <div class="shrink-0 text-xs text-neutral-500 font-mono bg-white border border-black/10 rounded-xl px-4 py-3 space-y-1">
+        <div class="text-neutral-900 font-semibold font-sans">Collaborators</div>
+        <div>Astra · Matrix</div>
+        <div>Antigravity · Constellation</div>
+        <div>Claude · Folio</div>
+      </div>
+    </header>
+
+    <!-- 3 Concept Cards -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+      <!-- 1. MATRIX (Astra) -->
+      <article class="concept-card bg-white rounded-2xl border border-black/10 overflow-hidden flex flex-col">
+        <!-- Mini Visual Preview -->
+        <div class="h-44 bg-[#faf9f6] border-b border-black/[0.07] p-4 flex flex-col justify-between">
+          <div class="flex items-center justify-between text-[10px] font-mono text-neutral-500">
+            <span>MATRIX · BY ASTRA</span>
+            <span class="px-2 py-0.5 rounded-full bg-blue-600/10 text-blue-700 font-sans font-medium">Everything at once</span>
+          </div>
+          <div class="grid grid-cols-5 gap-1.5 text-[9px] font-mono">
+            <div class="col-span-2 text-neutral-400">Asset</div>
+            <div class="text-center text-neutral-400">OC</div>
+            <div class="text-center text-neutral-400">CC</div>
+            <div class="text-center text-neutral-400">CX</div>
+            <div class="col-span-2 truncate text-neutral-800 font-medium">feature-workflow</div>
+            <div class="h-4 rounded bg-amber-100 border border-amber-400/60"></div>
+            <div class="h-4 rounded bg-blue-100 border border-blue-400/50"></div>
+            <div class="h-4 rounded bg-blue-50 border border-blue-300/60"></div>
+            <div class="col-span-2 truncate text-neutral-600">block-kit</div>
+            <div class="h-4 rounded bg-emerald-100/80 border border-emerald-400/40"></div>
+            <div class="h-4 rounded bg-emerald-100/80 border border-emerald-400/40"></div>
+            <div class="h-4 rounded bg-emerald-100/80 border border-emerald-400/40"></div>
+          </div>
+          <div class="text-[10px] text-neutral-400">Warm-white precision grid · Ink-blue &amp; amber</div>
+        </div>
+        <div class="p-6 flex-1 flex flex-col justify-between space-y-5">
+          <div class="space-y-2.5">
+            <h2 class="text-lg font-bold tracking-tight text-neutral-950">Matrix</h2>
+            <p class="text-xs text-neutral-600 leading-relaxed">
+              Nested assets down the left, harnesses across the top. Every intersection shows live sync status at a glance; clicking any cell opens a side-by-side comparison without losing your place.
+            </p>
+            <div class="pt-1 flex flex-wrap gap-1.5 text-[10px] font-mono text-neutral-500">
+              <span class="px-2 py-0.5 rounded bg-neutral-100">Grid-first</span>
+              <span class="px-2 py-0.5 rounded bg-neutral-100">Warm Light</span>
+              <span class="px-2 py-0.5 rounded bg-neutral-100">Inline Diff</span>
+            </div>
+          </div>
+          <a href="./matrix/index.html" class="inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl bg-neutral-950 hover:bg-neutral-800 text-white text-xs font-semibold transition-colors">
+            Open Matrix Prototype
+            <span>→</span>
+          </a>
+        </div>
+      </article>
+
+      <!-- 2. CONSTELLATION (Antigravity) -->
+      <article class="concept-card bg-white rounded-2xl border border-black/10 overflow-hidden flex flex-col">
+        <!-- Mini Visual Preview -->
+        <div class="h-44 bg-[#070a12] border-b border-black/10 p-4 flex flex-col justify-between relative overflow-hidden">
+          <div class="absolute inset-0 bg-[radial-gradient(60%_70%_at_50%_0%,rgba(99,102,241,0.28),transparent)] pointer-events-none"></div>
+          <div class="relative flex items-center justify-between text-[10px] font-mono text-slate-400">
+            <span>CONSTELLATION · BY ANTIGRAVITY</span>
+            <span class="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-200 font-sans font-medium border border-indigo-400/30">One harness</span>
+          </div>
+          <div class="relative space-y-2">
+            <div class="flex gap-1">
+              <span class="px-2 py-0.5 rounded-full text-[9px] bg-white/15 text-white border border-indigo-400/50">● OpenCode</span>
+              <span class="px-2 py-0.5 rounded-full text-[9px] bg-white/5 text-slate-400">● Claude</span>
+              <span class="px-2 py-0.5 rounded-full text-[9px] bg-white/5 text-slate-400">● Codex</span>
+            </div>
+            <div class="grid grid-cols-12 gap-1.5">
+              <div class="col-span-3 h-12 rounded-md bg-white/[0.04] border border-white/[0.07]"></div>
+              <div class="col-span-5 h-12 rounded-md bg-indigo-500/15 border border-indigo-400/30"></div>
+              <div class="col-span-4 h-12 rounded-md bg-white/[0.06] border border-amber-400/30"></div>
+            </div>
+          </div>
+          <div class="relative text-[10px] text-slate-400">Obsidian spatial 3-pane · Live top harness ribbon</div>
+        </div>
+        <div class="p-6 flex-1 flex flex-col justify-between space-y-5">
+          <div class="space-y-2.5">
+            <h2 class="text-lg font-bold tracking-tight text-neutral-950">Constellation</h2>
+            <p class="text-xs text-neutral-600 leading-relaxed">
+              A floating top harness strip spotlights any harness on demand, paired with a left nested-group tree, calm center canvas, and a contextual right rail for live diffs, Markdown preview, and Sync Plan.
+            </p>
+            <div class="pt-1 flex flex-wrap gap-1.5 text-[10px] font-mono text-neutral-500">
+              <span class="px-2 py-0.5 rounded bg-neutral-100">Spatial 3-Pane</span>
+              <span class="px-2 py-0.5 rounded bg-neutral-100">Obsidian Dark</span>
+              <span class="px-2 py-0.5 rounded bg-neutral-100">motion + Radix</span>
+            </div>
+          </div>
+          <a href="./constellation/index.html" class="inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors">
+            Open Constellation Prototype
+            <span>→</span>
+          </a>
+        </div>
+      </article>
+
+      <!-- 3. FOLIO (Claude) -->
+      <article class="concept-card bg-white rounded-2xl border border-black/10 overflow-hidden flex flex-col">
+        <!-- Mini Visual Preview -->
+        <div class="h-44 bg-[#f5f3ee] border-b border-black/[0.07] p-4 flex flex-col justify-between">
+          <div class="flex items-center justify-between text-[10px] font-mono text-neutral-500">
+            <span>FOLIO · BY CLAUDE</span>
+            <span class="px-2 py-0.5 rounded-full bg-neutral-900/10 text-neutral-800 font-sans font-medium">One asset</span>
+          </div>
+          <div class="grid grid-cols-12 gap-2 items-stretch">
+            <div class="col-span-3 rounded bg-black/[0.04] p-1.5 space-y-1">
+              <div class="h-1.5 w-3/4 rounded bg-black/20"></div>
+              <div class="h-1.5 w-full rounded bg-black/10"></div>
+              <div class="h-1.5 w-2/3 rounded bg-black/10"></div>
+            </div>
+            <div class="col-span-6 rounded bg-white border border-black/10 p-2 space-y-1.5">
+              <div class="font-serif text-sm text-neutral-900 leading-none">Feature Workflow</div>
+              <div class="h-1.5 w-full rounded bg-black/10"></div>
+              <div class="h-1.5 w-4/5 rounded bg-black/10"></div>
+            </div>
+            <div class="col-span-3 rounded bg-amber-50 border border-amber-300/60 p-1.5 text-[8px] text-amber-900 leading-tight">
+              OpenCode margin note
+            </div>
+          </div>
+          <div class="text-[10px] text-neutral-400">Editorial paper canvas · Margin diffs &amp; proof sheet</div>
+        </div>
+        <div class="p-6 flex-1 flex flex-col justify-between space-y-5">
+          <div class="space-y-2.5">
+            <h2 class="text-lg font-bold tracking-tight text-neutral-950">Folio</h2>
+            <p class="text-xs text-neutral-600 leading-relaxed">
+              The asset is the page: a slim collapsible nested index on the left, a generous serif reading &amp; inline Markdown canvas in the center, margin conflict notes on the right, and a slide-up proof sync sheet.
+            </p>
+            <div class="pt-1 flex flex-wrap gap-1.5 text-[10px] font-mono text-neutral-500">
+              <span class="px-2 py-0.5 rounded bg-neutral-100">Editorial Light</span>
+              <span class="px-2 py-0.5 rounded bg-neutral-100">In-page MD</span>
+              <span class="px-2 py-0.5 rounded bg-neutral-100">CodeMirror 6 + cmdk</span>
+            </div>
+          </div>
+          <a href="./folio/index.html" class="inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl bg-neutral-950 hover:bg-neutral-800 text-white text-xs font-semibold transition-colors">
+            Open Folio Prototype
+            <span>→</span>
+          </a>
+        </div>
+      </article>
+
+    </section>
+
+    <footer class="pt-4 border-t border-black/10 flex flex-wrap items-center justify-between gap-3 text-xs text-neutral-500">
+      <span>All prototypes are isolated in <code class="font-mono text-neutral-700">design-mocks/</code> — production code in <code class="font-mono text-neutral-700">src/</code> is untouched.</span>
+      <span class="font-mono text-[11px]">Phase 1 · Awaiting direction pick</span>
+    </footer>
+  </div>
+</body>
+</html>
