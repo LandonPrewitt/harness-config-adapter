@@ -35,8 +35,10 @@ export function getDefaultCentralRoot(): string {
 export async function ensureCentralRoot(centralRoot: string): Promise<void> {
   await fs.mkdir(path.join(centralRoot, 'skills'), { recursive: true })
   await fs.mkdir(path.join(centralRoot, 'instructions'), { recursive: true })
+  await fs.mkdir(path.join(centralRoot, 'agents'), { recursive: true })
   await fs.mkdir(path.join(centralRoot, '.disabled', 'skills'), { recursive: true })
   await fs.mkdir(path.join(centralRoot, '.disabled', 'instructions'), { recursive: true })
+  await fs.mkdir(path.join(centralRoot, '.disabled', 'agents'), { recursive: true })
   await fs.mkdir(path.join(centralRoot, '.sources'), { recursive: true })
   await fs.mkdir(path.join(centralRoot, '.backups'), { recursive: true })
 

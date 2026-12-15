@@ -1,0 +1,474 @@
+import React, { useMemo, useState } from 'react'
+import { Columns2, Edit3, Eye, Save, X } from 'lucide-react'
+
+interface MarkdownEditorModalProps {
+  title: string
+  value: string
+  saving: boolean
+  saveLabel?: string
+  onChange: (next: string) => void
+  onSave: () => Promise<void>
+  onClose: () => void
+}
+
+type EditorMode = 'preview' | 'split' | 'edit'
+
+function splitFrontmatter(raw: string): { frontmatter: string | null; body: string } {
+  const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/)
+  if (!match) return { frontmatter: null, body: raw }
+  return { frontmatter: match[1], body: match[2] }
+}
+
+function renderInline(text: string): React.ReactNode[] {
+  const nodes: React.ReactNode[] = []
+  const pattern = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g
+  let lastIndex = 0
+  let match: RegExpExecArray | null
+  let key = 0
+
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index))
+    }
+    const token = match[0]
+    if (token.startsWith('`') && token.endsWith('`')) {
+      nodes.push(
+        <code
+          key={key++}
+          className="px-1.5 py-0.5 rounded bg-slate-800/90 text-indigo-300 font-mono text-[11px]"
+        >
+          {token.slice(1, -1)}
+        </code>
+      )
+    } else if (token.startsWith('**') && token.endsWith('**')) {
+      nodes.push(
+        <strong key={key++} className="font-semibold text-white">
+          {token.slice(2, -2)}
+        </strong>
+      )
+    } else if (token.startsWith('*') && token.endsWith('*')) {
+      nodes.push(
+        <em key={key++} className="italic text-slate-200">
+          {token.slice(1, -1)}
+        </em>
+      )
+    } else if (token.startsWith('[')) {
+      const linkMatch = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/)
+      if (linkMatch) {
+        nodes.push(
+          <span key={key++} className="text-indigo-400 underline decoration-indigo-400/50">
+            {linkMatch[1]}
+          </span>
+        )
+      } else {
+        nodes.push(token)
+      }
+    }
+    lastIndex = pattern.lastIndex
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex))
+  }
+  return nodes
+}
+
+interface ListMarker {
+  indent: number
+  ordered: boolean
+  text: string
+}
+
+function getIndent(line: string): number {
+  let width = 0
+  for (const ch of line) {
+    if (ch === ' ') width += 1
+    else if (ch === '\t') width += 2
+    else break
+  }
+  return width
+}
+
+function matchListMarker(line: string): ListMarker | null {
+  const unordered = line.match(/^([ \t]*)[-*+]\s+(.*)$/)
+  if (unordered) {
+    return { indent: getIndent(unordered[1]), ordered: false, text: unordered[2] }
+  }
+  const ordered = line.match(/^([ \t]*)\d+\.\s+(.*)$/)
+  if (ordered) {
+    return { indent: getIndent(ordered[1]), ordered: true, text: ordered[2] }
+  }
+  return null
+}
+
+function isTopLevelBlockStart(trimmed: string): boolean {
+  return (
+    trimmed.startsWith('```') ||
+    /^#{1,6}\s+/.test(trimmed) ||
+    /^---+$|^\*\*\*+$|^___+$/.test(trimmed) ||
+    trimmed.startsWith('>')
+  )
+}
+
+function parseListBlock(
+  lines: string[],
+  startIndex: number,
+  baseIndent: number,
+  ordered: boolean,
+  keyPrefix: string
+): { node: React.ReactNode; nextIndex: number } {
+  const items: React.ReactNode[] = []
+  let i = startIndex
+  let itemIndex = 0
+
+  while (i < lines.length) {
+    // Skip blank lines between items in the same list
+    let probe = i
+    while (probe < lines.length && !lines[probe].trim()) probe++
+    if (probe >= lines.length) {
+      i = probe
+      break
+    }
+
+    const marker = matchListMarker(lines[probe])
+    if (!marker || marker.indent !== baseIndent || marker.ordered !== ordered) {
+      break
+    }
+
+    i = probe + 1
+    const segments: React.ReactNode[] = []
+    let currentLines: string[] = [marker.text.trim()]
+    let segKey = 0
+
+    const flushLines = () => {
+      if (currentLines.length === 0) return
+      const joined = currentLines.join(' ')
+      segments.push(
+        <div key={`${keyPrefix}-i${itemIndex}-p${segKey++}`} className="leading-relaxed">
+          {renderInline(joined)}
+        </div>
+      )
+      currentLines = []
+    }
+
+    while (i < lines.length) {
+      const rawLine = lines[i]
+      const trimmed = rawLine.trim()
+
+      if (!trimmed) {
+        // Look ahead past blank lines to see if this list item continues with indented content
+        let nextNonBlank = i + 1
+        while (nextNonBlank < lines.length && !lines[nextNonBlank].trim()) nextNonBlank++
+        if (nextNonBlank >= lines.length) {
+          i = nextNonBlank
+          break
+        }
+        const aheadIndent = getIndent(lines[nextNonBlank])
+        const aheadMarker = matchListMarker(lines[nextNonBlank])
+        if (aheadMarker && aheadMarker.indent <= baseIndent) {
+          i = nextNonBlank
+          break
+        }
+        if (aheadIndent > baseIndent) {
+          flushLines()
+          i = nextNonBlank
+          continue
+        }
+        i = nextNonBlank
+        break
+      }
+
+      const nextMarker = matchListMarker(rawLine)
+      if (nextMarker) {
+        if (nextMarker.indent > baseIndent) {
+          flushLines()
+          const nested = parseListBlock(
+            lines,
+            i,
+            nextMarker.indent,
+            nextMarker.ordered,
+            `${keyPrefix}-i${itemIndex}-sub${segKey++}`
+          )
+          segments.push(
+            <div key={`${keyPrefix}-i${itemIndex}-list${segKey++}`} className="mt-1.5">
+              {nested.node}
+            </div>
+          )
+          i = nested.nextIndex
+          continue
+        }
+        break
+      }
+
+      if (isTopLevelBlockStart(trimmed) && getIndent(rawLine) <= baseIndent) {
+        break
+      }
+
+      currentLines.push(trimmed)
+      i++
+    }
+
+    flushLines()
+    items.push(
+      <li key={`${keyPrefix}-item-${itemIndex}`} className="space-y-1.5 pl-1">
+        {segments}
+      </li>
+    )
+    itemIndex++
+  }
+
+  const ListTag = ordered ? 'ol' : 'ul'
+  const listClass = ordered
+    ? 'list-decimal list-outside pl-5 space-y-2 text-xs text-slate-300 leading-relaxed'
+    : 'list-disc list-outside pl-5 space-y-2 text-xs text-slate-300 leading-relaxed'
+
+  return {
+    node: (
+      <ListTag key={keyPrefix} className={listClass}>
+        {items}
+      </ListTag>
+    ),
+    nextIndex: i
+  }
+}
+
+const MarkdownPreview: React.FC<{ content: string }> = ({ content }) => {
+  const { frontmatter, body } = useMemo(() => splitFrontmatter(content), [content])
+
+  const blocks = useMemo(() => {
+    const lines = body.replace(/\r\n?/g, '\n').split('\n')
+    const out: React.ReactNode[] = []
+    let i = 0
+    let key = 0
+
+    while (i < lines.length) {
+      const line = lines[i]
+
+      if (!line.trim()) {
+        i++
+        continue
+      }
+
+      // Fenced code block
+      if (line.trim().startsWith('```')) {
+        const lang = line.trim().slice(3).trim()
+        const codeLines: string[] = []
+        i++
+        while (i < lines.length && !lines[i].trim().startsWith('```')) {
+          codeLines.push(lines[i])
+          i++
+        }
+        i++ // closing fence
+        out.push(
+          <div key={key++} className="rounded-lg border border-slate-800 bg-[#080b10] overflow-hidden">
+            {lang && (
+              <div className="px-3 py-1 text-[10px] font-mono uppercase tracking-wider text-slate-500 border-b border-slate-800/80 bg-slate-900/50">
+                {lang}
+              </div>
+            )}
+            <pre className="p-3 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed">
+              <code>{codeLines.join('\n')}</code>
+            </pre>
+          </div>
+        )
+        continue
+      }
+
+      // Headings
+      const heading = line.match(/^(#{1,6})\s+(.+)$/)
+      if (heading) {
+        const level = heading[1].length
+        const cls =
+          level === 1
+            ? 'text-lg font-bold text-white border-b border-slate-800 pb-1.5 mt-2'
+            : level === 2
+              ? 'text-base font-semibold text-white mt-3'
+              : level === 3
+                ? 'text-sm font-semibold text-indigo-200 mt-2'
+                : 'text-xs font-semibold uppercase tracking-wider text-slate-300 mt-2'
+        out.push(
+          <div key={key++} className={cls}>
+            {renderInline(heading[2])}
+          </div>
+        )
+        i++
+        continue
+      }
+
+      // Horizontal rule
+      if (/^---+$|^\*\*\*+$|^___+$/.test(line.trim())) {
+        out.push(<hr key={key++} className="border-slate-800 my-2" />)
+        i++
+        continue
+      }
+
+      // Blockquote
+      if (line.trim().startsWith('>')) {
+        const quoteLines: string[] = []
+        while (i < lines.length && lines[i].trim().startsWith('>')) {
+          quoteLines.push(lines[i].trim().replace(/^>\s?/, ''))
+          i++
+        }
+        out.push(
+          <blockquote
+            key={key++}
+            className="border-l-2 border-indigo-400/60 pl-3 py-1 text-xs text-slate-300 bg-indigo-500/5 rounded-r-lg space-y-1"
+          >
+            {quoteLines.map((ql, idx) => (
+              <p key={idx}>{renderInline(ql)}</p>
+            ))}
+          </blockquote>
+        )
+        continue
+      }
+
+      // Unordered or ordered list (with multi-line continuation & nested sub-list support)
+      const listMarker = matchListMarker(line)
+      if (listMarker) {
+        const parsed = parseListBlock(lines, i, listMarker.indent, listMarker.ordered, `list-${key++}`)
+        out.push(parsed.node)
+        i = parsed.nextIndex
+        continue
+      }
+
+      // Paragraph
+      const paraLines: string[] = []
+      while (
+        i < lines.length &&
+        lines[i].trim() &&
+        !isTopLevelBlockStart(lines[i].trim()) &&
+        !matchListMarker(lines[i])
+      ) {
+        paraLines.push(lines[i].trim())
+        i++
+      }
+      out.push(
+        <p key={key++} className="text-xs text-slate-300 leading-relaxed">
+          {renderInline(paraLines.join(' '))}
+        </p>
+      )
+    }
+
+    return out
+  }, [body])
+
+  return (
+    <div className="h-full overflow-y-auto rounded-lg bg-[#0b0e14] border border-slate-800 p-4 space-y-3">
+      {frontmatter && (
+        <div className="rounded-lg border border-indigo-500/25 bg-indigo-950/20 overflow-hidden">
+          <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-indigo-300 border-b border-indigo-500/20">
+            Frontmatter Metadata
+          </div>
+          <pre className="p-3 text-[11px] font-mono text-indigo-100/90 overflow-x-auto leading-relaxed">
+            {frontmatter}
+          </pre>
+        </div>
+      )}
+      {blocks.length === 0 && !frontmatter ? (
+        <div className="text-xs text-slate-500 italic">Nothing to preview yet.</div>
+      ) : (
+        blocks
+      )}
+    </div>
+  )
+}
+
+export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
+  title,
+  value,
+  saving,
+  saveLabel = 'Save Changes',
+  onChange,
+  onSave,
+  onClose
+}) => {
+  const [mode, setMode] = useState<EditorMode>(() => {
+    const saved = window.localStorage.getItem('hca:md-editor-mode')
+    return saved === 'edit' || saved === 'split' || saved === 'preview' ? saved : 'split'
+  })
+
+  const handleModeChange = (next: EditorMode): void => {
+    setMode(next)
+    window.localStorage.setItem('hca:md-editor-mode', next)
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+      <div className="w-full max-w-5xl h-[84vh] rounded-2xl border border-slate-800 bg-[#111622] shadow-2xl overflow-hidden flex flex-col">
+        <div className="px-5 py-3.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-[#0e121c]">
+          <h3 className="text-sm font-semibold text-white font-mono">{title}</h3>
+
+          <div className="flex items-center gap-3">
+            <div
+              role="group"
+              aria-label="Editor mode"
+              className="inline-flex items-center rounded-lg border border-slate-800 bg-[#0b0e14] p-0.5"
+            >
+              {(
+                [
+                  ['edit', 'Edit', <Edit3 key="e" className="w-3.5 h-3.5" />],
+                  ['split', 'Split', <Columns2 key="s" className="w-3.5 h-3.5" />],
+                  ['preview', 'Preview', <Eye key="p" className="w-3.5 h-3.5" />]
+                ] as const
+              ).map(([key, label, icon]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => handleModeChange(key)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                    mode === key
+                      ? 'bg-indigo-500/20 text-indigo-200 border border-indigo-500/30'
+                      : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                  }`}
+                >
+                  {icon}
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              onClick={onClose}
+              className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <div
+          className={`p-5 flex-1 min-h-0 grid gap-4 ${
+            mode === 'split' ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'
+          }`}
+        >
+          {(mode === 'edit' || mode === 'split') && (
+            <textarea
+              value={value}
+              onChange={(e) => onChange(e.target.value)}
+              spellCheck={false}
+              className="w-full h-full resize-none rounded-lg bg-[#0b0e14] border border-slate-800 p-3.5 text-xs font-mono text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500"
+            />
+          )}
+          {(mode === 'preview' || mode === 'split') && <MarkdownPreview content={value} />}
+        </div>
+
+        <div className="px-5 py-3.5 border-t border-slate-800 bg-[#0e121c] flex justify-end gap-2">
+          <button
+            onClick={onClose}
+            className="px-3.5 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={() => void onSave()}
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white cursor-pointer disabled:opacity-50"
+          >
+            <Save className="w-3.5 h-3.5" />
+            {saving ? 'Saving...' : saveLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

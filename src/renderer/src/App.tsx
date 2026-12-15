@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle,
   BookOpen,
+  Bot,
   CheckCircle2,
   Cpu,
   FileText,
@@ -9,6 +10,7 @@ import {
   Layers,
   LayoutDashboard,
   Plug,
+  Puzzle,
   RefreshCw,
   Settings as SettingsIcon
 } from 'lucide-react'
@@ -26,12 +28,14 @@ import { SyncPreviewModal } from './components/SyncPreviewModal'
 import { HarnessesView } from './components/HarnessesView'
 import { SkillsView } from './components/SkillsView'
 import { InstructionsView } from './components/InstructionsView'
+import { AgentsView } from './components/AgentsView'
 import { McpsView } from './components/McpsView'
+import { PluginsView } from './components/PluginsView'
 import { ConflictsView } from './components/ConflictsView'
 import { SettingsView } from './components/SettingsView'
 import type { ViewDensity } from './components/ViewDensityToggle'
 
-type TabKey = 'overview' | 'harnesses' | 'skills' | 'instructions' | 'mcps' | 'conflicts' | 'settings'
+type TabKey = 'overview' | 'harnesses' | 'skills' | 'instructions' | 'agents' | 'mcps' | 'plugins' | 'conflicts' | 'settings'
 type LiveSyncState = 'idle' | 'syncing' | 'synced' | 'attention' | 'error'
 
 export default function App(): React.JSX.Element {
@@ -114,7 +118,7 @@ export default function App(): React.JSX.Element {
               finalWarnings.length > 0
           }
 
-          setSyncWarnings(finalWarnings)
+          setSyncWarnings(Array.from(new Set(finalWarnings)))
           await refresh()
 
           // If another toggle arrived while syncing, loop again for the latest state!
@@ -178,7 +182,7 @@ export default function App(): React.JSX.Element {
       const result = await window.api.applySync(syncPlan.planId)
       setSyncPlan(null)
       manualPreviewOpenRef.current = false
-      setSyncWarnings(result.warnings ?? [])
+      setSyncWarnings(Array.from(new Set(result.warnings ?? [])))
       await refresh()
       const hasIssues =
         result.conflicts.length > 0 || result.errors.length > 0 || result.warnings.length > 0
@@ -287,6 +291,13 @@ export default function App(): React.JSX.Element {
     mode: TransferMode = 'move-and-link'
   ): Promise<void> => {
     try {
+      if (syncDebounceRef.current !== null) {
+        window.clearTimeout(syncDebounceRef.current)
+        syncDebounceRef.current = null
+      }
+      if (syncPromiseRef.current) {
+        await syncPromiseRef.current
+      }
       const res = await window.api.importDiscoveredAsset(assetId, mode)
       await refresh()
       scheduleAutoSync()
@@ -306,6 +317,12 @@ export default function App(): React.JSX.Element {
     }
   }
 
+  const handleSetDiscoveredIgnored = async (assetId: string, ignored: boolean): Promise<void> => {
+    await window.api.setDiscoveredIgnored(assetId, ignored)
+    await refresh()
+    notify('success', ignored ? 'Hidden — kept local in its harness.' : 'Restored to discovered list.')
+  }
+
   const activeHarnesses = (scan?.harnesses.filter((h) => h.enabled) ?? []).sort((a, b) =>
     a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
   )
@@ -313,10 +330,16 @@ export default function App(): React.JSX.Element {
   const conflicts = scan?.conflicts ?? []
   const disabledSkills = scan?.disabledSkills ?? []
   const instructions = scan?.instructions ?? []
+  const agents = scan?.agents ?? []
   const discoveredAssets = scan?.discoveredAssets ?? []
   const discoveredMcps = discoveredAssets.filter((a) => a.kind === 'mcp')
   const discoveredInstructions = discoveredAssets.filter((a) => a.kind === 'instruction')
-  const importableDiscoveredCount = discoveredAssets.filter((a) => a.canImport).length
+  const discoveredAgents = discoveredAssets.filter((a) => a.kind === 'agent')
+  const discoveredPlugins = discoveredAssets.filter((a) => a.kind === 'plugin')
+  const visiblePluginsCount = discoveredPlugins.filter((a) => !a.ignored && !a.isBuiltIn).length
+  const importableDiscoveredCount = discoveredAssets.filter(
+    (a) => a.canImport && !a.ignored && !a.isBuiltIn
+  ).length
 
   if (loading || !settings || !scan) {
     return (
@@ -355,10 +378,22 @@ export default function App(): React.JSX.Element {
       badge: instructions.filter((i) => i.enabled).length
     },
     {
+      key: 'agents',
+      label: 'Agents',
+      icon: <Bot className="w-4 h-4" />,
+      badge: agents.filter((a) => a.enabled).length
+    },
+    {
       key: 'mcps',
       label: 'MCP Servers',
       icon: <Plug className="w-4 h-4" />,
       badge: scan.mcps.length
+    },
+    {
+      key: 'plugins',
+      label: 'Plugins',
+      icon: <Puzzle className="w-4 h-4" />,
+      badge: visiblePluginsCount
     },
     {
       key: 'conflicts',
@@ -701,6 +736,7 @@ export default function App(): React.JSX.Element {
             }}
             onImportDiscovered={handleImportDiscovered}
             onReplaceDuplicate={handleReplaceDuplicate}
+            onSetDiscoveredIgnored={handleSetDiscoveredIgnored}
             onOpenPath={(p) => window.api.openPathInExplorer(p)}
             onCloneRepo={async (url) => {
               try {
@@ -712,6 +748,21 @@ export default function App(): React.JSX.Element {
                 )
               } catch (err: unknown) {
                 notify('error', err instanceof Error ? err.message : 'Git clone failed')
+              }
+            }}
+            onCheckRepoUpdates={async (slug) => {
+              try {
+                const res = await window.api.checkRepoUpdates(slug)
+                notify(
+                  'success',
+                  res.hasUpdates
+                    ? `${slug}: Updates available! Click "Download Updates" to pull.`
+                    : `${slug}: Already up to date.`
+                )
+                return res
+              } catch (err: unknown) {
+                notify('error', err instanceof Error ? err.message : 'Update check failed')
+                throw err
               }
             }}
             onPullRepo={async (slug) => {
@@ -767,6 +818,45 @@ export default function App(): React.JSX.Element {
               notify('success', `Deleted ${id}`)
             }}
             onImportDiscovered={handleImportDiscovered}
+            onReplaceDuplicate={handleReplaceDuplicate}
+            onSetDiscoveredIgnored={handleSetDiscoveredIgnored}
+            onOpenPath={(p) => window.api.openPathInExplorer(p)}
+          />
+        )}
+
+        {tab === 'agents' && (
+          <AgentsView
+            agents={agents}
+            discoveredAgents={discoveredAgents}
+            density={viewDensity}
+            onDensityChange={handleDensityChange}
+            onCreate={async (input) => {
+              await window.api.createAgent(input)
+              await refresh()
+              scheduleAutoSync()
+              notify('success', `Created agent "${input.name}"`)
+            }}
+            onRead={(id) => window.api.readAgent(id)}
+            onSave={async (id, content) => {
+              await window.api.saveAgent(id, content)
+              await refresh()
+              scheduleAutoSync()
+              notify('success', `Saved ${id}`)
+            }}
+            onToggle={async (id, enabled) => {
+              await window.api.setAgentEnabled(id, enabled)
+              await refresh()
+              scheduleAutoSync()
+            }}
+            onDelete={async (id) => {
+              await window.api.deleteAgent(id)
+              await refresh()
+              scheduleAutoSync()
+              notify('success', `Deleted ${id}`)
+            }}
+            onImportDiscovered={handleImportDiscovered}
+            onReplaceDuplicate={handleReplaceDuplicate}
+            onSetDiscoveredIgnored={handleSetDiscoveredIgnored}
             onOpenPath={(p) => window.api.openPathInExplorer(p)}
           />
         )}
@@ -781,6 +871,17 @@ export default function App(): React.JSX.Element {
             onDeleteMcp={handleDeleteMcp}
             onImportDiscovered={handleImportDiscovered}
             onReplaceDuplicate={handleReplaceDuplicate}
+            onSetDiscoveredIgnored={handleSetDiscoveredIgnored}
+          />
+        )}
+
+        {tab === 'plugins' && (
+          <PluginsView
+            plugins={discoveredPlugins}
+            density={viewDensity}
+            onDensityChange={handleDensityChange}
+            onOpenPath={(p) => window.api.openPathInExplorer(p)}
+            onSetIgnored={handleSetDiscoveredIgnored}
           />
         )}
 

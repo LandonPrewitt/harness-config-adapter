@@ -6,6 +6,7 @@ import {
   removeCustomHarnessSetting,
   saveSettings,
   setAutoSyncOnToggleSetting,
+  setDiscoveredIgnoredSetting,
   setHarnessEnabledSetting,
   updateCentralRootSetting
 } from './settingsStore'
@@ -21,12 +22,21 @@ import {
   replaceDuplicateAsset
 } from './sources/discoveredAssets'
 import {
+  checkRepositoryUpdates,
   cloneRepository,
   fetchAndPullRepository,
   listRepositories,
   removeRepository,
   setRepoSkillEnabled
 } from './sources/gitSources'
+import {
+  createAgent,
+  deleteAgent,
+  listAgents,
+  readAgent,
+  saveAgent,
+  setAgentEnabled
+} from './sources/agentsStore'
 import {
   createInstruction,
   deleteInstruction,
@@ -62,6 +72,7 @@ function createWindow(): void {
     minWidth: 960,
     minHeight: 640,
     backgroundColor: '#0b0e14',
+    icon: path.join(__dirname, '../../assets/icon.png'),
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     title: 'Harness Config Adapter',
     webPreferences: {
@@ -106,6 +117,10 @@ function registerIpcHandlers(): void {
     return setAutoSyncOnToggleSetting(enabled)
   })
 
+  ipcMain.handle('settings:setDiscoveredIgnored', async (_e, assetId: string, ignored: boolean) => {
+    return setDiscoveredIgnoredSetting(assetId, ignored)
+  })
+
   ipcMain.handle('settings:setHarnessEnabled', async (_e, harnessId: string, enabled: boolean) => {
     return setHarnessEnabledSetting(harnessId, enabled)
   })
@@ -129,12 +144,13 @@ function registerIpcHandlers(): void {
   ipcMain.handle('sync:scan', async () => {
     const settings = await loadSettings()
     const scan = await runScan(settings)
-    const [discoveredAssets, disabledSkills, instructions] = await Promise.all([
-      discoverExternalAssets(scan),
+    const [discoveredAssets, disabledSkills, instructions, agents] = await Promise.all([
+      discoverExternalAssets(scan, settings.ignoredDiscoveredIds ?? []),
       listDisabledSkills(settings.centralRoot),
-      listInstructions(settings.centralRoot)
+      listInstructions(settings.centralRoot),
+      listAgents(settings.centralRoot)
     ])
-    return { ...scan, discoveredAssets, disabledSkills, instructions }
+    return { ...scan, discoveredAssets, disabledSkills, instructions, agents }
   })
 
   ipcMain.handle('sync:plan', async () => {
@@ -220,6 +236,35 @@ function registerIpcHandlers(): void {
     return deleteInstruction(settings.centralRoot, instructionId)
   })
 
+  // Agent configurations
+  ipcMain.handle(
+    'agents:create',
+    async (_e, input: { name: string; description: string; content: string }) => {
+      const settings = await loadSettings()
+      return createAgent(settings.centralRoot, input)
+    }
+  )
+
+  ipcMain.handle('agents:read', async (_e, agentId: string) => {
+    const settings = await loadSettings()
+    return readAgent(settings.centralRoot, agentId)
+  })
+
+  ipcMain.handle('agents:save', async (_e, agentId: string, content: string) => {
+    const settings = await loadSettings()
+    return saveAgent(settings.centralRoot, agentId, content)
+  })
+
+  ipcMain.handle('agents:setEnabled', async (_e, agentId: string, enabled: boolean) => {
+    const settings = await loadSettings()
+    return setAgentEnabled(settings.centralRoot, agentId, enabled)
+  })
+
+  ipcMain.handle('agents:delete', async (_e, agentId: string) => {
+    const settings = await loadSettings()
+    return deleteAgent(settings.centralRoot, agentId)
+  })
+
   ipcMain.handle('mcps:save', async (_e, entry: CanonicalMcpEntry) => {
     const settings = await loadSettings()
     return saveCanonicalMcp(settings.centralRoot, entry)
@@ -239,6 +284,11 @@ function registerIpcHandlers(): void {
   ipcMain.handle('repos:clone', async (_e, repoUrl: string, customSlug?: string) => {
     const settings = await loadSettings()
     return cloneRepository(settings.centralRoot, repoUrl, customSlug)
+  })
+
+  ipcMain.handle('repos:checkUpdates', async (_e, slug: string) => {
+    const settings = await loadSettings()
+    return checkRepositoryUpdates(settings.centralRoot, slug)
   })
 
   ipcMain.handle('repos:pull', async (_e, slug: string) => {

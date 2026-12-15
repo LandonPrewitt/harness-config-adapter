@@ -29,6 +29,13 @@ export interface ClonedSourceRepo {
   skills: DiscoveredRepoSkill[]
 }
 
+export interface RepoUpdateCheckResult {
+  slug: string
+  currentSha: string
+  remoteSha: string
+  hasUpdates: boolean
+}
+
 export interface RepoPullResult {
   slug: string
   previousSha: string
@@ -225,6 +232,27 @@ export async function cloneRepository(
 
   await runGit(['clone', '--depth', '1', trimmedUrl, destPath])
   return getRepoInfo(centralRoot, slug)
+}
+
+export async function checkRepositoryUpdates(
+  centralRoot: string,
+  slug: string
+): Promise<RepoUpdateCheckResult> {
+  const repoPath = path.join(centralRoot, '.sources', slug)
+  if (!(await pathExists(repoPath))) {
+    throw new Error(`Repository "${slug}" was not found.`)
+  }
+
+  const currentSha = await runGit(['rev-parse', 'HEAD'], repoPath).catch(() => '')
+  await runGit(['fetch', '--depth', '1', 'origin'], repoPath)
+  const remoteSha = await runGit(['rev-parse', 'FETCH_HEAD'], repoPath).catch(() => currentSha)
+
+  return {
+    slug,
+    currentSha,
+    remoteSha,
+    hasUpdates: Boolean(remoteSha && currentSha && remoteSha !== currentSha)
+  }
 }
 
 export async function fetchAndPullRepository(

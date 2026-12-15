@@ -24,17 +24,20 @@ async function repoUnlinks(path: string): Promise<string[]> {
   return Object.keys(skills)
 }
 
-export async function disabledIds(root: string): Promise<Set<string>> {
+export async function disabledIds(
+  root: string,
+  category: 'skills' | 'agents' = 'skills'
+): Promise<Set<string>> {
   const base = join(root, '.disabled')
-  const local = join(base, 'skills')
-  const ids = new Set(await repoUnlinks(join(base, 'repo-unlinks.json')))
+  const local = join(base, category)
+  const ids = new Set(category === 'skills' ? await repoUnlinks(join(base, 'repo-unlinks.json')) : [])
   if ((await entry(local))?.isDirectory()) {
     for (const item of await fs.readdir(local, { withFileTypes: true })) {
       if (validId(item.name) && (item.isDirectory() || item.isFile())) ids.add(item.name)
     }
   }
   for (const id of ids) {
-    if (await entry(join(root, 'skills', id))) ids.delete(id)
+    if (await entry(join(root, category, id))) ids.delete(id)
   }
   return ids
 }
@@ -50,8 +53,16 @@ export async function inspectRemoval(target: string, managed: string): Promise<R
   return { action: 'skip', reason: 'Keeping an unmanaged or locally modified skill.', fingerprint: current }
 }
 
-export async function removeDisabled(root: string, id: string, target: string, managed: string): Promise<void> {
-  if (!(await disabledIds(root)).has(id)) throw new Error('Skill is no longer disabled.')
+export async function removeDisabled(
+  root: string,
+  id: string,
+  target: string,
+  managed: string,
+  category: 'skills' | 'agents' = 'skills'
+): Promise<void> {
+  if (!(await disabledIds(root, category)).has(id)) {
+    throw new Error(`${category === 'agents' ? 'Agent' : 'Skill'} is no longer disabled.`)
+  }
   const check = await inspectRemoval(target, managed)
   if (!check) return
   if (check.action === 'skip') throw new Error(check.reason)

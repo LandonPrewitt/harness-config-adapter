@@ -17,7 +17,8 @@ function defaultSettings(): AppSettings {
     onboardingCompleted: false,
     autoSyncOnToggle: true,
     enabledHarnesses: {},
-    customHarnesses: []
+    customHarnesses: [],
+    ignoredDiscoveredIds: []
   }
 }
 
@@ -35,7 +36,10 @@ export async function loadSettings(): Promise<AppSettings> {
       onboardingCompleted: Boolean(parsed.onboardingCompleted),
       autoSyncOnToggle: parsed.autoSyncOnToggle ?? true,
       enabledHarnesses: parsed.enabledHarnesses ?? {},
-      customHarnesses: parsed.customHarnesses ?? []
+      customHarnesses: parsed.customHarnesses ?? [],
+      ignoredDiscoveredIds: Array.isArray(parsed.ignoredDiscoveredIds)
+        ? parsed.ignoredDiscoveredIds
+        : []
     }
   } catch {
     return defaultSettings()
@@ -65,6 +69,20 @@ export async function updateCentralRootSetting(newRoot: string | null): Promise<
 export async function setAutoSyncOnToggleSetting(enabled: boolean): Promise<AppSettings> {
   const current = await loadSettings()
   return saveSettings({ ...current, autoSyncOnToggle: enabled })
+}
+
+export async function setDiscoveredIgnoredSetting(
+  assetId: string,
+  ignored: boolean
+): Promise<AppSettings> {
+  const current = await loadSettings()
+  const existing = new Set(current.ignoredDiscoveredIds ?? [])
+  if (ignored) existing.add(assetId)
+  else existing.delete(assetId)
+  return saveSettings({
+    ...current,
+    ignoredDiscoveredIds: Array.from(existing)
+  })
 }
 
 export async function setHarnessEnabledSetting(
@@ -99,7 +117,9 @@ export async function addCustomHarnessSetting(
     mcpFormat: def.mcpFormat ?? (def.mcpConfigPath?.trim() ? 'mcpServers-json' : 'none'),
     instructionsPath: def.instructionsPath?.trim()
       ? path.resolve(def.instructionsPath.trim())
-      : undefined
+      : undefined,
+    agentsPath: def.agentsPath?.trim() ? path.resolve(def.agentsPath.trim()) : undefined,
+    pluginsPath: def.pluginsPath?.trim() ? path.resolve(def.pluginsPath.trim()) : undefined
   }
   const filtered = current.customHarnesses.filter((h) => h.id !== id)
   return saveSettings({

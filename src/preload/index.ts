@@ -15,6 +15,8 @@ const api: AdapterApi = {
   completeOnboarding: () => ipcRenderer.invoke('settings:completeOnboarding'),
   setAutoSyncOnToggle: (enabled: boolean) =>
     ipcRenderer.invoke('settings:setAutoSyncOnToggle', enabled),
+  setDiscoveredIgnored: (assetId: string, ignored: boolean) =>
+    ipcRenderer.invoke('settings:setDiscoveredIgnored', assetId, ignored),
   setHarnessEnabled: (harnessId: string, enabled: boolean) =>
     ipcRenderer.invoke('settings:setHarnessEnabled', harnessId, enabled),
   addCustomHarness: (def: Omit<CustomHarnessDefinition, 'id'>) =>
@@ -50,12 +52,20 @@ const api: AdapterApi = {
     ipcRenderer.invoke('instructions:setEnabled', instructionId, enabled),
   deleteInstruction: (instructionId: string) =>
     ipcRenderer.invoke('instructions:delete', instructionId),
+  createAgent: (input) => ipcRenderer.invoke('agents:create', input),
+  readAgent: (agentId: string) => ipcRenderer.invoke('agents:read', agentId),
+  saveAgent: (agentId: string, content: string) =>
+    ipcRenderer.invoke('agents:save', agentId, content),
+  setAgentEnabled: (agentId: string, enabled: boolean) =>
+    ipcRenderer.invoke('agents:setEnabled', agentId, enabled),
+  deleteAgent: (agentId: string) => ipcRenderer.invoke('agents:delete', agentId),
   saveMcp: (entry: CanonicalMcpEntry) => ipcRenderer.invoke('mcps:save', entry),
   deleteMcp: (serverId: string) => ipcRenderer.invoke('mcps:delete', serverId),
 
   listRepos: () => ipcRenderer.invoke('repos:list'),
   cloneRepo: (repoUrl: string, customSlug?: string) =>
     ipcRenderer.invoke('repos:clone', repoUrl, customSlug),
+  checkRepoUpdates: (slug: string) => ipcRenderer.invoke('repos:checkUpdates', slug),
   pullRepo: (slug: string) => ipcRenderer.invoke('repos:pull', slug),
   setRepoSkillEnabled: (slug, relativePath, skillName, enabled) =>
     ipcRenderer.invoke('repos:setSkillEnabled', slug, relativePath, skillName, enabled),

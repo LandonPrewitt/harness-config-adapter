@@ -45,6 +45,7 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
   const [customMcpPath, setCustomMcpPath] = useState('')
   const [customMcpFormat, setCustomMcpFormat] = useState<McpFormatKind>('mcpServers-json')
   const [customInstructionsPath, setCustomInstructionsPath] = useState('')
+  const [customAgentsPath, setCustomAgentsPath] = useState('')
 
   const filtered = harnesses
     .filter((h) => {
@@ -77,12 +78,14 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
       skillsPath: customSkillsPath.trim(),
       mcpConfigPath: customMcpPath.trim() || undefined,
       mcpFormat: customMcpPath.trim() ? customMcpFormat : 'none',
-      instructionsPath: customInstructionsPath.trim() || undefined
+      instructionsPath: customInstructionsPath.trim() || undefined,
+      agentsPath: customAgentsPath.trim() || undefined
     })
     setCustomName('')
     setCustomSkillsPath('')
     setCustomMcpPath('')
     setCustomInstructionsPath('')
+    setCustomAgentsPath('')
     setShowAddModal(false)
   }
 
@@ -276,6 +279,12 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
                       <span className="truncate">{h.instructionsPath}</span>
                     </div>
                   )}
+                  {h.agentsPath && (
+                    <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400">
+                      <span className="text-slate-500">Agents:</span>
+                      <span className="truncate">{h.agentsPath}</span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -395,6 +404,17 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
                   value={customInstructionsPath}
                   onChange={(e) => setCustomInstructionsPath(e.target.value)}
                   placeholder="C:\Users\you\.my-agent\AGENTS.md"
+                  className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Agents Directory <span className="text-slate-500">(optional)</span>
+                </label>
+                <input
+                  value={customAgentsPath}
+                  onChange={(e) => setCustomAgentsPath(e.target.value)}
+                  placeholder="C:\Users\you\.my-agent\agents"
                   className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500"
                 />
               </div>

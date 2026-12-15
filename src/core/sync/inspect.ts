@@ -34,19 +34,29 @@ async function skillsAt(root: string) {
   return skills
 }
 
+async function agentsAt(root: string) {
+  const dir = path.join(root, 'agents')
+  const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => [])
+  return entries
+    .filter(file => file.isFile() && !file.name.startsWith('.') && /\.md$/i.test(file.name))
+    .map(file => ({ id: file.name, filePath: path.join(dir, file.name) }))
+    .sort((a, b) => a.id.localeCompare(b.id))
+}
+
 export async function inspect(settings: AppSettings) {
   const root = settings.centralRoot
   if (!path.isAbsolute(root)) throw new Error('Expected an absolute central root')
   await ensureCentralRoot(root)
-  const [state, harnesses, skills, registry, repos] = await Promise.all([
-    openState(root), detectHarnesses(settings), skillsAt(root), readRegistry(root), listRepositories(root)
+  const [state, harnesses, skills, agents, registry, repos] = await Promise.all([
+    openState(root), detectHarnesses(settings), skillsAt(root), agentsAt(root), readRegistry(root), listRepositories(root)
   ])
   const work = new Map<string, Work>()
-  const [disabled, compiled] = await Promise.all([
-    disabledIds(root), compileInstructions(root).catch(() => null)
+  const [disabled, disabledAgents, compiled] = await Promise.all([
+    disabledIds(root, 'skills'), disabledIds(root, 'agents'), compileInstructions(root).catch(() => null)
   ])
   const destinations = new Set<string>()
   const centralSkills = await fs.realpath(path.join(root, 'skills'))
+  const centralAgents = await fs.realpath(path.join(root, 'agents'))
   for (const h of harnesses) {
     const config = h.mcpConfigPath && h.mcpFormat !== 'none'
       ? await readConfig(h).catch(() => null) : undefined
@@ -101,6 +111,38 @@ export async function inspect(settings: AppSettings) {
           if (removal) row.record(removal.action, removal.reason, removal.fingerprint)
         } catch {
           row.record('skip', 'Cannot verify ownership of disabled skill.')
+        }
+      }
+    }
+
+    if (h.agentsPath) {
+      const targetAgentsDir = await fs.realpath(h.agentsPath).catch(() => path.resolve(h.agentsPath!))
+      for (const agent of agents) {
+        const target = path.join(h.agentsPath, agent.id)
+        const row = add('agent', agent.id, target, agent.filePath)
+        if (!path.relative(centralAgents, targetAgentsDir)) {
+          row.record('unchanged', 'Already in the central agents directory.')
+          continue
+        }
+        try {
+          const result = await inspectSkill(agent.filePath, target, row.managed)
+          row.record(result.action, result.reason, result.fingerprint)
+        } catch {
+          row.record('skip', 'Cannot safely inspect the agent file or its target.')
+        }
+      }
+
+      if (path.relative(centralAgents, targetAgentsDir)) {
+        for (const name of disabledAgents) {
+          const target = path.join(h.agentsPath, name)
+          const row = add('agent', name, target)
+          if (!row.managed) continue
+          try {
+            const removal = await inspectRemoval(target, row.managed)
+            if (removal) row.record(removal.action, removal.reason, removal.fingerprint)
+          } catch {
+            row.record('skip', 'Cannot verify ownership of disabled agent.')
+          }
         }
       }
     }

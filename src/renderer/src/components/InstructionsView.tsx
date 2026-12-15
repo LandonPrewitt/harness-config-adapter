@@ -1,7 +1,9 @@
 import React, { useState } from 'react'
-import { Copy, Edit3, FileText, FolderInput, FolderOpen, Plus, Save, Sparkles, Trash2, X } from 'lucide-react'
+import { Copy, Edit3, EyeOff, FileText, FolderInput, FolderOpen, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import type { DiscoveredHarnessAsset, InstructionFileSummary, TransferMode } from '@shared/ipc'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
+import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
+import { MarkdownEditorModal } from './MarkdownEditorModal'
 
 interface InstructionsViewProps {
   instructions: InstructionFileSummary[]
@@ -14,6 +16,8 @@ interface InstructionsViewProps {
   onToggle: (id: string, enabled: boolean) => Promise<void>
   onDelete: (id: string) => Promise<void>
   onImportDiscovered: (assetId: string, mode?: TransferMode) => Promise<void>
+  onReplaceDuplicate: (assetId: string) => Promise<void>
+  onSetDiscoveredIgnored: (assetId: string, ignored: boolean) => Promise<void>
   onOpenPath: (targetPath: string) => Promise<void>
 }
 
@@ -28,9 +32,14 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
   onToggle,
   onDelete,
   onImportDiscovered,
+  onReplaceDuplicate,
+  onSetDiscoveredIgnored,
   onOpenPath
 }) => {
+  const visibleDiscovered = discoveredInstructions.filter((a) => !a.ignored && !a.isBuiltIn)
+  const hiddenDiscovered = discoveredInstructions.filter((a) => a.ignored || a.isBuiltIn)
   const [importingId, setImportingId] = useState<string | null>(null)
+  const [replacingId, setReplacingId] = useState<string | null>(null)
   const [showCreate, setShowCreate] = useState(false)
   const [newName, setNewName] = useState('')
   const [newContent, setNewContent] = useState('')
@@ -218,27 +227,31 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
         </div>
       )}
 
-      {discoveredInstructions.length > 0 && (
+      {visibleDiscovered.length > 0 && (
         <div className="space-y-3 pt-2">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-indigo-400" />
             <h2 className="text-sm font-semibold text-white">
-              Found in Harnesses ({discoveredInstructions.length})
+              Found in Harnesses ({visibleDiscovered.length})
             </h2>
           </div>
           <div className="space-y-2.5">
-            {discoveredInstructions.map((asset) => (
+            {visibleDiscovered.map((asset) => (
               <div
                 key={asset.id}
                 className="rounded-xl border border-indigo-500/25 bg-[#101522] p-4 flex flex-wrap items-center justify-between gap-4"
               >
-                <div className="min-w-0 space-y-1">
+                <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-sm font-semibold text-white">{asset.displayName}</span>
                     <span className="text-[11px] font-mono text-slate-400">{asset.assetId}</span>
-                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
-                      {asset.harnessName}
-                    </span>
+                    {asset.isBuiltIn ? (
+                      <BuiltInBadge harnessName={asset.harnessName} />
+                    ) : (
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
+                        {asset.harnessName}
+                      </span>
+                    )}
                     {asset.alreadyInCentral && (
                       <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
                         <Copy className="w-3 h-3" />
@@ -253,12 +266,38 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <button
+                    onClick={() => void onSetDiscoveredIgnored(asset.id, true)}
+                    title="Ignore (keep local in this harness)"
+                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-800 cursor-pointer"
+                  >
+                    <EyeOff className="w-3.5 h-3.5" />
+                    Ignore
+                  </button>
+                  <button
                     onClick={() => void onOpenPath(asset.sourcePath)}
                     title="Open file"
                     className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 cursor-pointer"
                   >
                     <FolderOpen className="w-3.5 h-3.5" />
                   </button>
+                  {asset.canReplace && (
+                    <button
+                      disabled={replacingId === asset.id}
+                      onClick={async () => {
+                        setReplacingId(asset.id)
+                        try {
+                          await onReplaceDuplicate(asset.id)
+                        } finally {
+                          setReplacingId(null)
+                        }
+                      }}
+                      title="Back up and remove the duplicate local text, keeping only the managed central instructions"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/30 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      {replacingId === asset.id ? 'Removing...' : 'Remove Duplicate'}
+                    </button>
+                  )}
                   {asset.canImport && (
                     <>
                       <button
@@ -298,6 +337,13 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
           </div>
         </div>
       )}
+
+      <HiddenDiscoveredDrawer
+        items={hiddenDiscovered}
+        onRestore={(id) => onSetDiscoveredIgnored(id, false)}
+        onImport={onImportDiscovered}
+        onOpenPath={onOpenPath}
+      />
 
       {/* Create Modal */}
       {showCreate && (
@@ -363,43 +409,14 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
 
       {/* Editor Modal */}
       {editingId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <div className="w-full max-w-2xl rounded-2xl border border-slate-800 bg-[#111622] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
-            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-[#0e121c]">
-              <h3 className="text-sm font-semibold text-white font-mono">{editingId}</h3>
-              <button
-                onClick={() => setEditingId(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 flex-1">
-              <textarea
-                value={editingBody}
-                onChange={(e) => setEditingBody(e.target.value)}
-                rows={18}
-                className="w-full h-full rounded-lg bg-[#0b0e14] border border-slate-800 p-3 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500"
-              />
-            </div>
-            <div className="px-5 py-3.5 border-t border-slate-800 bg-[#0e121c] flex justify-end gap-2">
-              <button
-                onClick={() => setEditingId(null)}
-                className="px-3.5 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => void handleSave()}
-                disabled={saving}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white cursor-pointer"
-              >
-                <Save className="w-3.5 h-3.5" />
-                {saving ? 'Saving...' : 'Save Changes'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <MarkdownEditorModal
+          title={editingId}
+          value={editingBody}
+          saving={saving}
+          onChange={setEditingBody}
+          onSave={handleSave}
+          onClose={() => setEditingId(null)}
+        />
       )}
     </div>
   )

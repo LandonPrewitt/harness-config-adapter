@@ -41,7 +41,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   const detected = harnesses.filter((h) => h.detected)
   const activeCount = harnesses.filter((h) => h.enabled).length
-  const importable = discoveredAssets.filter((a) => a.canImport)
+  const importable = discoveredAssets.filter((a) => a.canImport && !a.ignored && !a.isBuiltIn)
 
   const handleRescan = async (): Promise<void> => {
     setScanning(true)

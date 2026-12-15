@@ -72,6 +72,7 @@ _(Note: Exact OS-specific paths—e.g., `%APPDATA%` on Windows, `~/Library/Appli
   - Skills
   - MCP configurations
   - Global Instruction Files (modular, compartmentalized instruction files compiled/synced across all harnesses)
+  - Agents (centralized custom/subagent `.md` definitions)
 - **Also in scope:**
   - Plugins
   - Other harness resources and connections

@@ -1,7 +1,8 @@
 import type {
   ClonedSourceRepo,
   DiscoveredRepoSkill,
-  RepoPullResult
+  RepoPullResult,
+  RepoUpdateCheckResult
 } from '../main/sources/gitSources'
 import type { CanonicalMcpEntry, CentralSkillSummary } from '../main/sources/localAssets'
 
@@ -9,6 +10,7 @@ export type {
   ClonedSourceRepo,
   DiscoveredRepoSkill,
   RepoPullResult,
+  RepoUpdateCheckResult,
   CanonicalMcpEntry,
   CentralSkillSummary
 }
@@ -31,6 +33,8 @@ export interface CustomHarnessDefinition {
   mcpConfigPath?: string
   mcpFormat?: McpFormatKind
   instructionsPath?: string
+  agentsPath?: string
+  pluginsPath?: string
 }
 
 export interface AppSettings {
@@ -40,6 +44,7 @@ export interface AppSettings {
   autoSyncOnToggle?: boolean
   enabledHarnesses: Record<string, boolean>
   customHarnesses: CustomHarnessDefinition[]
+  ignoredDiscoveredIds?: string[]
 }
 
 export interface HarnessStatus {
@@ -52,6 +57,8 @@ export interface HarnessStatus {
   mcpConfigPath?: string
   mcpFormat: McpFormatKind
   instructionsPath?: string
+  agentsPath?: string
+  pluginsPath?: string
   usesNativeAgentsDir: boolean
   existingSkillCount: number
   existingMcpCount: number
@@ -60,8 +67,8 @@ export interface HarnessStatus {
   isCustom?: boolean
 }
 
-export type SyncItemKind = 'skill' | 'mcp' | 'instruction'
-export type DiscoveredAssetKind = 'skill' | 'mcp' | 'instruction' | 'plugin'
+export type SyncItemKind = 'skill' | 'mcp' | 'instruction' | 'agent'
+export type DiscoveredAssetKind = 'skill' | 'mcp' | 'instruction' | 'agent' | 'plugin'
 export type SyncItemAction = 'create' | 'update' | 'unchanged' | 'conflict' | 'remove' | 'skip'
 export type ConflictResolutionAction = 'backup-and-replace' | 'adopt' | 'ignore'
 export type TransferMode = 'move-and-link' | 'copy-keep-original'
@@ -70,6 +77,15 @@ export interface InstructionFileSummary {
   id: string
   filename: string
   title: string
+  enabled: boolean
+  filePath: string
+}
+
+export interface AgentFileSummary {
+  id: string
+  filename: string
+  name: string
+  description: string
   enabled: boolean
   filePath: string
 }
@@ -90,6 +106,8 @@ export interface DiscoveredHarnessAsset {
   canReplace?: boolean
   conflictId?: string
   duplicateHarnesses?: string[]
+  isBuiltIn?: boolean
+  ignored?: boolean
 }
 
 export interface SyncPlanItem {
@@ -121,6 +139,7 @@ export interface ScanResult {
   skills: CentralSkillSummary[]
   disabledSkills?: CentralSkillSummary[]
   instructions?: InstructionFileSummary[]
+  agents?: AgentFileSummary[]
   mcps: CanonicalMcpEntry[]
   repos: ClonedSourceRepo[]
   conflicts: ConflictItem[]
@@ -157,6 +176,7 @@ export interface AdapterApi {
   pickDirectory: () => Promise<string | null>
   completeOnboarding: () => Promise<AppSettings>
   setAutoSyncOnToggle: (enabled: boolean) => Promise<AppSettings>
+  setDiscoveredIgnored: (assetId: string, ignored: boolean) => Promise<AppSettings>
   setHarnessEnabled: (harnessId: string, enabled: boolean) => Promise<AppSettings>
   addCustomHarness: (def: Omit<CustomHarnessDefinition, 'id'>) => Promise<AppSettings>
   removeCustomHarness: (harnessId: string) => Promise<AppSettings>
@@ -193,12 +213,18 @@ export interface AdapterApi {
   saveInstruction: (instructionId: string, content: string) => Promise<void>
   setInstructionEnabled: (instructionId: string, enabled: boolean) => Promise<void>
   deleteInstruction: (instructionId: string) => Promise<void>
+  createAgent: (input: { name: string; description: string; content: string }) => Promise<AgentFileSummary>
+  readAgent: (agentId: string) => Promise<string>
+  saveAgent: (agentId: string, content: string) => Promise<void>
+  setAgentEnabled: (agentId: string, enabled: boolean) => Promise<void>
+  deleteAgent: (agentId: string) => Promise<void>
   saveMcp: (entry: CanonicalMcpEntry) => Promise<CanonicalMcpEntry[]>
   deleteMcp: (serverId: string) => Promise<CanonicalMcpEntry[]>
 
   // Git .sources/ repo manager
   listRepos: () => Promise<ClonedSourceRepo[]>
   cloneRepo: (repoUrl: string, customSlug?: string) => Promise<ClonedSourceRepo>
+  checkRepoUpdates: (slug: string) => Promise<RepoUpdateCheckResult>
   pullRepo: (slug: string) => Promise<RepoPullResult>
   setRepoSkillEnabled: (
     slug: string,

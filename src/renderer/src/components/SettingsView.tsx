@@ -1,6 +1,27 @@
-import React from 'react'
-import { ExternalLink, FolderOpen, RotateCcw, Sparkles } from 'lucide-react'
+import React, { useState } from 'react'
+import { AlertCircle, ChevronDown, ChevronRight, ExternalLink, FolderOpen, RotateCcw, Sparkles } from 'lucide-react'
 import type { AppSettings } from '@shared/ipc'
+
+const COMPATIBILITY_LEDGER: Array<{
+  harness: string
+  targetEra: string
+  supported: string
+  mcpFormat: string
+}> = [
+  { harness: 'Claude Code', targetEra: 'v1.x / v2.x (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs, Plugins', mcpFormat: 'JSON (mcpServers)' },
+  { harness: 'OpenAI Codex CLI', targetEra: 'v0.x (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs, Plugins', mcpFormat: 'TOML (mcp_servers)' },
+  { harness: 'OpenCode', targetEra: 'v0.x / v1.x (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs (jsonc/json), Plugins', mcpFormat: 'JSONC / JSON (mcp)' },
+  { harness: 'Gemini CLI', targetEra: 'v0.x (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs, Plugins', mcpFormat: 'JSON (mcpServers)' },
+  { harness: 'Google Antigravity', targetEra: 'v1.x / v2.x (2026)', supported: 'Skills, Agents, MCPs, Plugins', mcpFormat: 'JSON (mcpServers)' },
+  { harness: 'Cursor', targetEra: 'v0.45+ / v1.x (2025–2026)', supported: 'Skills, Agents, MCPs, Plugins', mcpFormat: 'JSON (mcpServers)' },
+  { harness: 'VS Code / GitHub Copilot', targetEra: 'v1.99+ (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs', mcpFormat: 'JSON (servers)' },
+  { harness: 'Windsurf', targetEra: 'v1.x (2025–2026)', supported: 'Skills, MCPs', mcpFormat: 'JSON (mcpServers)' },
+  { harness: 'Zed', targetEra: 'v0.175+ (2025–2026)', supported: 'Skills, MCPs', mcpFormat: 'JSON (context_servers)' },
+  { harness: 'Goose (Block)', targetEra: 'v1.x (2025–2026)', supported: 'Skills, MCPs', mcpFormat: 'YAML (extensions)' },
+  { harness: 'Cline / Roo Code', targetEra: 'v3.x (2025–2026)', supported: 'Skills, MCPs', mcpFormat: 'JSON (mcpServers)' },
+  { harness: 'Kilo Code / CLI', targetEra: 'v1.x (2025–2026)', supported: 'Skills, MCPs', mcpFormat: 'JSONC (mcp)' },
+  { harness: 'Claude Desktop / Continue / Kiro / Trae / Amp / Augment / Amazon Q / Factory Droid / Pi', targetEra: '2025–2026 layouts', supported: 'Skills & MCPs (per harness)', mcpFormat: 'JSON / Custom' }
+]
 
 interface SettingsViewProps {
   settings: AppSettings
@@ -19,6 +40,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onToggleAutoSync,
   onOpenOnboarding
 }) => {
+  const [ledgerOpen, setLedgerOpen] = useState(false)
   return (
     <div className="space-y-6 max-w-2xl">
       <div>
@@ -99,6 +121,60 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             }`}
           />
         </button>
+      </div>
+
+      {/* Harness Compatibility Ledger */}
+      <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-5 space-y-3.5">
+        <button
+          type="button"
+          onClick={() => setLedgerOpen((prev) => !prev)}
+          className="w-full flex items-center justify-between gap-3 text-left cursor-pointer"
+        >
+          <div>
+            <h2 className="text-sm font-semibold text-white">Harness Compatibility Ledger</h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Verified harness versions, config layouts, and supported asset formats (as of 2026-12).
+            </p>
+          </div>
+          <span className="text-slate-400 shrink-0">
+            {ledgerOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+          </span>
+        </button>
+
+        <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-amber-100/90">
+          <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <span>
+            <strong>Version Disclaimer:</strong> If a harness releases a newer version that changes
+            its config directory, filename, or schema, auto-detection or syncing for that harness
+            may not work correctly until this app is updated. You can always add or override paths
+            via <strong>Harnesses → Add Custom Harness</strong>.
+          </span>
+        </div>
+
+        {ledgerOpen && (
+          <div className="overflow-x-auto rounded-lg border border-slate-800">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#0b0e14] text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Harness</th>
+                  <th className="px-3 py-2 font-medium">Verified Era / Version</th>
+                  <th className="px-3 py-2 font-medium">Synced Assets</th>
+                  <th className="px-3 py-2 font-medium">MCP Format</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/70">
+                {COMPATIBILITY_LEDGER.map((row) => (
+                  <tr key={row.harness} className="hover:bg-slate-900/40">
+                    <td className="px-3 py-2 font-medium text-slate-100">{row.harness}</td>
+                    <td className="px-3 py-2 font-mono text-[11px] text-slate-400">{row.targetEra}</td>
+                    <td className="px-3 py-2 text-slate-300">{row.supported}</td>
+                    <td className="px-3 py-2 font-mono text-[11px] text-slate-400">{row.mcpFormat}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Onboarding */}

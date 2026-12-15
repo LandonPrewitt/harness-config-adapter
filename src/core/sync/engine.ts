@@ -60,9 +60,9 @@ async function commit(root: string, row: Work, managed?: string,
     return { fingerprint: await commitMcp(root, harness, entry, fingerprint,
       resolution && { backup: resolution.backup, adopt: resolution.action === 'adopt' }) }
   }
-  if (item.kind !== 'skill') throw new Error('Unsupported sync operation')
+  if (item.kind !== 'skill' && item.kind !== 'agent') throw new Error('Unsupported sync operation')
   if (item.action === 'remove' && managed) {
-    await removeDisabled(root, item.assetId, item.targetPath, managed)
+    await removeDisabled(root, item.assetId, item.targetPath, managed, item.kind === 'agent' ? 'agents' : 'skills')
     return { fingerprint: 'missing' }
   }
   if (resolution) return resolveSkill(item.sourcePath!, item.targetPath, resolution.backup, resolution.action)

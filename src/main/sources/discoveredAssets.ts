@@ -3,7 +3,8 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { readServers } from '../../core/formats'
 import { fromNative } from '../../core/harnesses/mcp'
-import { linkSkill, resolveSkill } from '../../core/linking'
+import { fingerprint, linkSkill, resolveSkill } from '../../core/linking'
+import { digest, openState } from '../../core/state/store'
 import { runResolveConflict } from '../../core'
 import { parseSkillFrontmatter } from './gitSources'
 import { readCanonicalMcps, saveCanonicalMcp } from './localAssets'
@@ -36,11 +37,51 @@ function isInsideDir(childPath: string, parentDir: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
 }
 
-export async function discoverExternalAssets(scan: ScanResult): Promise<DiscoveredHarnessAsset[]> {
+const BUILTIN_NAME_PATTERN =
+  /^(?:\.system|system|builtin|built-in|bundled|cache|marketplaces|official|default)$/i
+
+function detectBuiltInAsset(
+  kind: DiscoveredHarnessAsset['kind'],
+  assetId: string,
+  sourcePath: string,
+  description?: string
+): boolean {
+  const lowerId = assetId.toLowerCase()
+  const lowerPath = sourcePath.toLowerCase().replace(/\\/g, '/')
+
+  if (BUILTIN_NAME_PATTERN.test(lowerId)) return true
+  if (
+    lowerPath.includes('/.system/') ||
+    lowerPath.includes('/builtin/') ||
+    lowerPath.includes('/built-in/') ||
+    lowerPath.includes('/bundled/')
+  ) {
+    return true
+  }
+  if (kind === 'plugin' && description) {
+    const descLower = description.toLowerCase()
+    if (
+      descLower === '1 item found (cache)' ||
+      descLower.includes('known_marketplaces.json') ||
+      descLower.includes('plugin-directory-cache')
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+export async function discoverExternalAssets(
+  scan: ScanResult,
+  ignoredIds: string[] = []
+): Promise<DiscoveredHarnessAsset[]> {
   discoveredCache.clear()
+  const ignoredSet = new Set(ignoredIds)
   const results: DiscoveredHarnessAsset[] = []
+  const state = await openState(scan.centralRoot).catch(() => ({ entries: {} as Record<string, { managed?: string; ignored?: string }> }))
 
   const centralSkillsReal = await safeRealpath(path.join(scan.centralRoot, 'skills'))
+  const centralSourcesReal = await safeRealpath(path.join(scan.centralRoot, '.sources'))
   const centralSkillIds = new Set(scan.skills.map((s) => s.id.toLowerCase()))
   const centralMcpIds = new Set(scan.mcps.map((m) => m.id))
   const centralInstructionFiles = new Set<string>()
@@ -51,6 +92,17 @@ export async function discoverExternalAssets(scan: ScanResult): Promise<Discover
     const files = await fs.readdir(dir).catch(() => [] as string[])
     for (const f of files) {
       if (f.toLowerCase().endsWith('.md')) centralInstructionFiles.add(f.toLowerCase())
+    }
+  }
+  const centralAgentsReal = await safeRealpath(path.join(scan.centralRoot, 'agents'))
+  const centralAgentFiles = new Set<string>()
+  for (const dir of [
+    path.join(scan.centralRoot, 'agents'),
+    path.join(scan.centralRoot, '.disabled', 'agents')
+  ]) {
+    const files = await fs.readdir(dir).catch(() => [] as string[])
+    for (const f of files) {
+      if (f.toLowerCase().endsWith('.md')) centralAgentFiles.add(f.toLowerCase())
     }
   }
 
@@ -70,12 +122,22 @@ export async function discoverExternalAssets(scan: ScanResult): Promise<Discover
         const isSymlink = stat.isSymbolicLink()
         if (isSymlink) {
           const targetReal = await safeRealpath(fullPath)
-          if (isInsideDir(targetReal, centralSkillsReal)) {
-            // Already linked to central store — not an external unmanaged skill
+          if (
+            isInsideDir(targetReal, centralSkillsReal) ||
+            isInsideDir(targetReal, centralSourcesReal)
+          ) {
+            // Already linked to central store (either local skill or .sources repo skill)
             continue
           }
         } else if (!stat.isDirectory() && !entry.name.toLowerCase().endsWith('.md')) {
           continue
+        } else {
+          // Skip Windows synced-copy files already managed by our sync engine
+          const stateId = digest([harness.id, 'skill', entry.name, fullPath])
+          const managedFp = state.entries[stateId]?.managed
+          if (managedFp && (await fingerprint(fullPath).catch(() => '')) === managedFp) {
+            continue
+          }
         }
 
         let displayName = entry.name
@@ -204,7 +266,8 @@ export async function discoverExternalAssets(scan: ScanResult): Promise<Discover
         sourcePath: fullPath,
         alreadyInCentral,
         isSymlink: false,
-        canImport: !alreadyInCentral
+        canImport: !alreadyInCentral,
+        canReplace: alreadyInCentral
       }
       results.push(dto)
       discoveredCache.set(id, { dto, harness })
@@ -239,7 +302,8 @@ export async function discoverExternalAssets(scan: ScanResult): Promise<Discover
             sourcePath: harness.instructionsPath,
             alreadyInCentral,
             isSymlink: false,
-            canImport: !alreadyInCentral
+            canImport: !alreadyInCentral,
+            canReplace: alreadyInCentral
           }
           results.push(dto)
           discoveredCache.set(id, { dto, harness })
@@ -247,9 +311,57 @@ export async function discoverExternalAssets(scan: ScanResult): Promise<Discover
       }
     }
 
-    // 4. Surface other harness config folders (plugins, agents) for visibility
-    for (const extraFolder of ['plugins', 'agents']) {
-      const folderPath = path.join(harnessParentDir, extraFolder)
+    // 4. Discover pre-existing agent configs (explicit harness.agentsPath or <harness>/agents/*.md)
+    const agentsDir = harness.agentsPath ?? path.join(harnessParentDir, 'agents')
+    const agentEntries = await fs.readdir(agentsDir, { withFileTypes: true }).catch(() => [])
+    for (const entry of agentEntries) {
+      if (entry.name.startsWith('.') || !entry.name.toLowerCase().endsWith('.md')) continue
+      const fullPath = path.join(agentsDir, entry.name)
+      const stat = await fs.lstat(fullPath).catch(() => null)
+      if (!stat) continue
+      const isSymlink = stat.isSymbolicLink()
+      if (isSymlink) {
+        const targetReal = await safeRealpath(fullPath)
+        if (isInsideDir(targetReal, centralAgentsReal)) continue
+      } else if (!stat.isFile()) {
+        continue
+      } else {
+        // Skip Windows synced-copy agent files already managed by our sync engine
+        const stateId = digest([harness.id, 'agent', entry.name, fullPath])
+        const managedFp = state.entries[stateId]?.managed
+        if (managedFp && (await fingerprint(fullPath).catch(() => '')) === managedFp) {
+          continue
+        }
+      }
+
+      const content = await fs.readFile(fullPath, 'utf8').catch(() => '')
+      const fallback = entry.name.replace(/\.md$/i, '')
+      const { displayName, description } = parseSkillFrontmatter(content, fallback)
+      const alreadyInCentral = centralAgentFiles.has(entry.name.toLowerCase())
+      const id = makeAssetId([harness.id, 'agent', entry.name, fullPath])
+      const dto: DiscoveredHarnessAsset = {
+        id,
+        harnessId: harness.id,
+        harnessName: harness.name,
+        kind: 'agent',
+        assetId: entry.name,
+        displayName,
+        description: description || `Agent config in ${harness.name} agents/`,
+        sourcePath: fullPath,
+        alreadyInCentral,
+        isSymlink,
+        canImport: !isSymlink && !alreadyInCentral,
+        canReplace: alreadyInCentral
+      }
+      results.push(dto)
+      discoveredCache.set(id, { dto, harness })
+    }
+
+    // 5. Surface harness plugin directories for visibility
+    const pluginDirs = harness.pluginsPath
+      ? [{ name: 'plugins', folderPath: harness.pluginsPath }]
+      : [{ name: 'plugins', folderPath: path.join(harnessParentDir, 'plugins') }]
+    for (const { name: extraFolder, folderPath } of pluginDirs) {
       const folderEntries = await fs.readdir(folderPath, { withFileTypes: true }).catch(() => null)
       if (!folderEntries) continue
       const visible = folderEntries.filter((e) => !e.name.startsWith('.'))
@@ -277,7 +389,12 @@ export async function discoverExternalAssets(scan: ScanResult): Promise<Discover
     }
   }
 
-  // Annotate cross-harness duplicates (same kind + assetId present in 2+ harnesses)
+  // Annotate built-in status, user-ignored status, and cross-harness duplicates
+  for (const item of results) {
+    item.isBuiltIn = detectBuiltInAsset(item.kind, item.assetId, item.sourcePath, item.description)
+    item.ignored = ignoredSet.has(item.id)
+  }
+
   const byKey = new Map<string, DiscoveredHarnessAsset[]>()
   for (const item of results) {
     if (item.kind === 'plugin') continue
@@ -341,6 +458,51 @@ export async function replaceDuplicateAsset(
     return {
       ok: true,
       message: `Replaced duplicate "${dto.assetId}" in ${harness.name} with a link to central (backup saved).`,
+      backupPath
+    }
+  }
+
+  if (dto.kind === 'instruction') {
+    const raw = await fs.readFile(dto.sourcePath, 'utf8')
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-') + '-' + crypto.randomUUID().slice(0, 8)
+    const folder = harness.id.replace(/[^a-zA-Z0-9_-]/g, '_')
+    const backupPath = path.join(settings.centralRoot, '.backups', stamp, folder, path.basename(dto.sourcePath))
+    await fs.mkdir(path.dirname(backupPath), { recursive: true })
+    await fs.writeFile(backupPath, raw, 'utf8')
+
+    const managedMatch = raw.match(
+      /<!--\s*BEGIN:\s*harness-config-adapter managed instructions\s*-->[\s\S]*?<!--\s*END:\s*harness-config-adapter managed instructions\s*-->/i
+    )
+    if (managedMatch) {
+      // Keep only the managed block so the harness still loads all centralized instructions without duplication
+      const eol = raw.includes('\r\n') ? '\r\n' : '\n'
+      await fs.writeFile(dto.sourcePath, managedMatch[0] + eol, 'utf8')
+    } else {
+      await fs.rm(dto.sourcePath, { force: true })
+    }
+
+    discoveredCache.delete(discoveredId)
+    return {
+      ok: true,
+      message: `Safely removed duplicate instruction text from ${harness.name} (backup saved).`,
+      backupPath
+    }
+  }
+
+  if (dto.kind === 'agent') {
+    const centralAgentPath = path.join(settings.centralRoot, 'agents', dto.assetId)
+    const existsCentral = await fs.lstat(centralAgentPath).then(() => true, () => false)
+    if (!existsCentral) {
+      throw new Error(`Central agent "${dto.assetId}" was not found.`)
+    }
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-') + '-' + crypto.randomUUID().slice(0, 8)
+    const folder = harness.id.replace(/[^a-zA-Z0-9_-]/g, '_')
+    const backupPath = path.join(settings.centralRoot, '.backups', stamp, folder, dto.assetId)
+    await resolveSkill(centralAgentPath, dto.sourcePath, backupPath, 'backup-and-replace')
+    discoveredCache.delete(discoveredId)
+    return {
+      ok: true,
+      message: `Replaced duplicate agent "${dto.assetId}" in ${harness.name} with a link to central (backup saved).`,
       backupPath
     }
   }
@@ -499,6 +661,57 @@ export async function importDiscoveredAsset(
     return {
       ok: true,
       message: `Copied "${dto.assetId}" from ${harness.name} into central instructions.`
+    }
+  }
+
+  if (dto.kind === 'agent') {
+    if (!dto.canImport) {
+      throw new Error(`Agent "${dto.assetId}" already exists in central agents/.`)
+    }
+    const centralDir = path.join(centralRoot, 'agents')
+    await fs.mkdir(centralDir, { recursive: true })
+    const destPath = path.join(centralDir, dto.assetId)
+    const existsDest = await fs.lstat(destPath).then(() => true, () => false)
+    if (existsDest) {
+      throw new Error(`Agent "${dto.assetId}" already exists in central agents/.`)
+    }
+
+    if (mode === 'copy-keep-original') {
+      await fs.copyFile(dto.sourcePath, destPath)
+      discoveredCache.delete(discoveredId)
+      return {
+        ok: true,
+        message: `Copied agent "${dto.assetId}" to central agents and kept original in ${harness.name}.`
+      }
+    }
+
+    await fs.copyFile(dto.sourcePath, destPath)
+    try {
+      await fs.rm(dto.sourcePath, { force: true })
+      // Try true OS file symlink first; if Windows blocks file symlinks (EPERM), leave target absent
+      // so the serialized core sync engine creates the managed synced copy and updates .adapter-state.json safely.
+      await fs.symlink(path.resolve(destPath), dto.sourcePath, 'file')
+    } catch (err: unknown) {
+      const code = (err as NodeJS.ErrnoException)?.code
+      if (process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES')) {
+        discoveredCache.delete(discoveredId)
+        return {
+          ok: true,
+          message: `Transferred agent "${dto.assetId}" from ${harness.name} to central agents; syncing to harnesses...`
+        }
+      }
+      await fs.copyFile(destPath, dto.sourcePath)
+      discoveredCache.delete(discoveredId)
+      return {
+        ok: true,
+        message: `Copied agent "${dto.assetId}" to central agents (kept original in ${harness.name}).`
+      }
+    }
+
+    discoveredCache.delete(discoveredId)
+    return {
+      ok: true,
+      message: `Transferred agent "${dto.assetId}" from ${harness.name} to central agents and linked it back.`
     }
   }
 

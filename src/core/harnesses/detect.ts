@@ -31,6 +31,8 @@ export function detectHarnesses(settings: AppSettings): Promise<HarnessStatus[]>
     const enabled = settings.enabledHarnesses[spec.id] ?? detected
     if (enabled && (!path.isAbsolute(spec.skillsPath) ||
         (spec.instructionsPath && !path.isAbsolute(spec.instructionsPath)) ||
+        (spec.agentsPath && !path.isAbsolute(spec.agentsPath)) ||
+        (spec.pluginsPath && !path.isAbsolute(spec.pluginsPath)) ||
         (resolvedMcpConfigPath && !path.isAbsolute(resolvedMcpConfigPath)))) {
       throw new Error('Harness paths must be absolute')
     }

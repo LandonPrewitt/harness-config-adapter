@@ -11,6 +11,8 @@ interface BuiltInHarnessSpec {
     detectDirs: string[]
     skillsPath: string
     instructionsPath?: string
+    agentsPath?: string
+    pluginsPath?: string
     mcpConfigPath?: string
     mcpConfigCandidates?: string[]
   }
@@ -34,6 +36,8 @@ export const BUILT_IN_HARNESSES: BuiltInHarnessSpec[] = [
       detectDirs: [path.join(home, '.claude'), path.join(home, '.claude.json')],
       skillsPath: path.join(home, '.claude', 'skills'),
       instructionsPath: path.join(home, '.claude', 'CLAUDE.md'),
+      agentsPath: path.join(home, '.claude', 'agents'),
+      pluginsPath: path.join(home, '.claude', 'plugins'),
       mcpConfigPath: path.join(home, '.claude.json')
     })
   },
@@ -47,6 +51,8 @@ export const BUILT_IN_HARNESSES: BuiltInHarnessSpec[] = [
       detectDirs: [path.join(home, '.codex')],
       skillsPath: path.join(home, '.codex', 'skills'),
       instructionsPath: path.join(home, '.codex', 'AGENTS.md'),
+      agentsPath: path.join(home, '.codex', 'agents'),
+      pluginsPath: path.join(home, '.codex', 'plugins'),
       mcpConfigPath: path.join(home, '.codex', 'config.toml')
     })
   },
@@ -59,6 +65,8 @@ export const BUILT_IN_HARNESSES: BuiltInHarnessSpec[] = [
     resolvePaths: (home) => ({
       detectDirs: [path.join(home, '.gemini', 'antigravity')],
       skillsPath: path.join(home, '.gemini', 'antigravity', 'skills'),
+      agentsPath: path.join(home, '.gemini', 'antigravity', 'agents'),
+      pluginsPath: path.join(home, '.gemini', 'antigravity', 'plugins'),
       mcpConfigPath: path.join(home, '.gemini', 'antigravity', 'mcp_config.json')
     })
   },
@@ -72,6 +80,8 @@ export const BUILT_IN_HARNESSES: BuiltInHarnessSpec[] = [
       detectDirs: [path.join(home, '.gemini')],
       skillsPath: path.join(home, '.gemini', 'skills'),
       instructionsPath: path.join(home, '.gemini', 'GEMINI.md'),
+      agentsPath: path.join(home, '.gemini', 'agents'),
+      pluginsPath: path.join(home, '.gemini', 'plugins'),
       mcpConfigPath: path.join(home, '.gemini', 'settings.json')
     })
   },
@@ -85,6 +95,8 @@ export const BUILT_IN_HARNESSES: BuiltInHarnessSpec[] = [
       detectDirs: [path.join(home, '.config', 'opencode')],
       skillsPath: path.join(home, '.config', 'opencode', 'skills'),
       instructionsPath: path.join(home, '.config', 'opencode', 'AGENTS.md'),
+      agentsPath: path.join(home, '.config', 'opencode', 'agents'),
+      pluginsPath: path.join(home, '.config', 'opencode', 'plugins'),
       mcpConfigPath: path.join(home, '.config', 'opencode', 'opencode.json'),
       mcpConfigCandidates: [
         path.join(home, '.config', 'opencode', 'opencode.jsonc'),
@@ -174,6 +186,8 @@ export const BUILT_IN_HARNESSES: BuiltInHarnessSpec[] = [
     resolvePaths: (home) => ({
       detectDirs: [path.join(home, '.cursor')],
       skillsPath: path.join(home, '.cursor', 'skills'),
+      agentsPath: path.join(home, '.cursor', 'agents'),
+      pluginsPath: path.join(home, '.cursor', 'plugins'),
       mcpConfigPath: path.join(home, '.cursor', 'mcp.json')
     })
   },
@@ -199,6 +213,7 @@ export const BUILT_IN_HARNESSES: BuiltInHarnessSpec[] = [
       detectDirs: [path.join(appDataDir(home, platform), 'Code', 'User'), path.join(home, '.copilot')],
       skillsPath: path.join(home, '.copilot', 'skills'),
       instructionsPath: path.join(home, '.copilot', 'copilot-instructions.md'),
+      agentsPath: path.join(home, '.copilot', 'agents'),
       mcpConfigPath: path.join(appDataDir(home, platform), 'Code', 'User', 'mcp.json')
     })
   },
