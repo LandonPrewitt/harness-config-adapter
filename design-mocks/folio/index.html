@@ -1,0 +1,1915 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Folio — Harness Config Adapter (design mock)</title>
+<!--
+  Folio — "one asset at a time; the asset is the page."
+  A self-contained visual mock for the Harness Config Adapter redesign (Phase 1).
+  No backend: all data is fake and lives in JS state below. Opens from file://.
+  Only external requests: Google Fonts (Newsreader, Inter Tight, JetBrains Mono).
+  Phase 2 stack suggestion: motion, cmdk, @radix-ui primitives, CodeMirror 6.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,300..700;1,6..72,300..700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --desk:#EEECE6; --rail:#F4F2ED; --paper:#FDFCF9; --paper-2:#F6F4EF; --paper-3:#EFECE5;
+  --text:#1B1916; --muted:#66625A; --faint:#9A958B; --rule:#E2DED5; --rule-2:#D2CCC0;
+  --ink:#1F2C66; --ink-2:#34449A; --ink-soft:#E7EAF5; --ink-softer:#F1F3FA; --on-ink:#FFFFFF;
+  --amber:#8E5A0C; --amber-bg:#FBF1DB; --amber-line:#DDB062; --amber-mark:#F6E1AE;
+  --shadow-sheet:0 1px 0 rgba(27,25,22,.03),0 1px 2px rgba(27,25,22,.04),0 18px 40px -24px rgba(27,25,22,.22);
+  --shadow-pop:0 1px 0 rgba(27,25,22,.04),0 12px 32px -8px rgba(27,25,22,.22),0 2px 6px rgba(27,25,22,.06);
+  --serif:'Newsreader','Iowan Old Style','Palatino Linotype',Georgia,serif;
+  --sans:'Inter Tight','Segoe UI Variable','Segoe UI',system-ui,sans-serif;
+  --mono:'JetBrains Mono','Cascadia Mono',ui-monospace,Consolas,monospace;
+  --index-w:296px; --ease:cubic-bezier(.2,.75,.2,1);
+}
+[data-theme="dark"]{
+  --desk:#161512; --rail:#1B1A16; --paper:#211F1B; --paper-2:#26241F; --paper-3:#2D2A24;
+  --text:#ECE7DC; --muted:#ABA497; --faint:#7C766B; --rule:#34312A; --rule-2:#454138;
+  --ink:#A9B5F0; --ink-2:#C3CCF6; --ink-soft:#2A2F47; --ink-softer:#23273A; --on-ink:#14172A;
+  --amber:#E9B864; --amber-bg:#3A2E18; --amber-line:#8F6A2C; --amber-mark:#4D3C1C;
+  --shadow-sheet:0 1px 0 rgba(0,0,0,.2),0 18px 40px -24px rgba(0,0,0,.6);
+  --shadow-pop:0 12px 32px -8px rgba(0,0,0,.6),0 2px 6px rgba(0,0,0,.3);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:var(--sans);background:var(--desk);color:var(--text);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible,[tabindex]:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:4px}
+.mono{font-family:var(--mono);font-size:.86em;letter-spacing:-.01em}
+.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.ic.sm{width:14px;height:14px}.ic.xs{width:12px;height:12px}
+kbd{font-family:var(--mono);font-size:10.5px;padding:1px 5px;border:1px solid var(--rule-2);border-bottom-width:2px;border-radius:4px;color:var(--muted);background:var(--paper)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* ---------- App frame ---------- */
+.app{display:grid;grid-template-columns:var(--index-w) minmax(0,1fr);height:100vh;transition:grid-template-columns .35s var(--ease)}
+.app.ix-collapsed{--index-w:64px}
+.main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.topbar{height:52px;flex:none;display:flex;align-items:center;gap:14px;padding:0 20px 0 18px;border-bottom:1px solid var(--rule)}
+.crumbs{display:flex;align-items:center;gap:8px;min-width:0;flex:1;color:var(--faint);font-size:12.5px;flex-wrap:wrap;row-gap:0}
+.crumbs b{color:var(--text);font-weight:500}
+.crumbs .sl{color:var(--rule-2)}
+.tb-btn{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-radius:7px;color:var(--muted);font-size:12.5px;transition:background .15s,color .15s}
+.tb-btn:hover{background:var(--paper-3);color:var(--text)}
+.jump{min-width:248px;justify-content:space-between;border:1px solid var(--rule);background:var(--paper);color:var(--faint)}
+.jump:hover{border-color:var(--rule-2);background:var(--paper)}
+.jump span{display:inline-flex;align-items:center;gap:8px}
+.demo-reset{border:1px dashed var(--rule-2)}
+.demo-reset em{font-style:normal;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.scroll{flex:1;overflow:auto;min-height:0;scroll-behavior:smooth;position:relative}
+.statusbar{flex:none;height:46px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 14px 0 20px;border-top:1px solid var(--rule);background:var(--rail);font-size:12.5px;color:var(--muted)}
+.sb-left{display:flex;align-items:center;gap:14px;flex-wrap:wrap;min-width:0}
+.sb-sep{width:1px;height:14px;background:var(--rule-2)}
+.sb-state{display:inline-flex;align-items:center;gap:8px;color:var(--text);font-weight:500}
+.sb-state .dot{width:7px;height:7px;border-radius:50%;background:var(--ink)}
+.sb-state.attention{color:var(--amber)}
+.sb-state.attention .dot{background:var(--amber)}
+.sb-state.syncing .dot{background:none;border:1.5px solid var(--ink);border-right-color:transparent;animation:spin .8s linear infinite;width:9px;height:9px}
+.sb-state.pending .dot{background:none;border:1.5px solid var(--ink)}
+.sb-link{text-decoration:underline;text-decoration-color:var(--rule-2);text-underline-offset:3px}
+.sb-link:hover{text-decoration-color:currentColor;color:var(--text)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.btn-ink{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 14px;border-radius:7px;background:var(--ink);color:var(--on-ink);font-weight:600;font-size:12.5px;letter-spacing:.005em;transition:transform .15s var(--ease),background .15s,box-shadow .2s;box-shadow:0 1px 0 rgba(255,255,255,.15) inset,0 4px 12px -6px rgba(31,44,102,.6)}
+.btn-ink:hover{background:var(--ink-2)}
+.btn-ink:active{transform:translateY(1px)}
+.btn-ink[disabled]{opacity:.45;cursor:default;box-shadow:none}
+.btn-ink .badge{min-width:20px;height:18px;padding:0 6px;border-radius:9px;background:rgba(255,255,255,.18);font-size:11px;display:inline-grid;place-items:center}
+[data-theme="dark"] .btn-ink .badge{background:rgba(20,23,42,.15)}
+.btn-ghost{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border-radius:7px;border:1px solid var(--rule-2);background:var(--paper);font-size:12.5px;font-weight:500;color:var(--text);transition:background .15s,border-color .15s}
+.btn-ghost:hover{background:var(--paper-2);border-color:var(--faint)}
+.btn-text{font-size:12.5px;color:var(--ink);font-weight:500;display:inline-flex;align-items:center;gap:6px}
+.btn-text:hover{text-decoration:underline;text-underline-offset:3px}
+
+/* ---------- Index (left) ---------- */
+.index{background:var(--rail);border-right:1px solid var(--rule);display:flex;flex-direction:column;min-height:0;min-width:0;position:relative;z-index:5}
+.ix-head{display:flex;align-items:center;gap:11px;padding:14px 12px 12px 18px;height:64px}
+.mark{width:30px;height:30px;border-radius:8px;background:var(--ink);color:var(--on-ink);display:grid;place-items:center;flex:none}
+.mark .ic{width:17px;height:17px}
+.brand{min-width:0;flex:1}
+.brand b{display:block;font-weight:600;font-size:13.5px;letter-spacing:-.01em}
+.brand span{display:block;font-family:var(--serif);font-style:italic;color:var(--muted);font-size:13px;line-height:1.1}
+.ix-collapse{width:30px;height:30px;border-radius:7px;display:grid;place-items:center;color:var(--faint)}
+.ix-collapse:hover{background:var(--paper-3);color:var(--text)}
+.ix-tools{display:flex;align-items:center;gap:8px;padding:2px 14px 12px 16px;border-bottom:1px solid var(--rule)}
+.seg{display:inline-flex;padding:2px;border-radius:8px;background:var(--paper-3);gap:2px}
+.seg button{height:24px;padding:0 9px;border-radius:6px;font-size:11.5px;color:var(--muted);font-weight:500;transition:background .15s,color .15s,box-shadow .15s}
+.seg button:hover{color:var(--text)}
+.seg button[aria-pressed="true"]{background:var(--paper);color:var(--text);box-shadow:0 1px 2px rgba(27,25,22,.12),0 0 0 1px var(--rule)}
+.sort-btn{margin-left:auto;height:28px;padding:0 9px;border-radius:7px;display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);border:1px solid transparent}
+.sort-btn:hover{background:var(--paper-3);color:var(--text)}
+.sort-btn[aria-pressed="true"]{border-color:var(--rule-2);background:var(--paper);color:var(--ink)}
+.ix-scroll{flex:1;overflow:auto;padding:8px 8px 24px 10px;min-height:0;scrollbar-width:thin;scrollbar-color:var(--rule-2) transparent}
+.sec{margin-top:10px}
+.sec-h{display:flex;align-items:baseline;gap:10px;width:100%;padding:8px 8px 6px;text-align:left;border-radius:6px}
+.sec-h:hover{background:var(--paper-3)}
+.sec-h .num{font-family:var(--serif);font-style:italic;color:var(--faint);font-size:13px;width:22px}
+.sec-h .t{font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:600;color:var(--muted);flex:1}
+.sec-h .c{font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
+.sec-h .add{opacity:0;color:var(--faint);display:grid;place-items:center;width:20px;height:20px;border-radius:5px;transition:opacity .15s}
+.sec-h:hover .add,.sec-h:focus-within .add{opacity:1}
+.sec-h .add:hover{background:var(--paper);color:var(--ink)}
+.sec.closed>.sec-b{display:none}
+.sub-h{display:flex;align-items:center;justify-content:space-between;padding:10px 8px 4px 40px;font-family:var(--serif);font-style:italic;font-size:13.5px;color:var(--muted)}
+.sub-h small{font-family:var(--sans);font-style:normal;font-size:11px;color:var(--faint)}
+.root-drop{margin:2px 8px 2px 40px;padding:6px 8px;border:1px dashed transparent;border-radius:6px;font-size:11px;color:var(--faint);display:none}
+.dragging .root-drop{display:block;border-color:var(--rule-2)}
+.root-drop.over{border-color:var(--ink);color:var(--ink);background:var(--ink-softer)}
+.tree{padding-left:32px}
+.kids{margin-left:12px;padding-left:2px;border-left:1px solid var(--rule)}
+.grp>.kids{overflow:hidden}
+.grp.closed>.kids{display:none}
+.g-row{display:flex;align-items:center;gap:4px;min-height:28px;padding:2px 6px 2px 2px;border-radius:6px;position:relative}
+.g-row:hover{background:var(--paper-3)}
+.g-row .chev{width:20px;height:20px;display:grid;place-items:center;color:var(--faint);border-radius:4px;transition:transform .2s var(--ease)}
+.grp.closed>.g-row .chev{transform:rotate(-90deg)}
+.g-name{font-family:var(--serif);font-size:14.5px;font-style:italic;color:var(--text);flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.25}
+.g-cnt{font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
+.row-acts{display:none;gap:2px}
+.g-row:hover .row-acts,.g-row:focus-within .row-acts{display:inline-flex}
+.mini{width:22px;height:22px;border-radius:5px;display:grid;place-items:center;color:var(--faint)}
+.mini:hover{background:var(--paper);color:var(--ink)}
+.g-row input{flex:1;min-width:0;font:inherit;font-family:var(--serif);font-style:italic;font-size:14.5px;border:1px solid var(--ink);border-radius:5px;padding:1px 6px;background:var(--paper);color:var(--text)}
+.g-row.over{background:var(--ink-soft);box-shadow:inset 0 0 0 1px var(--ink)}
+.it{display:flex;align-items:flex-start;gap:8px;padding:5px 8px 5px 12px;border-radius:6px;position:relative;cursor:pointer;user-select:none;transition:background .12s}
+.it:hover{background:var(--paper-3)}
+.it .nm{flex:1;min-width:0;font-size:13.5px;line-height:1.35;color:var(--text);overflow-wrap:anywhere}
+.it .flag{font-size:10.5px;letter-spacing:.02em;color:var(--faint);white-space:nowrap;padding-top:2px}
+.it .flag.amber{color:var(--amber);font-weight:600}
+.it .flag.amber::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--amber);margin-right:5px;vertical-align:1px}
+.it .mv{opacity:0;width:20px;height:20px;border-radius:5px;display:grid;place-items:center;color:var(--faint);margin-top:-1px;flex:none}
+.it:hover .mv,.it:focus-within .mv{opacity:1}
+.it .mv:hover{background:var(--paper);color:var(--ink)}
+.it.cur{background:var(--paper);box-shadow:0 0 0 1px var(--rule),0 1px 2px rgba(27,25,22,.05)}
+.it.cur::before{content:'';position:absolute;left:-3px;top:7px;bottom:7px;width:2px;border-radius:2px;background:var(--ink)}
+.it.cur .nm{color:var(--ink);font-weight:600}
+.it.sel{background:var(--ink-soft)}
+.it.sel .nm{color:var(--ink)}
+.it.sel::after{content:'';position:absolute;right:6px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--ink)}
+.it.over-before{box-shadow:inset 0 2px 0 var(--ink)}
+.it.ghosted{opacity:.4}
+.it .meta{display:none}
+.d-compact .it{padding-top:2px;padding-bottom:2px}
+.d-compact .it .nm{font-size:12.5px}
+.d-compact .g-row{min-height:24px}
+.d-compact .g-name{font-size:13.5px}
+.d-expanded .it{padding-top:8px;padding-bottom:8px;flex-wrap:wrap}
+.d-expanded .it .meta{display:block;flex-basis:100%;font-size:11.5px;color:var(--muted);line-height:1.4;margin-top:1px}
+.d-expanded .it .meta .mono{color:var(--faint);display:block;margin-top:2px}
+.d-expanded .it .mv{position:absolute;right:6px;top:7px}
+.selbar{margin:0 10px 10px;padding:8px 8px 8px 12px;border-radius:9px;background:var(--ink);color:var(--on-ink);display:flex;align-items:center;gap:8px;font-size:12px;animation:rise .25s var(--ease)}
+.selbar b{font-weight:600;flex:1}
+.selbar button{height:26px;padding:0 9px;border-radius:6px;background:rgba(255,255,255,.14);font-size:11.5px;font-weight:500}
+.selbar button:hover{background:rgba(255,255,255,.24)}
+[data-theme="dark"] .selbar button{background:rgba(20,23,42,.12)}
+@keyframes rise{from{transform:translateY(6px);opacity:0}}
+.ix-foot{border-top:1px solid var(--rule);padding:8px 8px 10px;display:grid;grid-template-columns:1fr 1fr;gap:2px}
+.ix-foot button{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:7px;font-size:12.5px;color:var(--muted);text-align:left}
+.ix-foot button:hover{background:var(--paper-3);color:var(--text)}
+.ix-foot button.on{background:var(--paper);color:var(--ink);box-shadow:0 0 0 1px var(--rule)}
+.ix-foot .n{margin-left:auto;font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
+.ix-foot .n.amber{color:var(--amber);font-weight:600}
+.rail{display:flex;flex-direction:column;align-items:center;gap:4px;padding:16px 0}
+.rail button{width:40px;height:40px;border-radius:9px;display:grid;place-items:center;color:var(--muted);position:relative}
+.rail button:hover{background:var(--paper-3);color:var(--text)}
+.rail .sp{flex:1}
+.rail .pip{position:absolute;top:8px;right:8px;width:6px;height:6px;border-radius:50%;background:var(--amber)}
+.drag-ghost{position:fixed;top:-100px;left:-100px;padding:6px 10px;border-radius:7px;background:var(--ink);color:var(--on-ink);font:600 12px var(--sans);box-shadow:var(--shadow-pop)}
+
+/* ---------- Page (center) ---------- */
+.sheet{position:relative;max-width:1200px;margin:24px auto 72px;background:var(--paper);border:1px solid var(--rule);border-radius:6px;box-shadow:var(--shadow-sheet);min-height:calc(100% - 96px);animation:pageIn .45s var(--ease)}
+@keyframes pageIn{from{opacity:0;transform:translateY(8px)}}
+.pagebar{position:sticky;top:0;z-index:4;display:flex;align-items:center;gap:12px;padding:10px 28px 10px 64px;background:color-mix(in srgb,var(--paper) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid transparent;border-radius:6px 6px 0 0;transition:border-color .2s}
+.pagebar.stuck{border-bottom-color:var(--rule)}
+.pagebar .run{flex:1;display:flex;align-items:baseline;gap:10px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:600;min-width:0;flex-wrap:wrap}
+.pagebar .run i{font-family:var(--serif);font-style:italic;text-transform:none;letter-spacing:0;font-size:13px;font-weight:400}
+.pagebar .rh{font-family:var(--serif);text-transform:none;letter-spacing:-.01em;font-size:16px;font-weight:500;color:var(--text);opacity:0;transform:translateY(4px);transition:opacity .25s,transform .25s var(--ease)}
+.pagebar.stuck .rh{opacity:1;transform:none}
+.pagebar .dirty{font-size:12px;color:var(--ink);display:inline-flex;gap:10px;align-items:center}
+.modes button{min-width:56px}
+.ph{padding:18px 64px 0;display:grid;grid-template-columns:minmax(0,1fr) 288px;column-gap:48px}
+.ph-main{min-width:0}
+.kicker{display:flex;align-items:center;gap:10px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.kicker .sep{width:18px;height:1px;background:var(--rule-2)}
+.kicker .kind{color:var(--ink)}
+h1.title{font-family:var(--serif);font-weight:450;font-size:clamp(38px,4vw,54px);line-height:1.02;letter-spacing:-.025em;margin:12px 0 10px;font-variation-settings:"opsz" 72;overflow-wrap:anywhere}
+.dek{font-family:var(--serif);font-style:italic;font-size:19px;line-height:1.45;color:var(--muted);margin:0;max-width:40em}
+.facts{grid-column:2;align-self:end;display:grid;gap:10px;padding-bottom:4px;font-size:12px}
+.facts div{display:grid;gap:2px}
+.facts dt{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.facts dd{margin:0;color:var(--text);overflow-wrap:anywhere}
+.ctl{grid-column:1/-1;column-gap:22px;margin-top:24px;padding:14px 0 16px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);display:flex;gap:28px;align-items:stretch}
+.aswitch{display:flex;gap:12px;align-items:flex-start;flex:0 0 184px}
+.ctl-div{width:1px;background:var(--rule);flex:none}
+.lbl{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:600;margin-bottom:8px;display:flex;gap:8px;align-items:baseline}
+.lbl small{letter-spacing:0;text-transform:none;font-weight:400;font-size:11.5px}
+.sw{position:relative;width:40px;height:24px;border-radius:12px;background:var(--rule-2);flex:none;transition:background .2s var(--ease);margin-top:2px}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--paper);box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .25s var(--ease)}
+.sw[aria-checked="true"]{background:var(--ink)}
+.sw[aria-checked="true"]::after{transform:translateX(16px)}
+[data-theme="dark"] .sw::after{background:#ECE7DC}
+.sw-txt b{display:block;font-size:13.5px;font-weight:600}
+.sw-txt span{display:block;font-size:12px;color:var(--muted);line-height:1.4;margin-top:2px}
+.hchips{flex:1;min-width:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:flex;flex-direction:column;align-items:flex-start;gap:1px;flex:1 1 0;min-width:112px;padding:7px 10px 8px 10px;border-radius:9px;border:1px solid var(--rule-2);background:var(--paper);text-align:left;transition:border-color .15s,background .15s,transform .15s var(--ease),box-shadow .15s;position:relative}
+.chip:hover{border-color:var(--faint);transform:translateY(-1px);box-shadow:0 4px 10px -6px rgba(27,25,22,.25)}
+.chip:active{transform:translateY(0)}
+.chip .cn{font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:7px}
+.chip .cs{font-size:11px;white-space:nowrap;color:var(--muted);display:flex;align-items:center;gap:6px;padding-left:15px}
+.chip .g{width:8px;height:8px;border-radius:50%;flex:none;border:1.5px solid var(--ink);background:var(--ink)}
+.chip.s-pending .g,.chip.s-central .g{background:transparent;border-style:dashed}
+.chip.s-local{border-color:var(--amber-line);background:var(--amber-bg)}
+.chip.s-local .g{border-color:var(--amber);background:var(--amber)}
+.chip.s-local .cs{color:var(--amber);font-weight:600}
+.chip.s-kept .g{background:linear-gradient(90deg,var(--ink) 50%,transparent 50%)}
+.chip.s-off,.chip.s-paused{background:transparent}
+.chip.s-off .cn,.chip.s-paused .cn{color:var(--muted);font-weight:500}
+.chip.s-off .g,.chip.s-paused .g{border-color:var(--faint);background:transparent}
+.chip.s-inactive,.chip.s-unsupported,.chip.s-absent{border-style:dashed;background:transparent;cursor:not-allowed}
+.chip.s-inactive:hover,.chip.s-unsupported:hover,.chip.s-absent:hover{transform:none;box-shadow:none;border-color:var(--rule-2)}
+.chip.s-inactive .cn,.chip.s-unsupported .cn,.chip.s-absent .cn{color:var(--faint);font-weight:500}
+.chip.s-inactive .g,.chip.s-unsupported .g,.chip.s-absent .g{border-color:var(--rule-2);background:transparent}
+.chip.flash{animation:flash 1.2s var(--ease)}
+@keyframes flash{0%{box-shadow:0 0 0 0 rgba(31,44,102,.5)}100%{box-shadow:0 0 0 10px rgba(31,44,102,0)}}
+
+.pb{display:grid;grid-template-columns:minmax(0,1fr) 288px;column-gap:48px;padding:0 64px 72px;position:relative}
+.text{min-width:0;padding-top:26px}
+.margin{position:relative;border-left:1px solid var(--rule);margin-left:-24px;padding-left:24px;min-height:200px}
+.margin-cap{position:sticky;top:64px;padding-top:34px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.margin-cap span{display:block;font-family:var(--serif);font-style:italic;text-transform:none;letter-spacing:0;font-size:13px;font-weight:400;margin-top:4px;line-height:1.4}
+
+/* prose */
+.prose{font-family:var(--serif);font-size:18.5px;line-height:1.68;color:var(--text);font-variation-settings:"opsz" 16;max-width:40em}
+.prose p{margin:0 0 .9em}
+.prose>:first-child{margin-top:0}
+.prose h2{font-family:var(--serif);font-weight:500;font-size:26px;line-height:1.2;letter-spacing:-.015em;margin:1.3em 0 .5em;position:relative;font-variation-settings:"opsz" 36}
+.prose h2::before{content:'§';position:absolute;left:-30px;color:var(--rule-2);font-weight:400}
+.prose h3{font-family:var(--sans);font-size:13px;letter-spacing:.1em;text-transform:uppercase;margin:1.6em 0 .5em;color:var(--muted)}
+.prose ul,.prose ol{margin:0 0 1em;padding-left:1.25em}
+.prose li{margin:.25em 0;padding-left:.25em;position:relative}
+.prose li::marker{color:var(--faint)}
+.prose code{font-family:var(--mono);font-size:.78em;padding:.1em .38em;border:1px solid var(--rule);border-radius:4px;background:var(--paper-2)}
+.prose blockquote{margin:1em 0;padding-left:1em;border-left:2px solid var(--rule-2);color:var(--muted);font-style:italic}
+.prose strong{font-weight:600}
+.prose a{color:var(--ink)}
+.fm{display:grid;grid-template-columns:110px minmax(0,1fr);gap:6px 18px;padding:14px 18px;margin:0 0 28px;border:1px solid var(--rule);border-radius:6px;background:var(--paper-2);font-size:12.5px;max-width:42em}
+.fm dt{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:600;padding-top:2px}
+.fm dd{margin:0;font-family:var(--mono);font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.fmd{margin:36px 0 0;max-width:42em}
+.fmd summary{display:flex;align-items:baseline;gap:12px;cursor:pointer;list-style:none;font-family:var(--serif);font-style:italic;color:var(--faint);font-size:14px;padding:6px 0;border-bottom:1px dotted var(--rule-2)}
+.fmd summary::-webkit-details-marker{display:none}
+.fmd summary::before{content:'+';font-family:var(--sans);font-style:normal;color:var(--faint);width:10px}
+.fmd[open] summary::before{content:'−'}
+.fmd summary .mono{font-style:normal;font-size:11.5px}
+.fmd summary:hover{color:var(--muted)}
+.fmd .fm{margin:12px 0 0}
+.fm-cap{grid-column:1/-1;font-family:var(--serif);font-style:italic;color:var(--faint);font-size:13px;margin-bottom:2px}
+/* diff markup inside prose */
+.dl-add,.dl-del{position:relative}
+.dl-add.d-open{color:var(--amber);text-decoration:underline;text-decoration-style:dotted;text-decoration-color:var(--amber-line);text-underline-offset:5px;text-decoration-thickness:1.5px}
+.dl-add.d-open::marker{color:var(--amber)}
+.dl-add.d-kept{color:var(--muted)}
+.dl-add.d-drop{color:var(--faint);text-decoration:line-through;text-decoration-color:var(--faint)}
+.dl-del.d-open{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--amber-line)}
+.dl-del.d-kept,.dl-del.d-drop{color:var(--text)}
+.prose .dl-add::before,.prose .dl-del::before{content:'';position:absolute;left:-44px;top:.3em;bottom:.3em;width:3px;border-radius:2px;background:var(--amber)}
+.prose .dl-add.d-kept::before,.prose .dl-add.d-drop::before,.prose .dl-del.d-kept::before,.prose .dl-del.d-drop::before{background:var(--rule-2)}
+.prose .dl-del.d-kept::before,.prose .dl-del.d-drop::before{display:none}
+.tag{display:inline-flex;align-items:center;gap:5px;margin-left:10px;padding:1px 8px 2px;border-radius:999px;font-family:var(--sans);font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;vertical-align:3px;text-decoration:none;white-space:nowrap}
+.tag.amber{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-line)}
+.tag.quiet{background:var(--paper-3);color:var(--muted);border:1px solid var(--rule)}
+.anchored{background:linear-gradient(90deg,transparent,transparent)}
+.anchored.lit{animation:lit 1.6s var(--ease)}
+@keyframes lit{0%{background-color:var(--amber-mark)}100%{background-color:transparent}}
+
+/* code / editor */
+.ed{font-family:var(--mono);font-size:13px;line-height:26px;color:var(--text);counter-reset:ln;outline:none;border:1px solid var(--rule);border-radius:6px;background:var(--paper-2);padding:12px 16px 16px 0;white-space:pre-wrap;overflow-wrap:anywhere;caret-color:var(--ink);min-height:420px}
+.ed:focus{border-color:var(--rule-2);box-shadow:0 0 0 3px var(--ink-softer)}
+.ed>div{counter-increment:ln;position:relative;padding-left:60px;min-height:26px}
+.ed>div::before{content:counter(ln);position:absolute;left:0;width:42px;text-align:right;color:var(--faint);font-size:11px;user-select:none}
+.ed>div.fmln{color:var(--muted)}
+.ed>div.hd{font-weight:600;color:var(--ink)}
+.ed>div.anch{background:var(--amber-bg)}
+.ed>div.anch::after{content:'+1 line in OpenCode';position:absolute;right:8px;top:0;font-family:var(--sans);font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--amber)}
+.ed.json>div.anch::after{content:'differs in harness'}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.split .prose{font-size:16px}
+.split .prose h2{font-size:21px}
+.split .prose h2::before{display:none}
+.pane-cap{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:600;margin-bottom:10px;display:flex;justify-content:space-between}
+.code{font-family:var(--mono);font-size:13px;line-height:26px;border:1px solid var(--rule);border-radius:6px;background:var(--paper-2);padding:12px 0;counter-reset:ln}
+.code .cl{padding:0 16px 0 60px;position:relative;white-space:pre-wrap;overflow-wrap:anywhere;counter-increment:ln}
+.code .cl::before{content:counter(ln);position:absolute;left:0;width:42px;text-align:right;color:var(--faint);font-size:11px}
+.code .cl.dl-add.d-open{background:var(--amber-bg);text-decoration:none;color:var(--amber)}
+.code .cl.dl-del.d-open{background:var(--paper-3);color:var(--faint);text-decoration:line-through}
+.code .cl .tag{vertical-align:1px;font-size:9.5px;padding:0 6px;line-height:15px;margin-left:8px}
+.k{color:var(--ink)} .s{color:var(--amber)} [data-theme="dark"] .s{color:#D7B780}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--rule);margin:28px 0 0}
+.tabs button{padding:8px 12px;font-size:12.5px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button[aria-selected="true"]{color:var(--ink);border-color:var(--ink);font-weight:600}
+.tabs+.code{border-top-left-radius:0;border-top-right-radius:0;border-top:0}
+
+/* margin notes */
+.note{position:absolute;left:24px;right:0;background:var(--paper);border:1px solid var(--amber-line);border-radius:8px;box-shadow:var(--shadow-pop);padding:14px 14px 12px;font-size:12.5px;transition:top .3s var(--ease),opacity .25s;animation:noteIn .4s var(--ease)}
+@keyframes noteIn{from{opacity:0;transform:translateX(8px)}}
+.note::before{content:'';position:absolute;left:-50px;width:49px;top:22px;border-top:1.5px dotted var(--amber-line)}
+.note::after{content:'';position:absolute;left:-54px;top:19px;width:7px;height:7px;border-radius:50%;background:var(--amber)}
+.note.inline{position:relative;left:auto;right:auto;margin:14px 0 22px;font-family:var(--sans);font-size:12.5px;line-height:1.5;max-width:36em}
+.note.inline::before,.note.inline::after{display:none}
+.note .nk{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--amber);font-weight:700}
+.note .nk button{color:var(--faint);width:22px;height:22px;display:grid;place-items:center;border-radius:5px}
+.note .nk button:hover{background:var(--paper-3);color:var(--text)}
+.note h4{font-family:var(--serif);font-weight:500;font-size:18px;line-height:1.25;margin:8px 0 4px;letter-spacing:-.01em;color:var(--text)}
+.note .nmeta{color:var(--faint);font-size:11px;line-height:1.45;overflow-wrap:anywhere;margin:0 0 10px}
+.mdiff{font-family:var(--mono);font-size:11.5px;line-height:1.55;border:1px solid var(--rule);border-radius:6px;overflow:hidden;background:var(--paper-2)}
+.mdiff .r{display:grid;grid-template-columns:18px minmax(0,1fr);padding:3px 8px 3px 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.mdiff .r i{font-style:normal;text-align:center;color:var(--faint)}
+.mdiff .r.add{background:var(--amber-bg);color:var(--amber)}
+.mdiff .r.add i{color:var(--amber);font-weight:700}
+.mdiff .r.del{color:var(--faint);text-decoration:line-through}
+.mdiff .r.del i{text-decoration:none}
+.mdiff .r.gap{color:var(--faint);padding-left:18px;font-family:var(--serif);font-style:italic}
+.mdiff-cap{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin:8px 0 2px}
+.choices{margin-top:12px;display:grid;gap:6px}
+.choice{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;text-align:left;padding:8px 10px;border-radius:7px;border:1px solid var(--rule);background:var(--paper);transition:border-color .15s,background .15s,transform .15s var(--ease)}
+.choice:hover{border-color:var(--ink);background:var(--ink-softer)}
+.choice:active{transform:scale(.99)}
+.choice b{font-size:12.5px;font-weight:600;color:var(--text)}
+.choice span{grid-column:1;font-size:11.5px;color:var(--muted);line-height:1.35}
+.choice .ic{grid-row:1/3;grid-column:2;color:var(--faint)}
+.choice:hover .ic{color:var(--ink)}
+.choice.primary{border-color:var(--ink);box-shadow:inset 3px 0 0 var(--ink)}
+.note .compare{margin-top:8px}
+.note.resolved{border-color:var(--rule-2);box-shadow:none;background:var(--paper-2)}
+.note.resolved::before{border-top-color:var(--rule-2)}
+.note.resolved::after{background:var(--ink)}
+.note.resolved .nk{color:var(--ink)}
+.note.resolved h4{font-size:16px}
+.note.ink{border-color:var(--rule-2)}
+.note.ink::before{border-top-color:var(--rule-2)}
+.note.ink::after{background:var(--ink)}
+.note.ink .nk{color:var(--ink)}
+.pin{position:absolute;left:24px;display:inline-flex;align-items:center;gap:8px;padding:6px 10px 6px 8px;border-radius:999px;border:1px solid var(--amber-line);background:var(--amber-bg);color:var(--amber);font-size:12px;font-weight:600;animation:noteIn .3s var(--ease)}
+.pin::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--amber)}
+
+/* spread (side-by-side) */
+.spread-wrap{grid-column:1/-1;padding-top:28px;animation:pageIn .35s var(--ease)}
+.spread-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.spread-bar h3{font-family:var(--serif);font-weight:500;font-size:22px;margin:0 auto 0 0;letter-spacing:-.01em}
+.spread{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--rule);border-radius:8px;overflow:hidden;background:var(--paper-2)}
+.spread .col{min-width:0}
+.spread .col+.col{border-left:1px solid var(--rule-2);box-shadow:-8px 0 16px -14px rgba(0,0,0,.25)}
+.spread .ch{padding:12px 16px;border-bottom:1px solid var(--rule);background:var(--paper)}
+.spread .ch b{font-family:var(--serif);font-size:17px;font-weight:500;display:block}
+.spread .ch span{font-family:var(--mono);font-size:11px;color:var(--faint);overflow-wrap:anywhere}
+.spread .sl{display:grid;grid-template-columns:42px minmax(0,1fr);font-family:var(--mono);font-size:12.5px;line-height:24px;min-height:24px}
+.spread .sl i{font-style:normal;text-align:right;padding-right:12px;color:var(--faint);font-size:11px}
+.spread .sl span{padding-right:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.spread .sl.add{background:var(--amber-bg);color:var(--amber)}
+.spread .sl.add span::after{content:'  only here';font-family:var(--sans);font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.spread .sl.del{background:var(--paper-3);color:var(--muted)}
+.spread .sl.del span::after{content:'  only here';font-family:var(--sans);font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.spread .sl.blank{background:repeating-linear-gradient(135deg,transparent 0 6px,var(--paper-3) 6px 7px)}
+
+/* generic view pages */
+.vp{padding:28px 64px 72px}
+.vp h1.title{margin-top:12px}
+.chap{display:grid;grid-template-columns:72px minmax(0,1fr);gap:0 24px;padding:28px 0;border-top:1px solid var(--rule)}
+.chap:first-of-type{margin-top:28px}
+.chap .no{font-family:var(--serif);font-size:40px;line-height:1;color:var(--rule-2);font-style:italic}
+.chap h2{font-family:var(--serif);font-weight:500;font-size:24px;letter-spacing:-.01em;margin:0 0 6px}
+.chap p{margin:0 0 14px;color:var(--muted);max-width:44em;line-height:1.55}
+.pathbox{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--rule);border-radius:7px;background:var(--paper-2)}
+.pathbox .mono{flex:1;min-width:200px;font-size:13px;overflow-wrap:anywhere}
+.pill{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid var(--rule-2);color:var(--muted);background:var(--paper)}
+.pill.ink{border-color:var(--ink);color:var(--ink);background:var(--ink-softer)}
+.pill.amber{border-color:var(--amber-line);color:var(--amber);background:var(--amber-bg)}
+.row-sw{display:flex;align-items:center;gap:12px}
+.ledger{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:14px}
+.ledger th{text-align:left;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);font-weight:600;padding:8px 12px 8px 0;border-bottom:1px solid var(--rule-2)}
+.ledger td{padding:10px 12px 10px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+.ledger td:first-child{font-family:var(--serif);font-size:15px}
+.note-box{display:flex;gap:10px;padding:12px 14px;border-radius:7px;background:var(--amber-bg);border:1px solid var(--amber-line);color:var(--amber);font-size:12.5px;line-height:1.5;max-width:52em}
+.hz{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr) auto;gap:20px;align-items:start;padding:22px 0;border-top:1px solid var(--rule)}
+.hz h3{font-family:var(--serif);font-weight:500;font-size:24px;letter-spacing:-.01em;margin:0}
+.hz .cat{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:600;margin-top:4px}
+.hz dl{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 12px;margin:0;font-size:12px}
+.hz dt{color:var(--faint)}
+.hz dd{margin:0;font-family:var(--mono);font-size:11.5px;overflow-wrap:anywhere}
+.hz.off h3{color:var(--muted)}
+.cf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;padding:22px 0;border-top:1px solid var(--rule);align-items:start}
+.cf h3{font-family:var(--serif);font-weight:500;font-size:22px;margin:4px 0}
+.cf p{margin:0;color:var(--muted);font-size:13px}
+.cf .acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:420px}
+.repo-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;padding:14px 0;border-top:1px solid var(--rule)}
+.repo-row b{font-family:var(--serif);font-weight:500;font-size:18px}
+.repo-row span{display:block;color:var(--muted);font-size:12.5px}
+
+/* proof sheet */
+.scrim{position:fixed;inset:0;background:rgba(27,25,22,.28);opacity:0;pointer-events:none;transition:opacity .3s var(--ease);z-index:40}
+[data-theme="dark"] .scrim{background:rgba(0,0,0,.5)}
+.scrim.on{opacity:1;pointer-events:auto}
+.proof{position:fixed;left:50%;bottom:0;z-index:41;width:min(1060px,calc(100vw - 40px));height:min(80vh,780px);display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--rule-2);border-bottom:0;border-radius:12px 12px 0 0;box-shadow:0 -30px 70px -30px rgba(27,25,22,.4);transform:translate(-50%,104%);transition:transform .5s var(--ease);visibility:hidden}
+.proof:focus{outline:none}
+.proof.open{transform:translate(-50%,0);visibility:visible}
+.proof::before{content:'';position:absolute;top:8px;left:50%;width:44px;height:4px;margin-left:-22px;border-radius:2px;background:var(--rule-2)}
+.reg{position:absolute;width:14px;height:14px;opacity:.55}
+.reg::before,.reg::after{content:'';position:absolute;background:var(--faint)}
+.reg::before{left:6.5px;top:0;width:1px;height:14px}
+.reg::after{top:6.5px;left:0;height:1px;width:14px}
+.reg.tl{top:16px;left:16px}.reg.tr{top:16px;right:16px}
+.pr-head{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:24px;align-items:end;padding:34px 44px 18px;border-bottom:1px solid var(--rule)}
+.pr-head h2{font-family:var(--serif);font-weight:450;font-size:38px;line-height:1.05;letter-spacing:-.02em;margin:6px 0 6px}
+.pr-head p{margin:0;color:var(--muted);font-size:13px;max-width:46em}
+.pr-meta{font-family:var(--mono);font-size:11px;color:var(--faint);text-align:right;line-height:1.7}
+.x{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--muted);align-self:start}
+.x:hover{background:var(--paper-3);color:var(--text)}
+.pills{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:12px 44px;border-bottom:1px solid var(--rule);background:var(--paper-2)}
+.fp{height:28px;padding:0 11px;border-radius:999px;border:1px solid var(--rule-2);background:var(--paper);font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:7px;transition:all .15s}
+.fp b{color:var(--text);font-variant-numeric:tabular-nums;font-weight:600}
+.fp:hover{border-color:var(--faint)}
+.fp[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+.fp[aria-pressed="true"] b{color:var(--on-ink)}
+.fp.amber:not([aria-pressed="true"]){border-color:var(--amber-line);color:var(--amber)}
+.fp.amber:not([aria-pressed="true"]) b{color:var(--amber)}
+.pr-body{flex:1;overflow:auto;padding:6px 44px 24px}
+.pr-sec{margin-top:22px}
+.pr-sec>h3{display:flex;align-items:baseline;gap:12px;font-family:var(--serif);font-weight:500;font-size:19px;margin:0 0 6px;letter-spacing:-.01em}
+.pr-sec>h3 small{font-family:var(--sans);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 112px;gap:6px 24px;align-items:baseline;padding:13px 0;border-top:1px solid var(--rule);animation:rowIn .35s var(--ease) both}
+@keyframes rowIn{from{opacity:0;transform:translateY(4px)}}
+.prow .pm{font-size:15px;line-height:1.35}
+.prow .pm .h{font-family:var(--serif);font-size:18px;font-weight:500;letter-spacing:-.005em}
+.prow .pm .d{color:var(--faint)}
+.prow .pm .a{font-weight:600}
+.prow .ps{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.45}
+.prow .pp{font-family:var(--mono);font-size:11.5px;color:var(--muted);overflow-wrap:anywhere;line-height:1.55}
+.prow .pt{justify-self:end;display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid var(--rule-2);color:var(--muted);white-space:nowrap}
+.prow.a-create .pt,.prow.a-update .pt,.prow.a-remove .pt{border-color:var(--ink);color:var(--ink);background:var(--ink-softer)}
+.prow.a-create .a,.prow.a-update .a,.prow.a-remove .a{color:var(--ink)}
+.prow.a-conflict .pt{border-color:var(--amber-line);color:var(--amber);background:var(--amber-bg)}
+.prow.a-conflict .a{color:var(--amber)}
+.prow.a-preserve .a{color:var(--text)}
+.prow.a-unchanged .a{color:var(--muted);font-weight:500}
+.notw{margin:10px 0 0;padding:10px 12px;border-radius:7px;background:var(--paper-2);font-size:12px;color:var(--muted);border:1px dashed var(--rule-2)}
+.fold{margin-top:22px;border-top:1px solid var(--rule-2);padding-top:12px}
+.fold>button{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);font-weight:500}
+.fold>button:hover{color:var(--text)}
+.fold>button .ic{transition:transform .2s var(--ease)}
+.fold.open>button .ic{transform:rotate(90deg)}
+.pr-foot{display:flex;align-items:center;gap:12px;padding:14px 44px 16px;border-top:1px solid var(--rule);background:var(--paper-2)}
+.pr-foot .fine{flex:1;font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:center}
+.empty{padding:28px;text-align:center;color:var(--muted);font-family:var(--serif);font-style:italic;font-size:16px}
+
+/* palette */
+.pal{position:fixed;top:13vh;left:50%;z-index:60;width:min(660px,calc(100vw - 32px));background:var(--paper);border:1px solid var(--rule-2);border-radius:12px;box-shadow:0 30px 80px -20px rgba(27,25,22,.45),0 2px 8px rgba(27,25,22,.08);transform:translate(-50%,-8px) scale(.985);opacity:0;pointer-events:none;transition:opacity .18s,transform .25s var(--ease);overflow:hidden}
+.pal.open{opacity:1;transform:translate(-50%,0) scale(1);pointer-events:auto}
+.pal-in{display:flex;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid var(--rule)}
+.pal-in input{flex:1;border:0;outline:0;background:none;font-family:var(--serif);font-size:22px;color:var(--text);min-width:0}
+.pal-in input::placeholder{color:var(--faint);font-style:italic}
+.pal-list{max-height:min(56vh,480px);overflow:auto;padding:6px}
+.pal-g{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:600;padding:12px 12px 6px}
+.pal-o{display:flex;align-items:center;gap:12px;width:100%;padding:9px 12px;border-radius:8px;text-align:left}
+.pal-o .po-t{flex:1;min-width:0;font-size:14px;overflow-wrap:anywhere}
+.pal-o .po-s{font-size:11.5px;color:var(--faint);white-space:nowrap}
+.pal-o .ic{color:var(--faint)}
+.pal-o[aria-selected="true"]{background:var(--ink-soft)}
+.pal-o[aria-selected="true"] .po-t{color:var(--ink);font-weight:600}
+.pal-o[aria-selected="true"] .ic{color:var(--ink)}
+.pal-foot{display:flex;gap:16px;padding:9px 16px;border-top:1px solid var(--rule);font-size:11.5px;color:var(--faint);background:var(--paper-2)}
+
+/* move picker */
+.picker{position:fixed;z-index:70;width:260px;background:var(--paper);border:1px solid var(--rule-2);border-radius:10px;box-shadow:var(--shadow-pop);padding:6px;animation:rise .2s var(--ease)}
+.picker h5{margin:0;padding:8px 10px 6px;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.picker button{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border-radius:6px;font-size:13px;text-align:left}
+.picker button:hover{background:var(--ink-soft);color:var(--ink)}
+.picker button .g-name{font-size:14px}
+.picker button small{margin-left:auto;font-size:10.5px;color:var(--faint)}
+.picker hr{border:0;border-top:1px solid var(--rule);margin:4px 0}
+
+/* drawer */
+.drawer{position:fixed;top:0;bottom:0;left:var(--index-w);z-index:42;width:400px;max-width:calc(100vw - var(--index-w));background:var(--paper);border-right:1px solid var(--rule-2);box-shadow:20px 0 50px -30px rgba(27,25,22,.4);transform:translateX(-12px);opacity:0;pointer-events:none;transition:transform .35s var(--ease),opacity .25s;display:flex;flex-direction:column}
+.drawer.open{transform:none;opacity:1;pointer-events:auto}
+.dr-h{padding:22px 22px 14px;border-bottom:1px solid var(--rule);display:flex;gap:12px;align-items:flex-start}
+.dr-h h2{font-family:var(--serif);font-weight:500;font-size:26px;margin:4px 0 4px;letter-spacing:-.01em}
+.dr-h p{margin:0;color:var(--muted);font-size:12.5px}
+.dr-b{flex:1;overflow:auto;padding:4px 22px 22px}
+.dr-sec h3{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:600;margin:20px 0 6px}
+.hid{padding:12px 0;border-top:1px solid var(--rule)}
+.hid b{font-size:13.5px;font-weight:600}
+.hid p{margin:4px 0 6px;font-size:12px;color:var(--muted)}
+.hid .mono{display:block;color:var(--faint);font-size:11px;overflow-wrap:anywhere}
+.hid .acts{display:flex;gap:6px;margin-top:8px}
+.hid .acts button{height:26px;padding:0 10px;border-radius:6px;border:1px solid var(--rule-2);font-size:11.5px;font-weight:500}
+.hid .acts button:hover{border-color:var(--ink);color:var(--ink)}
+
+/* onboarding */
+.ob{position:fixed;top:50%;left:50%;z-index:61;width:min(760px,calc(100vw - 32px));transform:translate(-50%,-48%) scale(.98);opacity:0;pointer-events:none;transition:opacity .2s,transform .3s var(--ease);background:var(--paper);border:1px solid var(--rule-2);border-radius:14px;box-shadow:0 40px 100px -30px rgba(27,25,22,.5);display:grid;grid-template-columns:230px minmax(0,1fr);overflow:hidden}
+.ob.open{opacity:1;transform:translate(-50%,-50%) scale(1);pointer-events:auto}
+.ob-side{background:var(--ink);color:var(--on-ink);padding:28px 24px;display:flex;flex-direction:column;gap:14px}
+.ob-side .brandline{font-family:var(--serif);font-style:italic;font-size:15px;opacity:.85}
+.ob-steps{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:12px;font-size:12.5px}
+.ob-steps li{display:flex;gap:10px;align-items:center;opacity:.55}
+.ob-steps li.on{opacity:1;font-weight:600}
+.ob-steps li i{width:20px;height:20px;border-radius:50%;border:1px solid currentColor;display:grid;place-items:center;font-style:normal;font-size:10.5px}
+.ob-steps li.done i{background:currentColor;color:var(--ink)}
+.ob-main{padding:34px 34px 24px;display:flex;flex-direction:column;min-height:400px}
+.ob-main h2{font-family:var(--serif);font-weight:450;font-size:34px;line-height:1.08;letter-spacing:-.02em;margin:8px 0 10px}
+.ob-main p{color:var(--muted);margin:0 0 16px;line-height:1.55}
+.ob-foot{margin-top:auto;display:flex;justify-content:space-between;align-items:center;padding-top:18px}
+.ob-list{display:grid;gap:6px}
+.ob-list div{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--rule);border-radius:7px;font-size:13px}
+.ob-list div span{margin-left:auto;font-size:11.5px;color:var(--muted)}
+
+/* toast */
+.toasts{position:fixed;bottom:62px;left:calc(var(--index-w) + (100vw - var(--index-w))/2);transform:translateX(-50%);z-index:80;display:grid;gap:8px;justify-items:center;pointer-events:none}
+.toast{pointer-events:auto;display:flex;align-items:center;gap:10px;padding:10px 14px 10px 12px;border-radius:9px;background:var(--text);color:var(--paper);font-size:12.5px;box-shadow:var(--shadow-pop);animation:rise .3s var(--ease);max-width:min(560px,90vw)}
+.toast .ic{color:var(--paper)}
+.toast button{color:var(--amber-mark);font-weight:600;margin-left:6px}
+
+/* responsive */
+@media (max-width:1240px){
+  .ph,.pb{grid-template-columns:minmax(0,1fr)}
+  .facts{grid-column:1;grid-auto-flow:column;justify-content:start;gap:24px;margin-top:18px}
+  .margin{display:none}
+  .ph,.pb,.vp{padding-left:44px;padding-right:36px}
+  .pagebar{padding-left:44px;padding-right:20px}
+  .ctl{flex-direction:column;gap:16px}
+  .ctl-div{width:auto;height:1px}
+  .aswitch{max-width:none;flex:none}
+  .prose .dl-add::before,.prose .dl-del::before{left:-28px}
+}
+@media (max-width:900px){
+  .app,.app.ix-collapsed{grid-template-columns:minmax(0,1fr)}
+  .main{grid-column:1}
+  .index{position:fixed;top:0;bottom:0;left:0;width:296px;transform:translateX(-100%);transition:transform .35s var(--ease);box-shadow:20px 0 50px -20px rgba(0,0,0,.3)}
+  .app.ix-mobile-open .index{transform:none}
+  .app.ix-collapsed .index{width:296px}
+  .sheet{margin:12px 10px 56px}
+  .ph,.pb,.vp{padding-left:24px;padding-right:20px}
+  .pagebar{padding-left:24px;padding-right:12px;flex-wrap:wrap}
+  .jump{min-width:0}.jump .lbl-full,.demo-reset em{display:none}
+  .prose h2::before{display:none}
+  .prose .dl-add::before,.prose .dl-del::before{left:-16px}
+
+  .facts{grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+  .pr-head,.pills,.pr-body,.pr-foot{padding-left:20px;padding-right:20px}
+  .pr-head{grid-template-columns:minmax(0,1fr) auto}
+  .pr-meta{display:none}
+  .prow{grid-template-columns:minmax(0,1fr) auto}
+  .prow .pp{grid-column:1/-1}
+  .drawer{left:0}
+  .ob{grid-template-columns:1fr}.ob-side{display:none}
+  .toasts{left:50%}
+  .spread{grid-template-columns:1fr}
+  .spread .col+.col{border-left:0;border-top:1px solid var(--rule-2)}
+  .hz{grid-template-columns:1fr}
+  .crumbs .hide-sm{display:none}
+  .sb-hide{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="index" id="index" aria-label="Library index"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar"></header>
+    <main class="scroll" id="scroll" tabindex="-1"></main>
+    <footer class="statusbar" id="statusbar"></footer>
+  </div>
+</div>
+<div class="scrim" id="scrim"></div>
+<section class="proof" id="proof" tabindex="-1" role="dialog" aria-modal="true" aria-label="Sync preview proof sheet"></section>
+<div class="pal" id="pal" role="dialog" aria-modal="true" aria-label="Command palette"></div>
+<aside class="drawer" id="drawer" aria-label="Hidden and harness defaults"></aside>
+<div class="ob" id="ob" role="dialog" aria-modal="true" aria-label="Onboarding"></div>
+<div id="picker-host"></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script>
+'use strict';
+/* =========================================================
+   DATA (fake, realistic)
+   ========================================================= */
+const HARNESSES = [
+  { id:'claude', name:'Claude Code', category:'CLI agent', active:true, detected:true, version:'v2.1 (2026)', skills:'~/.claude/skills/', instr:'~/.claude/CLAUDE.md', agents:'~/.claude/agents/', mcp:'~/.claude.json', fmt:'JSON · mcpServers', linked:14, total:17 },
+  { id:'codex', name:'Codex CLI', category:'CLI agent', active:true, detected:true, version:'v0.71 (2026)', skills:'~/.codex/skills/  +  ~/.agents/skills/', instr:'~/.codex/AGENTS.md', agents:'~/.codex/agents/', mcp:'~/.codex/config.toml', fmt:'TOML · mcp_servers', linked:15, total:15 },
+  { id:'opencode', name:'OpenCode', category:'CLI agent', active:true, detected:true, version:'v1.4 (2026)', skills:'~/.config/opencode/skills/', instr:'~/.config/opencode/AGENTS.md', agents:'~/.config/opencode/agent/', mcp:'~/.config/opencode/opencode.json', fmt:'JSON · mcp', linked:13, total:16 },
+  { id:'gemini', name:'Gemini CLI', category:'CLI agent', active:true, detected:true, version:'v0.22 (2026)', skills:'~/.gemini/skills/', instr:'~/.gemini/GEMINI.md', agents:'~/.gemini/agents/', mcp:'~/.gemini/settings.json', fmt:'JSON · mcpServers', linked:11, total:12 },
+  { id:'antigravity', name:'Antigravity', category:'Agentic IDE', active:true, detected:true, version:'v1.9 (2026)', skills:'~/.gemini/antigravity/skills/', instr:'— not supported', agents:'~/.gemini/antigravity/agents/', mcp:'~/.gemini/antigravity/mcp_config.json', fmt:'JSON · mcpServers', linked:10, total:10 },
+  { id:'cursor', name:'Cursor', category:'Agentic IDE', active:false, detected:true, version:'v1.6 (2026)', skills:'~/.cursor/skills/', instr:'— not supported', agents:'~/.cursor/agents/', mcp:'~/.cursor/mcp.json', fmt:'JSON · mcpServers', linked:0, total:4 }
+];
+
+const FW_CENTRAL = [
+  '---',
+  'name: feature-workflow',
+  'description: Delegate a feature or fix, verify it in an isolated Git worktree, and deliver it in the original checkout on local main.',
+  '---',
+  '',
+  '# Feature Workflow',
+  '',
+  'Use this skill whenever a request changes the project — a feature, a fix, or a refactor. One implementer owns each feature from first commit to merge.',
+  '',
+  '## Before merging',
+  '',
+  '- Run tests before merging.',
+  '- Review the diff against the approved scope.',
+  '- Merge only the approved commit into local `main`.',
+  '',
+  '## Steps',
+  '',
+  '1. Create an isolated Git worktree on a `feature/` branch.',
+  '2. Make the change in small, reviewable commits.',
+  '3. Ask a read-only reviewer to check the diff against the brief.',
+  '',
+  '## Rules',
+  '',
+  '- Never push as part of this workflow; a push is a separate request.',
+  '- Keep credentials out of prompts, reports, and committed files.',
+  '- Report the worktree, branch, and exact commit hash on handoff.'
+].join('\n');
+const FW_OPENCODE = FW_CENTRAL.replace('- Run tests before merging.\n', '- Run tests before merging.\n- Attach a screenshot for UI changes.\n');
+
+function skillDoc(slug, title, desc, intro, when, notes){
+  return ['---','name: '+slug,'description: '+desc,'---','','# '+title,'',intro,'','## When to use','',...when.map(w=>'- '+w),'','## Notes','',...notes.map(n=>'- '+n)].join('\n');
+}
+function agentDoc(slug, desc, tools, model, body){
+  return ['---','name: '+slug,'description: '+desc,'tools: '+tools,'model: '+model,'---','',...body].join('\n');
+}
+const C7_CENTRAL = ['{','  "id": "context7",','  "transport": "stdio",','  "command": "npx",','  "args": ["-y", "@upstash/context7-mcp@latest"],','  "env": {}','}'].join('\n');
+const C7_GEMINI = C7_CENTRAL.replace('"env": {}','"env": { "CONTEXT7_API_KEY": "${CONTEXT7_API_KEY}" }');
+function mcpDoc(id, obj){ return JSON.stringify(Object.assign({id}, obj), null, 2).replace(/\[\n\s+("[^\n]*?)\n\s+\]/g, (m)=>m.replace(/\n\s+/g,' ')); }
+
+/* h: per-harness status. linked | pending | stale | local | kept | central | off | unsupported */
+const H5 = (o={}) => Object.assign({claude:'linked',codex:'linked',opencode:'linked',gemini:'linked',antigravity:'linked',cursor:'linked'}, o);
+const ASSETS_DEF = {
+  /* --- central skills --- */
+  'feature-workflow': { kind:'skill', sec:'skills', name:'Feature Workflow', slug:'feature-workflow', desc:'Delegate a feature or fix, verify it in an isolated Git worktree, and deliver it in the original checkout on local main.', path:'~/.agents/skills/feature-workflow/SKILL.md', updated:'Today, 21:14', enabled:true, format:'md', body:FW_CENTRAL,
+    h:H5({claude:'pending', opencode:'local', gemini:'off', antigravity:'off'}),
+    local:{ opencode:{ text:FW_OPENCODE, path:'~/.config/opencode/skills/feature-workflow/SKILL.md', edited:'edited 2 days ago', anchor:'Run tests before merging' } } },
+  'code-review-checklist': { kind:'skill', sec:'skills', name:'Code Review Checklist', slug:'code-review-checklist', desc:'A short, opinionated checklist for reviewing diffs for correctness before style.', updated:'Mon, 09:02', enabled:true, h:H5(),
+    body:skillDoc('code-review-checklist','Code Review Checklist','A short, opinionated checklist for reviewing diffs for correctness before style.','Review for behaviour first. Style comments come last and are optional.',['Reviewing a pull request or a local diff','Checking an agent-authored change before merge'],['Prefer one blocking comment over five nits.','Quote the exact line you are worried about.']) },
+  'release-notes': { kind:'skill', sec:'skills', name:'Release Notes', slug:'release-notes', desc:'Draft release notes from merged Conventional Commits, grouped by type.', updated:'12 Dec', enabled:true, h:H5({antigravity:'off'}),
+    body:skillDoc('release-notes','Release Notes','Draft release notes from merged Conventional Commits, grouped by type.','Group `feat`, `fix`, and `perf` commits under readable headings. Skip `chore` unless it affects users.',['Cutting a tagged release','Summarising a sprint for a changelog'],['Lead with breaking changes, marked with **BREAKING**.']) },
+  'task-planning': { kind:'skill', sec:'skills', name:'Task Planning', slug:'task-planning', desc:'Break a fuzzy request into ordered, verifiable steps before touching code.', updated:'2 Dec', enabled:true, h:H5(),
+    body:skillDoc('task-planning','Task Planning','Break a fuzzy request into ordered, verifiable steps before touching code.','Write the plan as numbered steps, each with a way to check it is done.',['A request spans more than one file or system','Requirements are ambiguous'],['Ask one clarifying question rather than guessing.']) },
+  'opencli-browser': { kind:'skill', sec:'skills', name:'OpenCLI Browser', slug:'opencli-browser', desc:'Drive Chrome with OpenCLI to inspect pages, interact with logged-in sites, and capture API evidence.', updated:'10 Dec', enabled:true, h:H5(),
+    body:skillDoc('opencli-browser','OpenCLI Browser','Drive Chrome with OpenCLI to inspect pages, interact with logged-in sites, and capture API evidence.','Use the `opencli browser` commands to open tabs, snapshot pages, and record network calls.',['Inspecting a logged-in web app','Capturing request evidence for an adapter'],['For reusable adapters, see **OpenCLI Adapter Author**.']) },
+  'opencli-adapter-author': { kind:'skill', sec:'skills', name:'OpenCLI Adapter Author', slug:'opencli-adapter-author', desc:'Build or improve an OpenCLI JS adapter from observed site behaviour and API evidence.', updated:'10 Dec', enabled:true, h:H5(),
+    body:skillDoc('opencli-adapter-author','OpenCLI Adapter Author','Build or improve an OpenCLI JS adapter from observed site behaviour and API evidence.','Start from an existing adapter that looks similar, then replace selectors with observed API calls.',['A site needs a repeatable command','An adapter returns stale data'],['Keep adapters small; one command per file.']) },
+  'opencli-autofix': { kind:'skill', sec:'skills', name:'OpenCLI Autofix', slug:'opencli-autofix', desc:'Automatically repair a broken OpenCLI adapter when a command fails, then retry.', updated:'Yesterday', enabled:true, h:H5({antigravity:'pending'}),
+    body:skillDoc('opencli-autofix','OpenCLI Autofix','Automatically repair a broken OpenCLI adapter when a command fails, then retry.','Collect a trace artifact, patch the adapter, retry, and file an upstream issue after a verified fix.',['An `opencli` command exits with an adapter error'],['Never file an issue before the fix is verified.']) },
+  'opencli-usage': { kind:'skill', sec:'skills', name:'OpenCLI Usage', slug:'opencli-usage', desc:'Discover and invoke OpenCLI capabilities for websites and Chrome.', updated:'8 Dec', enabled:true, h:H5(),
+    body:skillDoc('opencli-usage','OpenCLI Usage','Discover and invoke OpenCLI capabilities for websites and Chrome.','Run `opencli list` first, then inspect a command schema before invoking it.',['You need data from a site OpenCLI already supports'],['Prefer adapters over raw browser driving.']) },
+  'slack-search': { kind:'skill', sec:'skills', name:'Slack Search', slug:'slack-search', desc:'Locate messages, files, channels, or people across Slack with search modifiers.', updated:'1 Dec', enabled:true, h:H5(),
+    body:skillDoc('slack-search','Slack Search','Locate messages, files, channels, or people across Slack with search modifiers.','Combine `in:`, `from:`, and `before:` modifiers to narrow results quickly.',['Gathering context before answering a question'],['Read results in their thread before quoting them.']) },
+  'dataviz': { kind:'skill', sec:'skills', name:'Dataviz', slug:'dataviz', desc:'Charts that read as one system — elegant, accessible, consistent in light and dark.', updated:'28 Nov', enabled:true, h:H5({gemini:'off'}),
+    body:skillDoc('dataviz','Dataviz','Charts that read as one system — elegant, accessible, consistent in light and dark.','Pick the chart form from the question, not from the data shape.',['Any chart, graph, plot, or dashboard'],['Validate categorical colours for contrast in both themes.']) },
+  'hf-cli': { kind:'skill', sec:'skills', name:'Hugging Face CLI', slug:'hf-cli', desc:'Download, upload, and manage models, datasets, and Spaces with the hf CLI.', updated:'20 Nov', enabled:false, h:H5({claude:'pending',codex:'pending',opencode:'pending',gemini:'pending',antigravity:'off',cursor:'pending'}),
+    body:skillDoc('hf-cli','Hugging Face CLI','Download, upload, and manage models, datasets, and Spaces with the hf CLI.','Use `hf download` and `hf upload` rather than raw git for large files.',['Moving checkpoints or datasets to the Hub'],['Requires a terminal.']) },
+  /* --- instructions --- */
+  'global-workflow': { kind:'instruction', sec:'instructions', name:'Global Workflow', slug:'global-workflow.md', desc:'How work is delegated: one owning implementer per feature, merged only after approval.', updated:'Today, 18:40', enabled:true, h:H5({antigravity:'unsupported'}),
+    body:['# Global workflow','','- When the user asks for a feature, fix, or investigation, delegate the work to a subagent.','- Each independent feature has one owning implementer session.','- Never push as part of this workflow; a push is a separate, explicitly requested action.','- Keep credentials out of prompts, reports, and committed files.'].join('\n') },
+  'git-commit-messages': { kind:'instruction', sec:'instructions', name:'Git Commit Messages', slug:'git-commit-messages.md', desc:'Conventional Commits 1.0.0 for every agent-authored commit.', updated:'Yesterday', enabled:true, h:H5({opencode:'stale', antigravity:'unsupported'}),
+    body:['# Git commit messages','','Use `type: imperative summary` or `type(scope): imperative summary`.','','- `feat` for a feature, `fix` for a bug fix.','- Mark a breaking change with `!` before the colon.','- Do not rewrite history, bypass hooks, or push to apply this rule.'].join('\n') },
+  'correct-flawed-prompts': { kind:'instruction', sec:'instructions', name:'Correct Flawed Prompts', slug:'correct-flawed-prompts.md', desc:'Stop and explain when a prompt contains a false premise.', updated:'3 Dec', enabled:true, h:H5({antigravity:'unsupported'}),
+    body:['# Correct flawed prompts','','If a prompt includes contradictory or false information:','','1. Do not proceed with the explanation as-is.','2. Explain why the assumption is wrong.','3. Suggest what to clarify before asking again.'].join('\n') },
+  'response-style': { kind:'instruction', sec:'instructions', name:'Response Style', slug:'response-style.md', desc:'One-sentence answers, plain words, claims in bold with evidence beneath.', updated:'3 Dec', enabled:true, h:H5({antigravity:'unsupported'}),
+    body:['# Response style','','- Every response is one sentence that answers what was asked.','- Describe things in plain words instead of shorthand labels.','- When more detail is allowed, put each claim in **bold** with its evidence beneath.'].join('\n') },
+  /* --- agents --- */
+  'orchestrator': { kind:'agent', sec:'agents', name:'Orchestrator', slug:'orchestrator.md', desc:'Owns scope, final approval, and live verification.', updated:'5 Dec', enabled:true, h:H5(),
+    body:agentDoc('orchestrator','Owns scope, final approval, and live verification.','Read, Grep, Agent','opus',['You own the scope of the request and the final approval.','','- Delegate each feature to one implementer.','- Verify the change live before reporting it as done.']) },
+  'implementer': { kind:'agent', sec:'agents', name:'Implementer', slug:'implementer.md', desc:'Builds one feature end to end in an isolated worktree.', updated:'5 Dec', enabled:true, h:H5({antigravity:'off'}),
+    body:agentDoc('implementer','Builds one feature end to end in an isolated worktree.','Read, Edit, Write, Bash','opus',['You are the owning implementer for one feature.','','- Work only in the assigned worktree.','- Commit with Conventional Commits; never push.']) },
+  'reviewer': { kind:'agent', sec:'agents', name:'Reviewer', slug:'reviewer.md', desc:'Read-only reviewer that checks a diff against acceptance criteria.', updated:'5 Dec', enabled:true, h:H5(),
+    body:agentDoc('reviewer','Read-only reviewer that checks a diff against acceptance criteria.','Read, Grep, Glob','sonnet',['You must not edit anything.','','- Report confirmed blockers first.','- Quote the exact line for every finding.']) },
+  'explore': { kind:'agent', sec:'agents', name:'Explore', slug:'explore.md', desc:'Fast read-only search across many files and naming conventions.', updated:'1 Dec', enabled:true, h:H5(),
+    body:agentDoc('explore','Fast read-only search across many files and naming conventions.','Read, Grep, Glob','haiku',['Return conclusions, not file dumps.']) },
+  /* --- MCP servers --- */
+  'github': { kind:'mcp', sec:'mcps', name:'GitHub', slug:'github', desc:'Issues, pull requests, and code search via the GitHub MCP server.', updated:'Yesterday', enabled:true, format:'json', h:H5({codex:'stale'}),
+    body:mcpDoc('github',{transport:'stdio',command:'npx',args:['-y','@modelcontextprotocol/server-github'],env:{GITHUB_TOKEN:'${GITHUB_TOKEN}'}}) },
+  'playwright': { kind:'mcp', sec:'mcps', name:'Playwright', slug:'playwright', desc:'Browser automation and screenshots through Playwright.', updated:'30 Nov', enabled:true, format:'json', h:H5({antigravity:'off'}),
+    body:mcpDoc('playwright',{transport:'stdio',command:'npx',args:['-y','@playwright/mcp@latest'],env:{}}) },
+  'context7': { kind:'mcp', sec:'mcps', name:'Context7', slug:'context7', desc:'Up-to-date library documentation pulled into context.', updated:'26 Nov', enabled:true, format:'json', body:C7_CENTRAL,
+    h:H5({gemini:'local'}),
+    local:{ gemini:{ text:C7_GEMINI, path:'~/.gemini/settings.json  ›  mcpServers.context7', edited:'non-managed entry', anchor:'"env"' } } },
+  'slack': { kind:'mcp', sec:'mcps', name:'Slack', slug:'slack', desc:'Read and post Slack messages through the hosted Slack MCP.', updated:'22 Nov', enabled:true, format:'json', h:H5({gemini:'off',antigravity:'off'}),
+    body:mcpDoc('slack',{transport:'http',url:'https://mcp.slack.com/mcp',headers:{Authorization:'Bearer ${SLACK_TOKEN}'}}) },
+  'filesystem': { kind:'mcp', sec:'mcps', name:'Filesystem', slug:'filesystem', desc:'Scoped read/write access to ~/code.', updated:'2 Nov', enabled:false, format:'json', h:H5({claude:'pending',codex:'pending',opencode:'pending',gemini:'pending',antigravity:'pending',cursor:'pending'}),
+    body:mcpDoc('filesystem',{transport:'stdio',command:'npx',args:['-y','@modelcontextprotocol/server-filesystem','~/code'],env:{}}) }
+};
+
+const TREES_DEF = {
+  skills: { children:[
+    { g:'g-workflow', name:'Workflow', children:[
+      { g:'g-delivery', name:'Delivery', children:[ {i:'feature-workflow'}, {i:'code-review-checklist'}, {i:'release-notes'} ] },
+      { i:'task-planning' } ] },
+    { g:'g-browser', name:'Browser automation', children:[
+      { g:'g-opencli', name:'OpenCLI', children:[ {i:'opencli-browser'}, {i:'opencli-adapter-author'}, {i:'opencli-autofix'}, {i:'opencli-usage'} ] } ] },
+    { g:'g-comms', name:'Communication', children:[ {i:'slack-search'} ] },
+    { i:'dataviz' }, { i:'hf-cli' } ] },
+  instructions: { children:[
+    { g:'g-core', name:'Core', children:[ {i:'global-workflow'}, {i:'git-commit-messages'} ] },
+    { i:'correct-flawed-prompts' }, { i:'response-style' } ] },
+  agents: { children:[
+    { g:'g-team', name:'Feature team', children:[ {i:'orchestrator'}, {i:'implementer'}, {i:'reviewer'} ] },
+    { i:'explore' } ] },
+  mcps: { children:[
+    { g:'g-dev', name:'Dev tools', children:[ {i:'github'}, {i:'playwright'} ] },
+    { g:'g-know', name:'Knowledge', children:[ {i:'context7'} ] },
+    { i:'slack' }, { i:'filesystem' } ] }
+};
+
+const FOUND_DEF = [
+  { id:'found:slack-messaging', name:'Slack Messaging', slug:'slack-messaging', harness:'claude', path:'~/.claude/skills/slack-messaging/SKILL.md', desc:'Write, draft, schedule, or improve a Slack message sent through the Slack MCP tools.',
+    body:skillDoc('slack-messaging','Slack Messaging','Write, draft, schedule, or improve a Slack message sent through the Slack MCP tools.','Covers Slack markdown, message structure, thread etiquette, and scheduling.',['Drafting an announcement or reply','Scheduling a message for later'],['Read a channel topic before posting somewhere new.']) },
+  { id:'found:deep-research', name:'Deep Research', slug:'deep-research', harness:'gemini', path:'~/.gemini/skills/deep-research/SKILL.md', desc:'Research a topic across many sources and synthesise a narrative report.',
+    body:skillDoc('deep-research','Deep Research','Research a topic across many sources and synthesise a narrative report.','Plan sub-questions, search each, then synthesise with citations.',['Comparing options or reviewing literature'],['Cite every claim.']) },
+  { id:'found:feature-workflow', name:'Feature Workflow', slug:'feature-workflow', harness:'opencode', dup:'feature-workflow', path:'~/.config/opencode/skills/feature-workflow/SKILL.md', desc:'Duplicate of a central skill — its text differs.' }
+];
+const REPOS_DEF = [
+  { id:'repo:anthropics-skills', name:'anthropics/skills', url:'https://github.com/anthropics/skills', head:'main @ 4f2c1ab', pulled:'3 days ago', updates:null,
+    skills:[ {n:'docx',on:true,d:'Create and edit Word documents.'},{n:'pdf',on:true,d:'Read, merge, split, and fill PDFs.'},{n:'xlsx',on:false,d:'Spreadsheets with formulas and charts.'},{n:'skill-creator',on:true,d:'Create and evaluate new skills.'} ] },
+  { id:'repo:slack-agent-skills', name:'slackapi/agent-skills', url:'https://github.com/slackapi/agent-skills', head:'main @ 91be0d3', pulled:'last week', updates:null,
+    skills:[ {n:'block-kit',on:true,d:'Build and validate Block Kit layouts.'},{n:'slack-api',on:true,d:'Find the right Web API method and scopes.'},{n:'slack-cli',on:false,d:'Create, run, and deploy with the Slack CLI.'},{n:'deploy-slack-app',on:false,d:'Host a Bolt app somewhere durable.'} ] }
+];
+const PLUGINS_DEF = [
+  { id:'plugin:anthropic-skills', name:'anthropic-skills', harness:'claude', path:'~/.claude/plugins/marketplaces/anthropic-skills/', desc:'Marketplace plugin bundle: docx, pdf, pptx, xlsx, skill-creator.' },
+  { id:'plugin:opencode-notify', name:'opencode-notify', harness:'opencode', path:'~/.config/opencode/plugin/notify.ts', desc:'Desktop notification when a session finishes.' },
+  { id:'plugin:security', name:'security', harness:'gemini', path:'~/.gemini/extensions/security/', desc:'Gemini CLI extension that scans diffs for leaked secrets.' }
+];
+const HIDDEN_DEF = [
+  { id:'hd:pdf', name:'pdf', kind:'Skill', harness:'claude', builtIn:true, path:'~/.claude/skills/pdf/', desc:'Bundled with Claude Code.' },
+  { id:'hd:skill-creator', name:'skill-creator', kind:'Skill', harness:'codex', builtIn:true, path:'~/.codex/skills/.system/skill-creator/', desc:'Bundled with Codex CLI.' },
+  { id:'hd:web-search', name:'web-search', kind:'Skill', harness:'gemini', builtIn:true, path:'~/.gemini/skills/web-search/', desc:'Bundled with Gemini CLI.' },
+  { id:'hd:old-review', name:'old-review-checklist', kind:'Skill', harness:'opencode', builtIn:false, path:'~/.config/opencode/skills/old-review-checklist/', desc:'Hidden by you on 2 Dec — kept local in OpenCode.' },
+  { id:'hd:pw-cursor', name:'playwright', kind:'MCP server', harness:'cursor', builtIn:false, path:'~/.cursor/mcp.json › mcpServers.playwright', desc:'Hidden by you — Cursor keeps its own entry.' }
+];
+const LEDGER = [
+  ['Claude Code','v1.x / v2.x (2025–2026)','Skills, Instructions, Agents, MCPs, Plugins','JSON (mcpServers)'],
+  ['OpenAI Codex CLI','v0.x (2025–2026)','Skills, Instructions, Agents, MCPs, Plugins','TOML (mcp_servers)'],
+  ['OpenCode','v0.x / v1.x (2025–2026)','Skills, Instructions, Agents, MCPs (jsonc/json), Plugins','JSONC / JSON (mcp)'],
+  ['Gemini CLI','v0.x (2025–2026)','Skills, Instructions, Agents, MCPs, Plugins','JSON (mcpServers)'],
+  ['Google Antigravity','v1.x / v2.x (2026)','Skills, Agents, MCPs, Plugins','JSON (mcpServers)'],
+  ['Cursor','v0.45+ / v1.x (2025–2026)','Skills, Agents, MCPs, Plugins','JSON (mcpServers)'],
+  ['VS Code / GitHub Copilot','v1.99+ (2025–2026)','Skills, Instructions, Agents, MCPs','JSON (servers)'],
+  ['Windsurf','v1.x (2025–2026)','Skills, MCPs','JSON (mcpServers)'],
+  ['Zed','v0.175+ (2025–2026)','Skills, MCPs','JSON (context_servers)'],
+  ['Goose (Block)','v1.x (2025–2026)','Skills, MCPs','YAML (extensions)']
+];
+
+/* =========================================================
+   STATE
+   ========================================================= */
+const clone = (o) => JSON.parse(JSON.stringify(o));
+function initialState(prev){
+  return {
+    view:'asset', current:'feature-workflow', mode:'read',
+    density: prev ? prev.density : 'normal', sortAlpha: prev ? prev.sortAlpha : false, theme: prev ? prev.theme : 'light',
+    indexCollapsed:false, mobileIndex:false,
+    selected:new Set(['feature-workflow']), anchor:'feature-workflow',
+    closedGroups:new Set(), closedSections:new Set(), renaming:null,
+    proofOpen:false, proofFilter:'all', showUnchanged:false, applying:false,
+    palOpen:false, palQuery:'', palIndex:0,
+    drawerOpen:false, obOpen:false, obStep:0, picker:null,
+    noteOpen:true, spread:false, mcpTab:'claude',
+    autoSync:true, sync:'idle', lastSync:'2 min ago',
+    harnesses:clone(HARNESSES), assets:clone(ASSETS_DEF), trees:clone(TREES_DEF),
+    found:clone(FOUND_DEF), repos:clone(REPOS_DEF), plugins:clone(PLUGINS_DEF), hidden:clone(HIDDEN_DEF),
+    drafts:{}, undo:{}, prevH:{}, ledgerOpen:true, fmOpen:false
+  };
+}
+let S = initialState();
+
+/* =========================================================
+   HELPERS
+   ========================================================= */
+const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
+const KEYK = MOD === '⌘' ? '⌘K' : 'Ctrl K';
+const ICONS = {
+  chevR:'<path d="m9 18 6-6-6-6"/>', chevD:'<path d="m6 9 6 6 6-6"/>', search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  x:'<path d="M18 6 6 18M6 6l12 12"/>', check:'<path d="M20 6 9 17l-5-5"/>', plus:'<path d="M12 5v14M5 12h14"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon:'<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>', panel:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+  sync:'<path d="M21 12a9 9 0 0 1-15.5 6.3L3 16M3 12a9 9 0 0 1 15.5-6.3L21 8M21 3v5h-5M3 21v-5h5"/>',
+  move:'<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M8 13h8M13 10l3 3-3 3"/>',
+  folder:'<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/>',
+  folderPlus:'<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M12 10v6M9 13h6"/>',
+  pencil:'<path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  alert:'<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+  eyeOff:'<path d="M9.9 4.2A10 10 0 0 1 12 4c7 0 10 8 10 8a13 13 0 0 1-1.7 2.7M6.6 6.6A13 13 0 0 0 2 12s3 8 10 8a9.7 9.7 0 0 0 5.4-1.6M2 2l20 20M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  cpu:'<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
+  spark:'<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>', arrowR:'<path d="M5 12h14M13 6l6 6-6 6"/>',
+  undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>', ext:'<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+  git:'<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4-6 3-10.5 6"/>',
+  sort:'<path d="M3 6h9M3 12h6M3 18h3M17 4v16M14 17l3 3 3-3"/>', book:'<path d="M4 19.5V5a2 2 0 0 1 2-2h14v16H6.5a2.5 2.5 0 0 0 0 5H20"/>',
+  file:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+  bot:'<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 14h.01M15 14h.01M9 18h6"/>', plug:'<path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/>',
+  puzzle:'<path d="M4 7h4a2 2 0 1 1 4 0h4v4a2 2 0 1 1 0 4v4H4z"/>', layers:'<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+  split:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>', eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  enter:'<path d="M9 10 4 15l5 5"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/>', reset:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'
+};
+const ic = (n, cls='') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]||''}</svg>`;
+const H = (id) => S.harnesses.find(h => h.id === id);
+const hName = (id) => (H(id) || {}).name || id;
+const activeCount = () => S.harnesses.filter(h => h.active).length;
+const KIND_LABEL = { skill:'Skill', instruction:'Instruction', agent:'Agent', mcp:'MCP Server', plugin:'Plugin', repo:'Cloned Git Repo', found:'Skill' };
+const SEC_LABEL = { skills:'Skills', instructions:'Instructions', agents:'Agents', mcps:'MCP Servers', plugins:'Plugins' };
+
+function inline(s){
+  let t = esc(s);
+  t = t.replace(/`([^`]+)`/g, '<code>$1</code>');
+  t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  t = t.replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>');
+  return t;
+}
+function splitFm(text){
+  const lines = text.split('\n');
+  if (lines[0] === '---'){
+    const end = lines.indexOf('---', 1);
+    if (end > 0){
+      const fm = {};
+      lines.slice(1, end).forEach(l => { const m = l.match(/^([\w-]+):\s*(.*)$/); if (m) fm[m[1]] = m[2]; });
+      return { fm, body: lines.slice(end + 1).join('\n').replace(/^\n+/, '') };
+    }
+  }
+  return { fm:null, body:text };
+}
+function diffLines(a, b){
+  const n=a.length, m=b.length;
+  const dp = Array.from({length:n+1}, () => new Array(m+1).fill(0));
+  for (let i=n-1;i>=0;i--) for (let j=m-1;j>=0;j--) dp[i][j] = a[i]===b[j] ? dp[i+1][j+1]+1 : Math.max(dp[i+1][j], dp[i][j+1]);
+  const out=[]; let i=0, j=0;
+  while (i<n && j<m){
+    if (a[i]===b[j]) { out.push({t:'same', text:a[i], ai:i, bj:j}); i++; j++; }
+    else if (dp[i+1][j] >= dp[i][j+1]) { out.push({t:'del', text:a[i], ai:i}); i++; }
+    else { out.push({t:'add', text:b[j], bj:j}); j++; }
+  }
+  while (i<n) { out.push({t:'del', text:a[i], ai:i}); i++; }
+  while (j<m) { out.push({t:'add', text:b[j], bj:j}); j++; }
+  return out;
+}
+
+/* status for an asset × harness (derived) */
+function hs(a, hid){
+  const h = H(hid);
+  if (!h.active) return 'inactive';
+  const v = a.h[hid];
+  if (v === 'unsupported') return 'unsupported';
+  if (!a.enabled) return 'paused';
+  return v;
+}
+const CHIP_TXT = { linked:'Linked', pending:'Will link on sync', stale:'Update on sync', local:'Local copy · differs', kept:'Local copy · kept', central:'Relink to central', off:'Off for this asset', inactive:'Harness inactive', unsupported:'Not supported', paused:'Paused · asset off' };
+function contentText(a){ return S.drafts[a.id] != null ? S.drafts[a.id] : a.body; }
+Object.keys(S.assets).forEach(k => S.assets[k].id = k);
+
+/* conflict notes for an asset */
+function notesFor(a){
+  if (!a.local) return [];
+  return Object.keys(a.local).map(hid => {
+    const st = a.h[hid];
+    const res = st === 'local' ? 'open' : st === 'kept' ? 'kept' : st === 'central' ? 'central' : (S.undo[a.id+':'+hid] ? 'replaced' : 'none');
+    return { hid, res, ...a.local[hid] };
+  }).filter(n => n.res !== 'none');
+}
+
+/* =========================================================
+   SYNC PLAN (proof)
+   ========================================================= */
+function phraseFor(kind, st){
+  const P = {
+    skill:{ create:'create link', unchanged:'already linked', update:'update link', remove:'remove link' },
+    agent:{ create:'create link', unchanged:'already linked', update:'update link', remove:'remove link' },
+    instruction:{ create:'compile into instructions file', unchanged:'already compiled', update:'recompile instructions file', remove:'remove from instructions file' },
+    mcp:{ create:'add server entry', unchanged:'entry up to date', update:'update server entry', remove:'remove server entry' }
+  }[kind];
+  return P[st];
+}
+function targetPath(a, hid){
+  const h = H(hid);
+  if (a.kind === 'skill') return h.skills.split('  ')[0] + a.slug;
+  if (a.kind === 'agent') return h.agents + a.slug;
+  if (a.kind === 'instruction') return h.instr;
+  if (a.kind === 'mcp') return h.mcp + '  ›  ' + (h.fmt.split('· ')[1] || 'mcpServers') + '.' + a.slug;
+  return '';
+}
+function rowFor(a, hid){
+  const st = hs(a, hid);
+  const base = { id:a.id+':'+hid, assetId:a.id, assetName:a.name, kind:a.kind, hid, hname:hName(hid), path:targetPath(a, hid) };
+  switch (st){
+    case 'pending': return { ...base, action:'create', phrase:phraseFor(a.kind,'create'), reason: hid==='claude' && a.id==='feature-workflow' ? 'Not linked yet — Claude Code was turned on after the last sync.' : 'Not present in this harness yet.' };
+    case 'stale': return { ...base, action:'update', phrase:phraseFor(a.kind,'update'), reason: a.kind==='mcp' ? 'Central entry gained an env placeholder since the last write.' : 'Central text changed since the last compile.' };
+    case 'linked': return { ...base, action:'unchanged', phrase:phraseFor(a.kind,'unchanged'), reason:'Matches central.' };
+    case 'local': return { ...base, action:'conflict', phrase:'conflict — skipped until you decide', reason:'A local copy that differs from central. Nothing is written here until you choose.', path:a.local[hid].path };
+    case 'kept': return { ...base, action:'preserve', phrase:'local copy preserved', reason:'You chose Keep local. Sync leaves this file untouched.', path:a.local[hid].path };
+    case 'central': return { ...base, action:'update', phrase:'replace local copy with link', reason:'Local copy is backed up to .hca-backup/ first.', path:a.local[hid].path };
+    case 'paused': return a.h[hid]==='linked' ? { ...base, action:'remove', phrase:phraseFor(a.kind,'remove'), reason:'This asset is switched off.' } : null;
+    case 'unsupported': return { ...base, action:'skip', phrase:'skipped — not supported', reason:hName(hid)+' has no global '+a.kind+' file.', path:'—' };
+    default: return null;
+  }
+}
+function computePlan(){
+  const cur = S.view === 'asset' ? S.assets[S.current] : null;
+  const page = [], notWritten = [], other = [], unchanged = [];
+  if (cur){
+    S.harnesses.forEach(h => {
+      const st = hs(cur, h.id); const r = rowFor(cur, h.id);
+      if (r) page.push(r);
+      else notWritten.push({ hname:h.name, why: st==='off' ? 'off for this asset' : st==='inactive' ? 'harness inactive' : st==='paused' ? 'asset off' : 'not supported' });
+    });
+  }
+  Object.values(S.assets).forEach(a => {
+    if (cur && a.id === cur.id) return;
+    S.harnesses.forEach(h => {
+      const r = rowFor(a, h.id); if (!r) return;
+      (r.action === 'unchanged' ? unchanged : other).push(r);
+    });
+  });
+  const all = page.concat(other, unchanged);
+  const count = (k) => all.filter(r => r.action === k).length;
+  const counts = { create:count('create'), update:count('update')+count('remove'), unchanged:count('unchanged'), conflict:count('conflict'), skip:count('skip'), preserve:count('preserve') };
+  counts.actionable = counts.create + counts.update;
+  return { cur, page, notWritten, other, unchanged, counts };
+}
+
+/* =========================================================
+   TREE OPS
+   ========================================================= */
+function findGroup(node, gid){ if (!gid) return node; for (const n of node.children){ if (n.g === gid) return n; if (n.g){ const r = findGroup(n, gid); if (r) return r; } } return null; }
+function detach(node, id){ for (let k=0;k<node.children.length;k++){ const n=node.children[k]; if (n.i===id){ node.children.splice(k,1); return n; } if (n.g){ const r=detach(n,id); if (r) return r; } } return null; }
+function parentOf(node, id){ for (const n of node.children){ if (n.i===id) return node; if (n.g){ const r=parentOf(n,id); if (r) return r; } } return null; }
+function groupOfItem(sec, id){ const p = parentOf(S.trees[sec], id); return p && p.g ? p : null; }
+function groupPath(sec, id){
+  const path=[]; (function walk(node, trail){ for (const n of node.children){ if (n.i===id){ path.push(...trail); return true; } if (n.g && walk(n, trail.concat(n.name))) return true; } return false; })(S.trees[sec], []);
+  return path;
+}
+function countItems(node){ return node.children.reduce((s,n) => s + (n.g ? countItems(n) : 1), 0); }
+function allGroups(node, depth=0, out=[]){ node.children.forEach(n => { if (n.g){ out.push({ g:n.g, name:n.name, depth }); allGroups(n, depth+1, out); } }); return out; }
+function sorted(children){
+  if (!S.sortAlpha) return children;
+  const name = (n) => (n.g ? n.name : S.assets[n.i].name).toLowerCase();
+  return children.slice().sort((x,y) => (x.g && !y.g) ? -1 : (!x.g && y.g) ? 1 : name(x).localeCompare(name(y)));
+}
+function moveItems(sec, ids, target){
+  const order = $$(`#ixScroll .it[data-sec="${sec}"]`).map(e => e.dataset.item);
+  ids = ids.slice().sort((a,b) => order.indexOf(a) - order.indexOf(b));
+  if (target.before && ids.includes(target.before)) return false;
+  const tree = S.trees[sec];
+  const nodes = ids.map(id => detach(tree, id)).filter(Boolean);
+  if (target.before){
+    const p = parentOf(tree, target.before); const k = p.children.findIndex(n => n.i === target.before);
+    p.children.splice(k, 0, ...nodes);
+  } else {
+    const g = findGroup(tree, target.group); g.children.push(...nodes);
+    if (target.group) S.closedGroups.delete(target.group);
+  }
+  return true;
+}
+
+/* =========================================================
+   RENDER: INDEX
+   ========================================================= */
+function itemFlag(a){
+  const st = S.harnesses.map(h => hs(a, h.id));
+  if (st.includes('local')) return '<span class="flag amber">differs</span>';
+  if (!a.enabled) return '<span class="flag">off</span>';
+  if (st.includes('kept')) return '<span class="flag">local kept</span>';
+  if (st.some(s => s==='pending' || s==='stale' || s==='central')) return '<span class="flag">sync pending</span>';
+  return '';
+}
+function coverage(a){
+  const act = S.harnesses.filter(h => h.active);
+  const on = act.filter(h => ['linked','kept'].includes(hs(a, h.id))).length;
+  return `In sync with ${on} of ${act.length} active harnesses`;
+}
+function itemRow(id, sec){
+  const a = S.assets[id];
+  const cls = ['it', S.view==='asset' && S.current===id ? 'cur' : '', S.selected.has(id) && S.selected.size>1 ? 'sel' : ''].join(' ');
+  return `<div class="${cls}" draggable="true" data-item="${id}" data-sec="${sec}" tabindex="0" role="treeitem" aria-selected="${S.selected.has(id)}">
+    <span class="nm">${esc(a.name)}</span>${itemFlag(a)}
+    <button class="mv" data-action="picker" data-sec="${sec}" data-id="${id}" title="Move to group…" aria-label="Move ${esc(a.name)} to group">${ic('move','xs')}</button>
+    <span class="meta">${esc(a.desc)}<span class="mono">${esc(a.slug)} · ${coverage(a)}</span></span>
+  </div>`;
+}
+function groupNode(n, sec){
+  const closed = S.closedGroups.has(n.g);
+  const nameHtml = S.renaming === n.g
+    ? `<input data-rename="${n.g}" data-sec="${sec}" value="${esc(n.name)}" aria-label="Group name">`
+    : `<span class="g-name">${esc(n.name)}</span>`;
+  return `<div class="grp ${closed?'closed':''}" data-group="${n.g}">
+    <div class="g-row" data-drop="group" data-group="${n.g}" data-sec="${sec}">
+      <button class="chev" data-action="toggle-group" data-group="${n.g}" aria-expanded="${!closed}" aria-label="${closed?'Expand':'Collapse'} ${esc(n.name)}">${ic('chevD','xs')}</button>
+      ${nameHtml}
+      <span class="row-acts">
+        <button class="mini" data-action="add-subgroup" data-group="${n.g}" data-sec="${sec}" title="New subgroup" aria-label="New subgroup in ${esc(n.name)}">${ic('folderPlus','xs')}</button>
+        <button class="mini" data-action="rename" data-group="${n.g}" title="Rename" aria-label="Rename ${esc(n.name)}">${ic('pencil','xs')}</button>
+      </span>
+      <span class="g-cnt">${countItems(n)}</span>
+    </div>
+    <div class="kids" role="group">${sorted(n.children).map(c => c.g ? groupNode(c, sec) : itemRow(c.i, sec)).join('') || '<div class="it" style="cursor:default"><span class="nm" style="color:var(--faint);font-style:italic;font-family:var(--serif)">Empty — drag items here</span></div>'}</div>
+  </div>`;
+}
+function treeHtml(sec){
+  return `<div class="root-drop" data-drop="root" data-sec="${sec}">Drop here to move to the top level</div>
+    <div class="tree" role="tree">${sorted(S.trees[sec].children).map(c => c.g ? groupNode(c, sec) : itemRow(c.i, sec)).join('')}</div>`;
+}
+function flatRow(id, name, flag, cur, extraMeta){
+  return `<div class="it ${cur?'cur':''}" data-open="${id}" tabindex="0"><span class="nm">${esc(name)}</span>${flag||''}<span class="meta">${extraMeta||''}</span></div>`;
+}
+function secHtml(sec, num, title, count, body, canGroup){
+  const closed = S.closedSections.has(sec);
+  return `<section class="sec ${closed?'closed':''}">
+    <div class="sec-h" role="button" tabindex="0" data-action="toggle-sec" data-sec="${sec}" aria-expanded="${!closed}">
+      <span class="num">${num}</span><span class="t">${title}</span>
+      ${canGroup ? `<button class="add" data-action="new-group" data-sec="${sec}" title="New group" aria-label="New group in ${title}">${ic('folderPlus','xs')}</button>` : ''}
+      <span class="c">${count}</span>
+    </div>
+    <div class="sec-b">${body}</div>
+  </section>`;
+}
+function renderIndex(){
+  const el = $('#index');
+  $('#app').classList.toggle('ix-collapsed', S.indexCollapsed);
+  const conflicts = computePlan().counts.conflict;
+  const hiddenN = S.hidden.length;
+  if (S.indexCollapsed){
+    el.innerHTML = `<div class="rail">
+      <button data-action="collapse" title="Expand index" aria-label="Expand index">${ic('panel')}</button>
+      <div class="mark" style="margin:8px 0 12px">${ic('layers')}</div>
+      <button data-action="expand-to" data-sec="skills" title="Skills">${ic('book')}</button>
+      <button data-action="expand-to" data-sec="instructions" title="Instructions">${ic('file')}</button>
+      <button data-action="expand-to" data-sec="agents" title="Agents">${ic('bot')}</button>
+      <button data-action="expand-to" data-sec="mcps" title="MCP Servers">${ic('plug')}</button>
+      <button data-action="expand-to" data-sec="plugins" title="Plugins">${ic('puzzle')}</button>
+      <span class="sp"></span>
+      <button data-action="view" data-view="harnesses" title="Harnesses">${ic('cpu')}</button>
+      <button data-action="view" data-view="conflicts" title="Conflicts">${ic('alert')}${conflicts?'<span class="pip"></span>':''}</button>
+      <button data-action="view" data-view="settings" title="Settings">${ic('gear')}</button>
+    </div>`;
+    return;
+  }
+  const prevScroll = $('#ixScroll') ? $('#ixScroll').scrollTop : 0;
+  const centralN = countItems(S.trees.skills);
+  const foundRows = S.found.map(f => flatRow(f.id, f.name, f.dup ? `<span class="flag ${S.assets[f.dup].h[f.harness]==='local'?'amber':''}">${S.assets[f.dup].h[f.harness]==='local'?'duplicate':'dup · resolved'}</span>` : `<span class="flag">${esc(hName(f.harness))}</span>`, S.view==='found' && S.current===f.id, esc(f.desc)+`<span class="mono">${esc(f.path)}</span>`)).join('');
+  const repoRows = S.repos.map(r => flatRow(r.id, r.name, `<span class="flag">${r.skills.filter(s=>s.on).length}/${r.skills.length} on</span>`, S.view==='repo' && S.current===r.id, `<span class="mono">${esc(r.url)}</span>`)).join('');
+  const pluginRows = S.plugins.map(p => flatRow(p.id, p.name, `<span class="flag">${esc(hName(p.harness))}</span>`, S.view==='plugin' && S.current===p.id, esc(p.desc))).join('');
+  el.innerHTML = `
+    <div class="ix-head">
+      <div class="mark">${ic('layers')}</div>
+      <div class="brand"><b>Harness Config Adapter</b><span>Folio — your central library</span></div>
+      <button class="ix-collapse" data-action="collapse" title="Collapse index (${MOD}\\)" aria-label="Collapse index">${ic('panel')}</button>
+    </div>
+    <div class="ix-tools">
+      <div class="seg" role="group" aria-label="Density">
+        ${['compact','normal','expanded'].map(d => `<button data-action="density" data-d="${d}" aria-pressed="${S.density===d}">${d[0].toUpperCase()+d.slice(1)}</button>`).join('')}
+      </div>
+      <button class="sort-btn" data-action="sort" aria-pressed="${S.sortAlpha}" title="Sort alphabetically">${ic('sort','xs')}A–Z</button>
+    </div>
+    <nav class="ix-scroll d-${S.density}" id="ixScroll" aria-label="Assets">
+      ${secHtml('skills','I','Skills', centralN + S.found.length + S.repos.reduce((s,r)=>s+r.skills.length,0),
+        `<div class="sub-h">Central <small>${centralN}</small></div>${treeHtml('skills')}
+         <div class="sub-h">Found in harnesses <small>${S.found.length}</small></div><div class="tree">${foundRows}</div>
+         <div class="sub-h">Cloned Git repos <small>${S.repos.length}</small></div><div class="tree">${repoRows}</div>`, true)}
+      ${secHtml('instructions','II','Instructions', countItems(S.trees.instructions), treeHtml('instructions'), true)}
+      ${secHtml('agents','III','Agents', countItems(S.trees.agents), treeHtml('agents'), true)}
+      ${secHtml('mcps','IV','MCP Servers', countItems(S.trees.mcps), treeHtml('mcps'), true)}
+      ${secHtml('plugins','V','Plugins', S.plugins.length, `<div class="tree">${pluginRows}</div>`, false)}
+    </nav>
+    ${S.selected.size > 1 ? `<div class="selbar" role="status"><b>${S.selected.size} selected</b><button data-action="picker-sel">Move to…</button><button data-action="clear-sel">Clear</button></div>` : ''}
+    <footer class="ix-foot">
+      <button class="${S.view==='harnesses'?'on':''}" data-action="view" data-view="harnesses">${ic('cpu','sm')}Harnesses<span class="n">${activeCount()}/${S.harnesses.length}</span></button>
+      <button class="${S.view==='conflicts'?'on':''}" data-action="view" data-view="conflicts">${ic('alert','sm')}Conflicts<span class="n ${conflicts?'amber':''}">${conflicts}</span></button>
+      <button class="${S.drawerOpen?'on':''}" data-action="drawer" title="Hidden &amp; harness defaults">${ic('eyeOff','sm')}Hidden<span class="n">${hiddenN}</span></button>
+      <button class="${S.view==='settings'?'on':''}" data-action="view" data-view="settings">${ic('gear','sm')}Settings</button>
+    </footer>`;
+  const sc = $('#ixScroll'); if (sc) sc.scrollTop = prevScroll;
+  const inp = $('[data-rename]'); if (inp){ inp.focus(); inp.select(); }
+}
+
+/* =========================================================
+   RENDER: TOP BAR + STATUS BAR
+   ========================================================= */
+function crumbs(){
+  if (S.view === 'asset'){
+    const a = S.assets[S.current];
+    const parts = [SEC_LABEL[a.sec]].concat(a.sec==='skills' ? ['Central'] : [], groupPath(a.sec, a.id));
+    return parts.map(p => `<span class="hide-sm">${esc(p)}</span><span class="sl hide-sm">/</span>`).join('') + `<b>${esc(a.name)}</b>`;
+  }
+  const map = { harnesses:'Harnesses', conflicts:'Conflicts', settings:'Settings' };
+  if (map[S.view]) return `<span class="hide-sm">Library</span><span class="sl hide-sm">/</span><b>${map[S.view]}</b>`;
+  const o = findOther(S.current);
+  const sub = S.view==='found' ? 'Skills / Found in harnesses' : S.view==='repo' ? 'Skills / Cloned Git repos' : 'Plugins';
+  return `<span class="hide-sm">${sub}</span><span class="sl hide-sm">/</span><b>${esc(o ? o.name : '')}</b>`;
+}
+function renderTop(){
+  $('#topbar').innerHTML = `
+    <button class="tb-btn" data-action="${window.innerWidth<=900?'mobile-index':'collapse'}" aria-label="Toggle index">${ic('panel')}</button>
+    <nav class="crumbs" aria-label="Breadcrumb">${crumbs()}</nav>
+    <button class="tb-btn jump" data-action="palette"><span>${ic('search','sm')}<span class="lbl-full">Jump to an asset or view…</span></span><kbd>${KEYK}</kbd></button>
+    <button class="tb-btn demo-reset" data-action="reset" title="Restore the demo starting point">${ic('reset','sm')}Reset demo <em>mock</em></button>
+    <button class="tb-btn" data-action="theme" aria-label="Toggle dark mode" title="Toggle dark mode">${ic(S.theme==='dark'?'sun':'moon')}</button>`;
+}
+function renderStatus(){
+  const p = computePlan(); const c = p.counts;
+  let cls = 'synced', txt = 'Synced · ' + S.lastSync;
+  if (S.sync === 'syncing'){ cls = 'syncing'; txt = 'Syncing…'; }
+  else if (c.conflict > 0){ cls = 'attention'; txt = `${c.conflict} ${c.conflict===1?'needs':'need'} review`; }
+  else if (c.actionable > 0){ cls = 'pending'; txt = `${c.actionable} change${c.actionable===1?'':'s'} ready to write`; }
+  $('#statusbar').innerHTML = `
+    <div class="sb-left">
+      <button class="sb-state ${cls}" data-action="${c.conflict?'view':'proof'}" data-view="conflicts"><i class="dot"></i><span>${txt}</span></button>
+      <span class="sb-sep"></span>
+      <button class="sb-link" data-action="view" data-view="harnesses">${activeCount()} of ${S.harnesses.length} harnesses active</button>
+      <span class="sb-sep sb-hide"></span>
+      <span class="sb-hide">Auto-sync ${S.autoSync ? 'on' : 'off'}</span>
+      <span class="sb-sep sb-hide"></span>
+      <span class="mono sb-hide" title="Central directory">~/.agents</span>
+    </div>
+    <button class="btn-ink" data-action="proof">${ic('sync','sm')}Preview &amp; Sync${c.actionable?`<span class="badge">${c.actionable}</span>`:''}</button>`;
+}
+
+/* =========================================================
+   RENDER: ASSET PAGE
+   ========================================================= */
+function chipHtml(a, h){
+  const st = hs(a, h.id);
+  const disabled = ['inactive','unsupported'].includes(st) || (!a.enabled);
+  const on = ['linked','pending','stale','local','kept','central'].includes(st);
+  return `<button class="chip s-${st}" role="switch" aria-checked="${on}" ${disabled?'aria-disabled="true"':''} data-action="chip" data-h="${h.id}" title="${disabled ? (st==='inactive' ? 'Turn this harness on in Harnesses' : st==='unsupported' ? h.name+' does not support '+a.kind+'s' : 'Switch the asset on first') : 'Toggle '+h.name+' for this asset'}">
+    <span class="cn"><i class="g"></i>${esc(h.name)}</span><span class="cs">${CHIP_TXT[st]}</span></button>`;
+}
+function folioNo(a){
+  const ids = []; (function walk(n){ sorted(n.children).forEach(c => c.g ? walk(c) : ids.push(c.i)); })(S.trees[a.sec]);
+  return `No. ${String(ids.indexOf(a.id)+1).padStart(2,'0')} of ${ids.length}`;
+}
+function renderAssetPage(){
+  const a = S.assets[S.current];
+  const isMd = a.format !== 'json';
+  const dirty = S.drafts[a.id] != null && S.drafts[a.id] !== a.body;
+  const notes = notesFor(a);
+  const fm = isMd ? splitFm(a.body).fm : null;
+  return `<article class="sheet" data-asset="${a.id}">
+    <div class="pagebar" id="pagebar">
+      <div class="run"><i>${folioNo(a)}</i><span class="rh">${esc(a.name)}</span></div>
+      ${dirty ? `<span class="dirty">Edited · not saved <button class="btn-text" data-action="revert">Revert</button><button class="btn-ink" style="height:28px" data-action="save">Save</button></span>` : ''}
+      <div class="seg modes" role="group" aria-label="Editor mode">
+        ${['read','split','edit'].map(m => `<button data-action="mode" data-m="${m}" aria-pressed="${S.mode===m}">${m[0].toUpperCase()+m.slice(1)}</button>`).join('')}
+      </div>
+    </div>
+    <header class="ph">
+      <div class="ph-main">
+        <div class="kicker"><span class="kind">${KIND_LABEL[a.kind]}</span><span class="sep"></span><span>${a.sec==='skills'?'Central library':'Central · '+SEC_LABEL[a.sec]}</span></div>
+        <h1 class="title">${esc(a.name)}</h1>
+        <p class="dek">${esc(a.desc)}</p>
+      </div>
+      <dl class="facts">
+        <div><dt>Source</dt><dd class="mono">${esc(a.path || ('~/.agents/'+(a.kind==='mcp'?'mcps.json › '+a.slug:a.kind==='instruction'?'instructions/'+a.slug:a.kind==='agent'?'agents/'+a.slug:'skills/'+a.slug+'/SKILL.md')))}</dd></div>
+        <div><dt>${a.kind==='mcp'?'Server ID':'Slug'}</dt><dd class="mono">${esc(a.slug)}</dd></div>
+        <div><dt>Updated</dt><dd>${esc(a.updated)}</dd></div>
+      </dl>
+      <div class="ctl">
+        <div class="aswitch">
+          <button class="sw" role="switch" aria-checked="${a.enabled}" data-action="asset-toggle" aria-label="${a.name} on for all harnesses"></button>
+          <div class="sw-txt"><b>${a.enabled ? 'On' : 'Off'} · asset-wide</b><span>${a.enabled ? 'For every harness switched on at right.' : 'Off everywhere; links go on next sync.'}</span></div>
+        </div>
+        <div class="ctl-div" aria-hidden="true"></div>
+        <div class="hchips">
+          <div class="lbl">Per harness <small>click a harness to switch it for this ${a.kind==='mcp'?'server':a.kind}</small></div>
+          <div class="chips">${S.harnesses.map(h => chipHtml(a, h)).join('')}</div>
+        </div>
+      </div>
+    </header>
+    <div class="pb">
+      ${S.spread && notes.length ? spreadHtml(a, notes[0]) : `
+      <div class="text">${bodyHtml(a, notes, isMd, fm)}</div>
+      <div class="margin" id="margin">${notes.length ? notes.map(n => noteHtml(a, n)).join('') : `<div class="margin-cap">Margin<span>No notes. ${a.kind==='mcp'?'Every harness entry matches central.':'Every harness copy matches central.'}</span></div>`}</div>`}
+    </div>
+  </article>`;
+}
+function bodyHtml(a, notes, isMd, fm){
+  const text = contentText(a);
+  const open = notes.find(n => n.res !== 'replaced');
+  const dcls = open ? ({open:'d-open', kept:'d-kept', central:'d-drop'})[open.res] : '';
+  const centralLines = (isMd ? splitFm(text).body : text).split('\n');
+  const ops = open ? diffLines(centralLines, (isMd ? splitFm(open.text).body : open.text).split('\n')) : centralLines.map(t => ({t:'same', text:t}));
+  const preview = isMd ? `<div class="prose pv">${mdOps(ops, dcls, open, a)}${splitFm(text).fm ? fmHtml(splitFm(text).fm) : ''}</div>` : `<div class="pv">${codeOps(ops, dcls, open)}${mcpTabs(a)}</div>`;
+  if (S.mode === 'read') return preview;
+  const ed = editorHtml(a, text, open, isMd);
+  if (S.mode === 'edit') return ed;
+  return `<div class="split"><div><div class="pane-cap"><span>Source</span><span>${isMd?'Markdown':'JSON'}</span></div>${ed}</div><div><div class="pane-cap"><span>Preview</span><span>live</span></div>${preview}</div></div>`;
+}
+function fmHtml(fm){
+  return `<details class="fmd"${S.fmOpen?' open':''}><summary><span>Colophon · frontmatter</span><span class="mono">${Object.keys(fm).map(esc).join(' · ')}</span></summary><dl class="fm">${Object.keys(fm).map(k => `<dt>${esc(k)}</dt><dd>${esc(fm[k])}</dd>`).join('')}</dl></details>`;
+}
+function tagFor(op, dcls, open){
+  if (!open || op.t === 'same') return '';
+  const hn = hName(open.hid);
+  if (op.t === 'add') return dcls==='d-open' ? `<span class="tag amber">Only in ${esc(hn)}</span>` : dcls==='d-kept' ? `<span class="tag quiet">Kept in ${esc(hn)}</span>` : `<span class="tag quiet">Dropped from ${esc(hn)} on sync</span>`;
+  return dcls==='d-open' ? `<span class="tag quiet">Only in central</span>` : '';
+}
+function mdOps(ops, dcls, open, a){
+  let html = '', list = null, k = 0, anchored = false;
+  const close = () => { if (list){ html += `</${list}>`; list = null; } };
+  ops.forEach(op => {
+    const L = op.text; k++;
+    if (/^\s*$/.test(L)){ if (op.t === 'same') close(); return; }
+    let attrs = ` data-ln="${k}"`;
+    if (op.t !== 'same' && open){ attrs += ` class="dl-${op.t} ${dcls}"`; if (!anchored){ attrs += ` data-chg="${open.hid}"`; anchored = true; } }
+    const caret = '';
+    const tag = tagFor(op, dcls, open);
+    let m;
+    if ((m = L.match(/^(#{1,4})\s+(.*)$/))){ close(); const lv = m[1].length; if (lv === 1 && m[2].trim().toLowerCase() === a.name.toLowerCase()) return; const hl = Math.min(Math.max(lv,2),4); html += `<h${hl}${attrs}>${caret}${inline(m[2])}${tag}</h${hl}>`; return; }
+    if ((m = L.match(/^\s*[-*]\s+(.*)$/))){ if (list !== 'ul'){ close(); html += '<ul>'; list = 'ul'; } html += `<li${attrs}>${caret}${inline(m[1])}${tag}</li>`; return; }
+    if ((m = L.match(/^\s*\d+\.\s+(.*)$/))){ if (list !== 'ol'){ close(); html += '<ol>'; list = 'ol'; } html += `<li${attrs}>${caret}${inline(m[1])}${tag}</li>`; return; }
+    if ((m = L.match(/^>\s?(.*)$/))){ close(); html += `<blockquote${attrs}>${inline(m[1])}</blockquote>`; return; }
+    close(); html += `<p${attrs}>${caret}${inline(L)}${tag}</p>`;
+  });
+  close();
+  return html || '<p style="color:var(--faint);font-style:italic">Nothing to preview yet.</p>';
+}
+function hlJson(line){
+  return esc(line).replace(/(&quot;[^&]*?&quot;)(\s*:)/g, '<span class="k">$1</span>$2').replace(/(:\s*|\[|,\s*)(&quot;[^&]*?&quot;)/g, '$1<span class="s">$2</span>');
+}
+function codeOps(ops, dcls, open){
+  let anchored = false, k = 0;
+  return `<div class="code">${ops.map(op => {
+    k++;
+    let cls = 'cl', extra = ` data-ln="${k}"`;
+    if (op.t !== 'same' && open){ cls += ` dl-${op.t} ${dcls}`; if (!anchored){ extra += ` data-chg="${open.hid}"`; anchored = true; } }
+    if (op.t === 'del' && open && dcls !== 'd-open') return `<div class="${cls.replace(/dl-del[^ ]*/, '')}"${extra}>${hlJson(op.text)}</div>`;
+    if (op.t === 'add' && open && dcls !== 'd-open') return '';
+    return `<div class="${cls}"${extra}>${hlJson(op.text)}${tagFor(op, dcls, open) ? ' '+tagFor(op, dcls, open) : ''}</div>`;
+  }).join('')}</div>`;
+}
+function mcpTabs(a){
+  let obj; try { obj = JSON.parse(a.body); } catch(e){ return ''; }
+  const h = H(S.mcpTab);
+  let out;
+  if (S.mcpTab === 'codex'){
+    out = [`[mcp_servers.${obj.id}]`].concat(obj.command ? [`command = "${obj.command}"`, `args = [${(obj.args||[]).map(x=>'"'+x+'"').join(', ')}]`] : [`url = "${obj.url}"`]).concat(obj.env && Object.keys(obj.env).length ? [`env = { ${Object.keys(obj.env).map(k=>k+' = "'+obj.env[k]+'"').join(', ')} }`] : []);
+  } else if (S.mcpTab === 'opencode'){
+    const o = { [obj.id]: obj.command ? { type:'local', command:[obj.command].concat(obj.args||[]), environment:obj.env||{} } : { type:'remote', url:obj.url } };
+    out = ['"mcp": ' + JSON.stringify(o, null, 2).replace(/\n/g, '\n')];
+    out = out.join('\n').split('\n');
+  } else {
+    const o = { [obj.id]: obj.command ? { command:obj.command, args:obj.args||[], env:obj.env||{} } : { type:'http', url:obj.url, headers:obj.headers } };
+    out = ('"mcpServers": ' + JSON.stringify(o, null, 2)).split('\n');
+  }
+  return `<div class="tabs" role="tablist" aria-label="As written for each harness">${['claude','codex','opencode'].map(id => `<button role="tab" aria-selected="${S.mcpTab===id}" data-action="mcp-tab" data-h="${id}">${esc(hName(id))}</button>`).join('')}</div>
+  <div class="code" aria-label="${esc(h.name)} — ${esc(h.mcp)}">${out.map(l => `<div class="cl">${S.mcpTab==='codex' ? esc(l) : hlJson(l)}</div>`).join('')}</div>
+  <p style="font-size:12px;color:var(--muted);margin:8px 0 0">Written to <span class="mono">${esc(h.mcp)}</span> as ${esc(h.fmt)}. Secrets stay as <span class="mono">\${PLACEHOLDERS}</span>.</p>`;
+}
+function editorHtml(a, text, open, isMd){
+  let inFm = false, fmDone = !isMd;
+  const anchorTxt = open ? open.anchor : null;
+  let anchored = false;
+  const lines = text.split('\n').map((l, i) => {
+    let cls = '';
+    if (!fmDone && l === '---'){ cls = 'fmln'; if (inFm) fmDone = true; inFm = !inFm; }
+    else if (inFm) cls = 'fmln';
+    else if (/^#{1,4}\s/.test(l)) cls = 'hd';
+    let extra = '';
+    if (anchorTxt && !anchored && l.includes(anchorTxt) && open.res === 'open'){ cls += ' anch'; extra = ` data-chg="${open.hid}"`; anchored = true; }
+    return `<div class="${cls.trim()}" data-ln="${i+1}"${extra}>${l ? esc(l) : '<br>'}</div>`;
+  }).join('');
+  return `<div class="ed ${isMd?'':'json'}" id="ed" contenteditable="plaintext-only" spellcheck="false" aria-label="Edit ${esc(a.name)} source" role="textbox" aria-multiline="true">${lines}</div>`;
+}
+function miniDiff(n, isMd){
+  const a = S.assets[S.current];
+  const A = (isMd ? splitFm(a.body).body : a.body).split('\n'), B = (isMd ? splitFm(n.text).body : n.text).split('\n');
+  const ops = diffLines(A, B);
+  const show = new Set();
+  ops.forEach((o, i) => { if (o.t !== 'same'){ for (let d=-1; d<=1; d++) if (ops[i+d]) show.add(i+d); } });
+  let out = '', last = -2;
+  ops.forEach((o, i) => {
+    if (!show.has(i) || /^\s*$/.test(o.text)) return;
+    if (last >= 0 && i > last + 1 && out) out += `<div class="r gap">…</div>`;
+    out += `<div class="r ${o.t==='add'?'add':o.t==='del'?'del':''}"><i>${o.t==='add'?'+':o.t==='del'?'−':''}</i><span>${esc(o.text)}</span></div>`;
+    last = i;
+  });
+  const adds = ops.filter(o => o.t==='add').length, dels = ops.filter(o => o.t==='del').length;
+  return { html: out, adds, dels };
+}
+function noteHtml(a, n){
+  const hn = hName(n.hid), isMd = a.format !== 'json';
+  const md = miniDiff(n, isMd);
+  if (n.res === 'open' && !S.noteOpen){
+    return `<button class="pin" data-note-anchor="${n.hid}" data-action="note-open">1 margin note · ${esc(hn)} differs</button>`;
+  }
+  if (n.res === 'open'){
+    const L = a.kind === 'mcp'
+      ? [['central','Back up &amp; replace','Write central’s entry into '+esc(hn)+'; its entry is backed up.'],['keep','Keep local','Leave '+esc(hn)+'’s entry exactly as it is. Sync skips it.'],['replace','Adopt into central','Make '+esc(hn)+'’s version the central entry for everyone.']]
+      : [['central','Use central','Link '+esc(hn)+' to the central file. Its copy is backed up first.'],['keep','Keep local','Leave '+esc(hn)+'’s copy exactly as it is. Sync skips it.'],['replace','Replace','Make '+esc(hn)+'’s version the central text for every harness.']];
+    return `<aside class="note" data-note-anchor="${n.hid}" aria-label="Margin note: ${esc(hn)} differs">
+      <div class="nk"><span>Margin note · Duplicate</span><button data-action="note-close" title="Fold note (Esc)" aria-label="Fold note">${ic('x','xs')}</button></div>
+      <h4>${esc(hn)} keeps a local copy that differs</h4>
+      <p class="nmeta mono">${esc(n.path)} · ${esc(n.edited)}</p>
+      <div class="mdiff" role="table" aria-label="Inline difference">${md.html}</div>
+      <div class="mdiff-cap"><span>${md.adds ? '+'+md.adds+' only in '+esc(hn) : ''}${md.adds && md.dels ? ' · ' : ''}${md.dels ? '−'+md.dels+' only in central' : ''}</span><button class="btn-text compare" data-action="spread">Side by side ${ic('arrowR','xs')}</button></div>
+      <div class="choices">${L.map(([v, t, d]) => `<button class="choice ${v==='keep'?'primary':''}" data-action="resolve" data-v="${v}" data-h="${n.hid}"><b>${t}</b><span>${d}</span>${ic('arrowR','sm')}</button>`).join('')}</div>
+    </aside>`;
+  }
+  const txt = { kept:['Resolved · Kept local', `${esc(hn)} keeps its own copy. Sync will leave <span class="mono">${esc(n.path)}</span> untouched.`],
+    central:['Resolved · Use central', `${esc(hn)} will be relinked to central on the next sync. Its copy is backed up first.`],
+    replaced:['Resolved · Replaced', `Central now uses ${esc(hn)}’s version. Every harness picks it up on the next sync.`] }[n.res];
+  return `<aside class="note resolved" data-note-anchor="${n.hid}">
+    <div class="nk"><span>${ic('check','xs')} ${txt[0]}</span></div>
+    <h4>${esc(hn)}</h4><p class="nmeta" style="color:var(--muted);font-size:12px">${txt[1]}</p>
+    <div style="display:flex;gap:14px"><button class="btn-text" data-action="undo-resolve" data-h="${n.hid}">${ic('undo','xs')} Undo</button><button class="btn-text" data-action="proof">Preview &amp; Sync ${ic('arrowR','xs')}</button></div>
+  </aside>`;
+}
+function spreadHtml(a, n){
+  const isMd = a.format !== 'json';
+  const A = (isMd ? splitFm(a.body).body : a.body).split('\n'), B = (isMd ? splitFm(n.text).body : n.text).split('\n');
+  const ops = diffLines(A, B); let ai = 0, bj = 0;
+  const L = [], R = [];
+  ops.forEach(o => {
+    if (o.t === 'same'){ ai++; bj++; L.push(`<div class="sl"><i>${ai}</i><span>${esc(o.text)}</span></div>`); R.push(`<div class="sl"><i>${bj}</i><span>${esc(o.text)}</span></div>`); }
+    else if (o.t === 'del'){ ai++; L.push(`<div class="sl del"><i>${ai}</i><span>${esc(o.text)}</span></div>`); R.push(`<div class="sl blank"><i></i><span></span></div>`); }
+    else { bj++; R.push(`<div class="sl add"><i>${bj}</i><span>${esc(o.text)}</span></div>`); L.push(`<div class="sl blank"><i></i><span></span></div>`); }
+  });
+  const hn = hName(n.hid);
+  return `<div class="spread-wrap">
+    <div class="spread-bar"><h3>Central and ${esc(hn)}, side by side</h3>
+      ${n.res==='open' ? `<button class="btn-ghost" data-action="resolve" data-v="central" data-h="${n.hid}">${a.kind==='mcp'?'Back up &amp; replace':'Use central'}</button><button class="btn-ink" data-action="resolve" data-v="keep" data-h="${n.hid}">Keep local</button><button class="btn-ghost" data-action="resolve" data-v="replace" data-h="${n.hid}">${a.kind==='mcp'?'Adopt into central':'Replace'}</button>` : `<span class="pill ink">${ic('check','xs')} Resolved</span>`}
+      <button class="btn-text" data-action="spread-close" style="margin-left:6px">Close comparison <kbd>Esc</kbd></button></div>
+    <div class="spread"><div class="col"><div class="ch"><b>Central</b><span>${esc(a.path || '~/.agents')}</span></div>${L.join('')}</div>
+    <div class="col"><div class="ch"><b>${esc(hn)} · local copy</b><span>${esc(n.path)}</span></div>${R.join('')}</div></div>
+  </div>`;
+}
+
+/* =========================================================
+   RENDER: OTHER PAGES
+   ========================================================= */
+function findOther(id){ return S.found.find(f => f.id===id) || S.repos.find(r => r.id===id) || S.plugins.find(p => p.id===id); }
+function simpleHead(kicker, title, dek, right){
+  return `<div class="pagebar" id="pagebar"><div class="run"><span class="rh">${title}</span></div>${right||''}</div>
+  <header class="ph"><div class="ph-main"><div class="kicker"><span class="kind">${kicker}</span></div><h1 class="title">${title}</h1>${dek?`<p class="dek">${dek}</p>`:''}</div></header>`;
+}
+function renderFound(f){
+  const hn = hName(f.harness);
+  return `<article class="sheet">
+    ${simpleHead('Skill · Found in '+esc(hn), esc(f.name), esc(f.desc))}
+    <div class="pb"><div class="text">
+      <div class="note ink inline" style="max-width:none"><div class="nk"><span>Not in central yet</span></div>
+        <h4>Only ${esc(hn)} can use this skill today</h4><p class="nmeta mono">${esc(f.path)}</p>
+        <div class="choices" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+          <button class="choice primary" data-action="found" data-v="move"><b>Add to central</b><span>Move it to ~/.agents and link it back.</span></button>
+          <button class="choice" data-action="found" data-v="copy"><b>Copy (keep original)</b><span>Copy into central; ${esc(hn)}’s file stays.</span></button>
+          <button class="choice" data-action="found" data-v="ignore"><b>Ignore</b><span>Hide it; keep it local to ${esc(hn)}.</span></button>
+        </div></div>
+      <div class="prose" style="margin-top:28px">${mdOps(splitFm(f.body).body.split('\n').map(t=>({t:'same',text:t})), '', null, f)}</div>
+    </div><div class="margin"><div class="margin-cap">Found in<span>${esc(hn)} · unmanaged local file</span></div></div></div>
+  </article>`;
+}
+function renderRepo(r){
+  return `<article class="sheet">
+    ${simpleHead('Cloned Git Repo', esc(r.name), 'Shallow-cloned into <span class="mono">~/.agents/repos/'+esc(r.name.replace('/','__'))+'</span>. Toggle individual skills; pulling updates every linked harness at once.')}
+    <div class="vp" style="padding-top:20px">
+      <div class="pathbox"><span class="mono">${esc(r.url)}</span><span class="pill">${esc(r.head)}</span><span class="pill">Pulled ${esc(r.pulled)}</span>
+        ${r.updates === 'available' ? `<span class="pill amber">2 new commits</span><button class="btn-ink" data-action="repo-pull" data-id="${r.id}">${ic('git','sm')}Download updates</button>` : r.updates === 'checking' ? `<span class="pill">Checking…</span>` : r.updates === 'current' ? `<span class="pill ink">${ic('check','xs')} Up to date</span>` : `<button class="btn-ghost" data-action="repo-check" data-id="${r.id}">${ic('sync','sm')}Check for updates</button>`}
+      </div>
+      <div style="margin-top:28px">${r.skills.map((s, i) => `<div class="repo-row"><div><b>${esc(s.n)}</b><span>${esc(s.d)}</span></div>
+        <div class="row-sw"><span style="font-size:12px;color:var(--muted)">${s.on?'On':'Off'}</span><button class="sw" role="switch" aria-checked="${s.on}" data-action="repo-skill" data-id="${r.id}" data-i="${i}" aria-label="${esc(s.n)}"></button></div></div>`).join('')}</div>
+    </div></article>`;
+}
+function renderPlugin(p){
+  return `<article class="sheet">
+    ${simpleHead('Plugin · '+esc(hName(p.harness)), esc(p.name), esc(p.desc))}
+    <div class="vp" style="padding-top:20px">
+      <div class="pathbox"><span class="mono">${esc(p.path)}</span><button class="btn-ghost" data-action="toast" data-msg="Mock: opens the folder in Explorer">${ic('ext','sm')}Open folder</button><button class="btn-ghost" data-action="toast" data-msg="Hidden — kept local in ${esc(hName(p.harness))}.">${ic('eyeOff','sm')}Ignore</button></div>
+      <p style="color:var(--muted);margin-top:18px;max-width:44em">Plugins are discovered read-only from each harness’s plugin or extension directory. They are listed here so the whole library reads as one folio; syncing plugins between harnesses is planned.</p>
+    </div></article>`;
+}
+function renderHarnesses(){
+  return `<article class="sheet">
+    ${simpleHead('Harnesses', 'Harnesses', 'Toggle which installed harnesses stay in sync, re-scan anytime, or add a custom harness.', `<button class="btn-ghost" data-action="toast" data-msg="Re-scanned machine — 6 harnesses detected">${ic('sync','sm')}Re-scan machine</button><button class="btn-ink" data-action="toast" data-msg="Mock: opens the Add Custom Harness form">${ic('plus','sm')}Add custom harness</button>`)}
+    <div class="vp" style="padding-top:12px">
+      ${S.harnesses.map(h => `<div class="hz ${h.active?'':'off'}">
+        <div><h3>${esc(h.name)}</h3><div class="cat">${esc(h.category)} · ${esc(h.version)}</div>
+          <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><span class="pill">${ic('check','xs')} Detected</span>${h.active?`<span class="pill ink">${h.linked} linked · ${h.total} total</span>`:''}</div></div>
+        <dl><dt>Skills</dt><dd>${esc(h.skills)}</dd><dt>Instructions</dt><dd>${esc(h.instr)}</dd><dt>Agents</dt><dd>${esc(h.agents)}</dd><dt>MCP</dt><dd>${esc(h.mcp)} <span style="font-family:var(--sans);color:var(--faint)">· ${esc(h.fmt)}</span></dd></dl>
+        <div class="row-sw"><span style="font-size:12.5px;font-weight:600;min-width:58px;text-align:right">${h.active?'Active':'Inactive'}</span><button class="sw" role="switch" aria-checked="${h.active}" data-action="harness-toggle" data-h="${h.id}" aria-label="${esc(h.name)} active"></button></div>
+      </div>`).join('')}
+    </div></article>`;
+}
+function renderConflicts(){
+  const rows = [];
+  Object.values(S.assets).forEach(a => { if (!a.local) return; Object.keys(a.local).forEach(hid => rows.push({ a, hid, st:a.h[hid] })); });
+  const open = rows.filter(r => r.st === 'local');
+  return `<article class="sheet">
+    ${simpleHead('Conflicts &amp; Migration', 'Conflicts', 'Existing non-managed files are never silently overwritten. Choose how to handle each one — or open its page to read the difference in the margin.')}
+    <div class="vp" style="padding-top:12px">
+      ${open.length === 0 ? `<div class="empty">No conflicts detected — all enabled harnesses are clean.</div>` : ''}
+      ${rows.map(({a, hid, st}) => `<div class="cf"><div>
+          <div class="kicker"><span class="kind">${KIND_LABEL[a.kind]}</span><span class="sep"></span><span>${esc(hName(hid))}</span>${st==='local'?'<span class="pill amber" style="margin-left:6px">Needs a decision</span>':`<span class="pill ink" style="margin-left:6px">${ic('check','xs')} ${st==='kept'?'Kept local':st==='central'?'Use central (pending sync)':'Resolved'}</span>`}</div>
+          <h3>${esc(a.name)}</h3><p class="mono">${esc(a.local[hid].path)}</p></div>
+        <div class="acts">${st==='local' ? (a.kind==='mcp'
+          ? `<button class="btn-ghost" data-action="resolve" data-asset="${a.id}" data-v="replace" data-h="${hid}">Adopt into central</button><button class="btn-ghost" data-action="resolve" data-asset="${a.id}" data-v="central" data-h="${hid}">Back up &amp; replace</button><button class="btn-ink" data-action="resolve" data-asset="${a.id}" data-v="keep" data-h="${hid}">Keep local</button>`
+          : `<button class="btn-ghost" data-action="resolve" data-asset="${a.id}" data-v="central" data-h="${hid}">Use central</button><button class="btn-ghost" data-action="resolve" data-asset="${a.id}" data-v="replace" data-h="${hid}">Replace</button><button class="btn-ink" data-action="resolve" data-asset="${a.id}" data-v="keep" data-h="${hid}">Keep local</button>`) : `<button class="btn-text" data-action="undo-resolve" data-asset="${a.id}" data-h="${hid}">${ic('undo','xs')} Undo</button>`}
+          <button class="btn-text" data-open="${a.id}">Open page ${ic('arrowR','xs')}</button></div></div>`).join('')}
+    </div></article>`;
+}
+function renderSettings(){
+  return `<article class="sheet">
+    ${simpleHead('Settings', 'Settings', 'Configure your central storage root, sync behaviour, and onboarding preferences.')}
+    <div class="vp" style="padding-top:0">
+      <section class="chap"><div class="no">1</div><div><h2>Central configuration directory</h2>
+        <p>Your single source of truth. Defaults to <span class="mono">~/.agents</span> (read natively by many harnesses). You can point it to any folder, such as a dotfiles directory.</p>
+        <div class="pathbox"><span class="mono">C:\\Users\\you\\.agents</span><span class="pill ink">Default</span><button class="btn-ghost" data-action="toast" data-msg="Mock: opens a folder picker">${ic('folder','sm')}Change directory</button><button class="btn-ghost" data-action="toast" data-msg="Mock: opens the folder in Explorer">${ic('ext','sm')}Open folder</button></div></div></section>
+      <section class="chap"><div class="no">2</div><div><h2>Auto-sync on toggle</h2>
+        <p>Automatically update harness links and configs whenever you switch a skill, MCP server, or instruction file. Conflicts are always safely skipped.</p>
+        <div class="row-sw"><button class="sw" role="switch" aria-checked="${S.autoSync}" data-action="autosync" aria-label="Auto-sync on toggle"></button><b style="font-size:13px">${S.autoSync?'On — changes write as you toggle':'Off — changes wait for Preview &amp; Sync'}</b></div></div></section>
+      <section class="chap"><div class="no">3</div><div><h2>Appearance</h2>
+        <p>Paper or night. Density changes how much of each index entry is shown — names are never truncated.</p>
+        <div style="display:flex;gap:12px;flex-wrap:wrap">
+          <div class="seg" role="group" aria-label="Theme"><button data-action="theme-set" data-t="light" aria-pressed="${S.theme==='light'}">Paper</button><button data-action="theme-set" data-t="dark" aria-pressed="${S.theme==='dark'}">Night</button></div>
+          <div class="seg" role="group" aria-label="Density">${['compact','normal','expanded'].map(d => `<button data-action="density" data-d="${d}" aria-pressed="${S.density===d}">${d[0].toUpperCase()+d.slice(1)}</button>`).join('')}</div>
+        </div></div></section>
+      <section class="chap"><div class="no">4</div><div><h2 style="display:flex;align-items:center;gap:10px">Harness compatibility ledger <button class="btn-text" data-action="ledger">${S.ledgerOpen?'Fold':'Unfold'}</button></h2>
+        <p>Verified harness versions, config layouts, and supported asset formats (as of 2026-12).</p>
+        <div class="note-box">${ic('alert','sm')}<span><b>Version disclaimer.</b> If a harness releases a version that changes its config directory, filename, or schema, detection or syncing for it may not work until this app is updated. You can always add or override paths via <b>Harnesses → Add custom harness</b>.</span></div>
+        ${S.ledgerOpen ? `<table class="ledger"><thead><tr><th>Harness</th><th>Verified era / version</th><th>Synced assets</th><th>MCP format</th></tr></thead><tbody>${LEDGER.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td class="mono">${esc(r[3])}</td></tr>`).join('')}</tbody></table>` : ''}
+      </div></section>
+      <section class="chap"><div class="no">5</div><div><h2>Guided setup</h2>
+        <p>Re-open the quick setup wizard anytime to review detected harnesses or directory settings.</p>
+        <button class="btn-ghost" data-action="onboarding">${ic('spark','sm')}Run setup wizard</button></div></section>
+    </div></article>`;
+}
+function renderPage(){
+  const sc = $('#scroll');
+  let html = '';
+  if (S.view === 'asset') html = renderAssetPage();
+  else if (S.view === 'harnesses') html = renderHarnesses();
+  else if (S.view === 'conflicts') html = renderConflicts();
+  else if (S.view === 'settings') html = renderSettings();
+  else { const o = findOther(S.current); html = S.view==='found' ? renderFound(o) : S.view==='repo' ? renderRepo(o) : renderPlugin(o); }
+  sc.innerHTML = html;
+  const pbar = $('#pagebar'); if (pbar) pbar.classList.toggle('stuck', sc.scrollTop > 20);
+  requestAnimationFrame(positionNotes);
+}
+function positionNotes(){
+  const margin = $('#margin'); const pb = $('.pb');
+  const notes = $$('[data-note-anchor]');
+  if (!pb || !notes.length) return;
+  const narrow = !margin || getComputedStyle(margin).display === 'none';
+  const scope = S.mode === 'edit' ? $('#ed') : ($('.pv') || pb);
+  let y = 0;
+  notes.forEach(note => {
+    const hid = note.dataset.noteAnchor;
+    const a = S.assets[S.current];
+    let anchor = scope && scope.querySelector(`[data-chg="${hid}"]`);
+    if (!anchor && scope && a.local && a.local[hid]) anchor = $$('[data-ln]', scope).find(e => e.textContent.includes(a.local[hid].anchor.replace(/"/g,'')) || e.textContent.includes(a.local[hid].anchor));
+    if (narrow){
+      if (anchor && !note.classList.contains('inline')){ note.classList.add('inline'); const host = anchor.closest('ul,ol') || anchor; host.after(note); }
+      return;
+    }
+    if (!anchor){ note.style.top = y + 'px'; y += note.offsetHeight + 16; return; }
+    const ref = (anchor.matches('[data-chg]') && anchor.previousElementSibling && anchor.previousElementSibling.matches('li,.cl,div[data-ln]')) ? anchor.previousElementSibling : anchor;
+    const top = Math.max(y, ref.getBoundingClientRect().top - margin.getBoundingClientRect().top - 14);
+    note.style.top = top + 'px';
+    y = top + note.offsetHeight + 16;
+  });
+  if (margin && !narrow) margin.style.minHeight = (y + 24) + 'px';
+}
+
+/* =========================================================
+   RENDER: PROOF SHEET
+   ========================================================= */
+const ACT_TXT = { create:'To create', update:'To update', remove:'To remove', unchanged:'Up to date', conflict:'Conflict', skip:'Skipped', preserve:'Preserved' };
+const ACT_GLYPH = { create:'+', update:'↻', remove:'−', unchanged:'✓', conflict:'!', skip:'⤼', preserve:'◆' };
+function prowHtml(r, showAsset, i){
+  return `<div class="prow a-${r.action}" data-row="${r.id}" style="animation-delay:${Math.min(i,12)*30}ms">
+    <div><div class="pm"><span class="h">${esc(r.hname)}</span><span class="d"> — </span><span class="a">${esc(r.phrase)}</span></div>
+      <div class="ps">${showAsset ? `<b style="font-weight:600;color:var(--text)">${esc(r.assetName)}</b> · ${KIND_LABEL[r.kind]} · ` : ''}${esc(r.reason)}${r.action==='conflict' ? ` <button class="btn-text" data-open="${r.assetId}" data-close-proof="1">Decide on page →</button>` : ''}</div></div>
+    <div class="pp">${esc(r.path)}</div>
+    <span class="pt"><span aria-hidden="true">${ACT_GLYPH[r.action]}</span>${ACT_TXT[r.action]}</span>
+  </div>`;
+}
+function renderProof(){
+  const p = computePlan(), c = p.counts, f = S.proofFilter;
+  const match = (r) => f === 'all' ? true : f === 'update' ? (r.action==='update'||r.action==='remove') : r.action === f;
+  const pills = [['create','to create'],['update','to update'],['unchanged','up to date'],['conflict',c.conflict===1?'conflict':'conflicts'],['preserve','preserved'],['skip','skipped']]
+    .filter(([k]) => c[k] > 0 || k==='create' || k==='update' || k==='unchanged')
+    .map(([k, l]) => `<button class="fp ${k==='conflict'?'amber':''}" data-action="pfilter" data-f="${k}" aria-pressed="${f===k}"><b>${c[k]}</b> ${l}</button>`).join('');
+  let body = '';
+  let i = 0;
+  if (p.cur){
+    const rows = p.page.filter(match);
+    if (f === 'all' || rows.length)
+      body += `<section class="pr-sec"><h3><small>On this page</small>${esc(p.cur.name)}</h3>${rows.map(r => prowHtml(r, false, i++)).join('') || '<div class="empty">Nothing matches this filter here.</div>'}
+      ${f==='all' && p.notWritten.length ? `<p class="notw">Not written: ${p.notWritten.map(n => `<b style="color:var(--text);font-weight:600">${esc(n.hname)}</b> — ${esc(n.why)}`).join(' · ')}</p>` : ''}</section>`;
+  }
+  const others = (f === 'all' ? p.other : p.other.concat(p.unchanged)).filter(match);
+  if (others.length) body += `<section class="pr-sec"><h3><small>${p.cur ? 'Elsewhere in your library' : 'Across your library'}</small></h3>${others.map(r => prowHtml(r, true, i++)).join('')}</section>`;
+  if (f === 'all' && p.unchanged.length) body += `<div class="fold ${S.showUnchanged?'open':''}"><button data-action="unchanged" aria-expanded="${S.showUnchanged}">${ic('chevR','sm')}Up to date elsewhere · ${p.unchanged.length} items folded away</button>${S.showUnchanged ? p.unchanged.map(r => prowHtml(r, true, 0)).join('') : ''}</div>`;
+  if (!body) body = '<div class="empty">No items match this filter.</div>';
+  const now = new Date(2026, 11, 14, 23, 40);
+  $('#proof').innerHTML = `
+    <span class="reg tl" aria-hidden="true"></span><span class="reg tr" aria-hidden="true"></span>
+    <div class="pr-head"><div><div class="kicker"><span class="kind">Proof</span><span class="sep"></span><span>Sync preview</span></div>
+      <h2>Exactly what will be written</h2><p>Read it like a printer’s proof: every line is one write to one harness. Up-to-date items are folded away; local copies and conflicts are never overwritten.</p></div>
+      <div class="pr-meta">Proof no. 0142<br>${now.toDateString().slice(4)} · 23:40<br>${activeCount()} of ${S.harnesses.length} harnesses active</div>
+      <button class="x" data-action="proof-close" aria-label="Close proof sheet (Esc)">${ic('x')}</button></div>
+    <div class="pills" role="group" aria-label="Filter"><button class="fp" data-action="pfilter" data-f="all" aria-pressed="${f==='all'}">All</button>${pills}${f!=='all'?'<button class="btn-text" style="margin-left:auto" data-action="pfilter" data-f="all">Clear filter</button>':''}</div>
+    <div class="pr-body" id="prBody">${body}</div>
+    <div class="pr-foot"><span class="fine">${ic('check','sm')}Nothing outside these paths is touched. Backups go to <span class="mono">.hca-backup/</span>.</span>
+      <button class="btn-text" data-action="proof-close" style="color:var(--muted)">Cancel</button>
+      <button class="btn-ink" data-action="apply" ${c.actionable===0||S.applying?'disabled':''}>${S.applying ? `<span class="sb-state syncing" style="color:inherit"><i class="dot" style="border-color:currentColor;border-right-color:transparent"></i></span>Writing…` : c.actionable===0 ? 'Everything up to date' : `Write ${c.actionable} change${c.actionable===1?'':'s'}`}</button></div>`;
+}
+
+/* =========================================================
+   RENDER: PALETTE, DRAWER, ONBOARDING, PICKER
+   ========================================================= */
+function palEntries(){
+  const out = [];
+  ['skills','instructions','agents','mcps'].forEach(sec => { (function walk(n){ n.children.forEach(c => { if (c.g) walk(c); else { const a = S.assets[c.i]; out.push({ g:'Assets', icon:{skills:'book',instructions:'file',agents:'bot',mcps:'plug'}[sec], t:a.name, s:KIND_LABEL[a.kind] + (groupPath(sec, a.id).length ? ' · ' + groupPath(sec, a.id).join(' / ') : ''), run:() => openAsset(a.id) }); } }); })(S.trees[sec]); });
+  S.found.forEach(f => out.push({ g:'Assets', icon:'book', t:f.name+' ('+hName(f.harness)+')', s:'Found in harnesses', run:() => openOther(f.id) }));
+  S.repos.forEach(r => out.push({ g:'Assets', icon:'git', t:r.name, s:'Cloned Git repo', run:() => openOther(r.id) }));
+  S.plugins.forEach(p => out.push({ g:'Assets', icon:'puzzle', t:p.name, s:'Plugin · '+hName(p.harness), run:() => openOther(p.id) }));
+  out.push({ g:'Views', icon:'cpu', t:'Harnesses', s:activeCount()+' active', run:() => go('harnesses') });
+  out.push({ g:'Views', icon:'alert', t:'Conflicts', s:computePlan().counts.conflict+' open', run:() => go('conflicts') });
+  out.push({ g:'Views', icon:'gear', t:'Settings', s:'Central root · auto-sync · ledger', run:() => go('settings') });
+  out.push({ g:'Views', icon:'eyeOff', t:'Hidden & harness defaults', s:'Drawer', run:() => { S.drawerOpen = true; renderOverlays(); } });
+  out.push({ g:'Views', icon:'spark', t:'Setup wizard', s:'Onboarding', run:() => { S.obOpen = true; S.obStep = 0; renderOverlays(); } });
+  out.push({ g:'Actions', icon:'sync', t:'Preview & Sync', s:'Open the proof sheet', run:() => openProof() });
+  ['read','split','edit'].forEach(m => out.push({ g:'Actions', icon:m==='read'?'eye':m==='split'?'split':'pencil', t:'Switch to '+m[0].toUpperCase()+m.slice(1)+' mode', s:'Editor', run:() => { S.mode = m; render(); } }));
+  out.push({ g:'Actions', icon:'layers', t:'Density: cycle Compact / Normal / Expanded', s:'Now '+S.density, run:() => { S.density = {compact:'normal',normal:'expanded',expanded:'compact'}[S.density]; render(); } });
+  out.push({ g:'Actions', icon:'sort', t:'Sort A–Z '+(S.sortAlpha?'off':'on'), s:'Index', run:() => { S.sortAlpha = !S.sortAlpha; render(); } });
+  out.push({ g:'Actions', icon:S.theme==='dark'?'sun':'moon', t:S.theme==='dark'?'Paper (light) theme':'Night (dark) theme', s:'Appearance', run:() => setTheme(S.theme==='dark'?'light':'dark') });
+  out.push({ g:'Actions', icon:'reset', t:'Reset demo', s:'Restore the starting point', run:() => resetDemo() });
+  return out;
+}
+let PAL = [];
+function renderPalette(full){
+  const el = $('#pal');
+  el.classList.toggle('open', S.palOpen);
+  if (!S.palOpen) return;
+  const q = S.palQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  PAL = palEntries().filter(e => q.every(w => (e.t + ' ' + e.s).toLowerCase().includes(w)));
+  if (S.palIndex >= PAL.length) S.palIndex = Math.max(0, PAL.length - 1);
+  let last = '', i = 0;
+  const list = PAL.map(e => { const gh = e.g !== last ? `<div class="pal-g">${e.g}</div>` : ''; last = e.g; const k = i++; return `${gh}<button class="pal-o" role="option" data-pal="${k}" aria-selected="${k===S.palIndex}">${ic(e.icon)}<span class="po-t">${esc(e.t)}</span><span class="po-s">${esc(e.s)}</span></button>`; }).join('') || '<div class="empty">Nothing found. Try “feature” or “settings”.</div>';
+  if (full || !$('#palInput')){
+    el.innerHTML = `<div class="pal-in">${ic('search')}<input id="palInput" placeholder="Jump to an asset, view, or action…" value="${esc(S.palQuery)}" aria-label="Search" autocomplete="off"><kbd>Esc</kbd></div>
+      <div class="pal-list" id="palList" role="listbox">${list}</div>
+      <div class="pal-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to open</span><span><kbd>Esc</kbd> to close</span></div>`;
+    setTimeout(() => { const i = $('#palInput'); if (i){ i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 20);
+  } else {
+    $('#palList').innerHTML = list;
+  }
+  const selEl = $(`.pal-o[aria-selected="true"]`); if (selEl) selEl.scrollIntoView({ block:'nearest' });
+}
+function renderDrawer(){
+  const el = $('#drawer');
+  el.classList.toggle('open', S.drawerOpen);
+  const bi = S.hidden.filter(h => h.builtIn), me = S.hidden.filter(h => !h.builtIn);
+  const row = (h) => `<div class="hid"><b>${esc(h.name)}</b> <span class="pill" style="margin-left:6px">${esc(h.kind)}</span> ${h.builtIn ? `<span class="pill amber" title="Bundled default from ${esc(hName(h.harness))} — recommended to keep local to its harness">Harness default · ${esc(hName(h.harness))}</span>` : `<span class="pill">${esc(hName(h.harness))}</span>`}
+    <p>${esc(h.desc)}</p><span class="mono">${esc(h.path)}</span>
+    <div class="acts"><button data-action="hid-restore" data-id="${h.id}">Restore</button><button data-action="hid-transfer" data-id="${h.id}">Transfer anyway</button></div></div>`;
+  el.innerHTML = `<div class="dr-h"><div style="flex:1"><div class="kicker"><span class="kind">Drawer</span></div><h2>Hidden &amp; harness defaults</h2><p>Things that stay local on purpose. Bundled defaults ship with a harness and are best left where they are.</p></div><button class="x" data-action="drawer-close" aria-label="Close drawer (Esc)">${ic('x')}</button></div>
+    <div class="dr-b"><div class="dr-sec"><h3>Bundled harness defaults · ${bi.length}</h3>${bi.map(row).join('') || '<p class="empty">None</p>'}</div>
+    <div class="dr-sec"><h3>Hidden by you · ${me.length}</h3>${me.map(row).join('') || '<p class="empty">None</p>'}</div></div>`;
+}
+const OB = [
+  { t:'One central source of truth', b:'Harness Config Adapter keeps your skills, instructions, agents, and MCP servers in one folder and links them into every coding harness you use.' },
+  { t:'Central directory', b:'Your library lives in <span class="mono">~/.agents</span> — many harnesses already read it natively. Choose another folder anytime.' },
+  { t:'Harnesses on this machine', b:'Switch on the harnesses that should stay in sync. You can add new ones or change this later.' },
+  { t:'You’re all set — safely', b:'The app never silently overwrites. Existing local files become margin notes for you to decide: keep local, adopt into central, or back up &amp; replace.' }
+];
+function renderOnboarding(){
+  const el = $('#ob'); el.classList.toggle('open', S.obOpen);
+  const s = OB[S.obStep];
+  const extra = S.obStep === 1 ? `<div class="pathbox"><span class="mono">~/.agents</span><span class="pill ink">Default</span><button class="btn-ghost" data-action="toast" data-msg="Mock: opens a folder picker">Choose custom folder</button></div>`
+    : S.obStep === 2 ? `<div class="ob-list">${S.harnesses.map(h => `<div>${esc(h.name)}<span>${h.active?'Will sync':'Detected · off'}</span><button class="sw" role="switch" aria-checked="${h.active}" data-action="harness-toggle" data-h="${h.id}" aria-label="${esc(h.name)}" style="transform:scale(.85)"></button></div>`).join('')}</div>`
+    : S.obStep === 3 ? `<div class="ob-list"><div>${ic('check','sm')} Never silently overwrites<span>Conflicts are skipped</span></div><div>${ic('check','sm')} Backups before every replace<span>.hca-backup/</span></div></div>` : '';
+  el.innerHTML = `<div class="ob-side"><div class="mark" style="background:var(--on-ink);color:var(--ink)">${ic('layers')}</div><div><b>Welcome</b><div class="brandline">to Harness Config Adapter</div></div>
+      <ol class="ob-steps">${OB.map((o, i) => `<li class="${i===S.obStep?'on':''} ${i<S.obStep?'done':''}"><i>${i<S.obStep?'✓':i+1}</i>${esc(o.t.replace('’','\''))}</li>`).join('')}</ol></div>
+    <div class="ob-main"><div class="kicker"><span class="kind">Step ${S.obStep+1} of ${OB.length}</span><span class="sep"></span><span>Setup</span></div>
+      <h2>${s.t}</h2><p>${s.b}</p>${extra}
+      <div class="ob-foot"><button class="btn-text" data-action="ob-close" style="color:var(--muted)">Skip for now</button>
+        <span style="display:flex;gap:8px">${S.obStep>0?`<button class="btn-ghost" data-action="ob-back">Back</button>`:''}<button class="btn-ink" data-action="ob-next">${S.obStep===OB.length-1?'Open workspace':'Continue'} ${ic('arrowR','sm')}</button></span></div></div>`;
+}
+function renderPicker(){
+  const host = $('#picker-host');
+  if (!S.picker){ host.innerHTML = ''; return; }
+  const { sec, ids, x, y } = S.picker;
+  const groups = allGroups(S.trees[sec]);
+  const cur = ids.length === 1 ? (groupOfItem(sec, ids[0]) || {}).g : null;
+  host.innerHTML = `<div class="picker" role="menu" style="left:${x}px;top:${y}px" aria-label="Move to group">
+    <h5>Move ${ids.length > 1 ? ids.length + ' items' : '“' + esc(S.assets[ids[0]].name) + '”'} to</h5>
+    <button role="menuitem" data-action="move-to" data-g="">${ic('folder','sm')}<span>Top level (ungrouped)</span>${!cur && ids.length===1?'<small>current</small>':''}</button>
+    ${groups.map(g => `<button role="menuitem" data-action="move-to" data-g="${g.g}" style="padding-left:${10 + g.depth*16}px">${ic('folder','sm')}<span class="g-name">${esc(g.name)}</span>${cur===g.g?'<small>current</small>':''}</button>`).join('')}
+    <hr><button role="menuitem" data-action="move-new">${ic('folderPlus','sm')}New group…</button></div>`;
+  const p = $('.picker'); const r = p.getBoundingClientRect();
+  if (r.bottom > window.innerHeight - 8) p.style.top = Math.max(8, window.innerHeight - r.height - 8) + 'px';
+  if (r.right > window.innerWidth - 8) p.style.left = Math.max(8, window.innerWidth - r.width - 8) + 'px';
+}
+function renderOverlays(){
+  $('#proof').classList.toggle('open', S.proofOpen);
+  $('#scrim').classList.toggle('on', S.proofOpen || S.palOpen || S.obOpen || S.drawerOpen);
+  if (S.proofOpen) renderProof();
+  renderPalette(false); renderDrawer(); renderOnboarding(); renderPicker();
+}
+function render(){
+  document.documentElement.dataset.theme = S.theme;
+  renderIndex(); renderTop(); renderPage(); renderStatus(); renderOverlays();
+}
+
+/* =========================================================
+   ACTIONS
+   ========================================================= */
+function toast(msg, undoFn){
+  const t = document.createElement('div'); t.className = 'toast';
+  t.innerHTML = `${ic('check','sm')}<span>${msg}</span>${undoFn ? '<button>Undo</button>' : ''}`;
+  if (undoFn) t.querySelector('button').onclick = () => { undoFn(); t.remove(); };
+  $('#toasts').appendChild(t);
+  setTimeout(() => { t.style.transition = 'opacity .3s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 320); }, 3600);
+}
+function openAsset(id, opts={}){
+  S.view = 'asset'; S.current = id; S.spread = false; S.noteOpen = true; S.mcpTab = 'claude';
+  if (!opts.keepSel){ S.selected = new Set([id]); S.anchor = id; }
+  S.mobileIndex = false; $('#app').classList.remove('ix-mobile-open');
+  render(); $('#scroll').scrollTop = 0;
+  if (opts.flash) setTimeout(() => { const n = $('.note'); if (n) n.classList.add('anchored','lit'); const c = $(`[data-chg]`); if (c){ c.classList.add('anchored','lit'); } }, 120);
+}
+function openOther(id){
+  S.view = id.startsWith('found:') ? 'found' : id.startsWith('repo:') ? 'repo' : 'plugin';
+  S.current = id; S.selected = new Set(); S.mobileIndex = false; $('#app').classList.remove('ix-mobile-open');
+  render(); $('#scroll').scrollTop = 0;
+}
+function go(view){ S.view = view; S.selected = new Set(); S.mobileIndex = false; $('#app').classList.remove('ix-mobile-open'); render(); $('#scroll').scrollTop = 0; }
+function openProof(){ S.proofOpen = true; S.proofFilter = 'all'; S.showUnchanged = false; S.picker = null; renderOverlays(); setTimeout(() => { $('#proof').focus({preventScroll:true}); }, 60); }
+function setTheme(t){ S.theme = t; render(); }
+function resetDemo(){
+  S = initialState(S);
+  Object.keys(S.assets).forEach(k => S.assets[k].id = k);
+  render(); $('#scroll').scrollTop = 0;
+  toast('Demo reset — Feature Workflow is back to its starting point.');
+}
+function resolve(assetId, hid, v){
+  const a = S.assets[assetId];
+  S.undo[assetId + ':' + hid] = { h:a.h[hid], body:a.body, others:clone(a.h) };
+  const hn = hName(hid);
+  if (v === 'keep'){ a.h[hid] = 'kept'; toast(`Kept local — ${hn}’s copy will be left untouched.`, () => undoResolve(assetId, hid)); }
+  else if (v === 'central'){ a.h[hid] = 'central'; toast(`${hn} will be relinked to central on the next sync.`, () => undoResolve(assetId, hid)); }
+  else if (v === 'replace'){
+    a.body = a.local[hid].text; a.h[hid] = 'linked'; a.updated = 'Just now';
+    S.harnesses.forEach(h => { if (h.id !== hid && a.h[h.id] === 'linked' && a.kind === 'mcp') a.h[h.id] = 'stale'; });
+    toast(`Central now uses ${hn}’s version.`, () => undoResolve(assetId, hid));
+  }
+  S.spread = false; S.noteOpen = true;
+  render();
+}
+function undoResolve(assetId, hid){
+  const a = S.assets[assetId], u = S.undo[assetId + ':' + hid]; if (!u) return;
+  a.body = u.body; a.h = u.others; delete S.undo[assetId + ':' + hid];
+  render();
+}
+function applySync(){
+  S.applying = true; renderProof();
+  setTimeout(() => {
+    const p = computePlan(); const n = p.counts.actionable, un = p.counts.unchanged, cf = p.counts.conflict;
+    Object.values(S.assets).forEach(a => S.harnesses.forEach(h => {
+      if (!h.active) return;
+      const st = hs(a, h.id);
+      if (st === 'pending' || st === 'stale' || st === 'central') a.h[h.id] = 'linked';
+      if (st === 'paused' && a.h[h.id] === 'linked') a.h[h.id] = 'pending';
+    }));
+    S.applying = false; S.proofOpen = false; S.lastSync = 'just now';
+    render();
+    toast(`Wrote ${n} change${n===1?'':'s'} · ${un} already up to date${cf ? ` · ${cf} conflict${cf===1?'':'s'} skipped` : ''}.`);
+  }, 900);
+}
+function autoSyncPulse(assetId, hid){
+  if (!S.autoSync) { renderStatus(); return; }
+  S.sync = 'syncing'; renderStatus();
+  setTimeout(() => {
+    const a = S.assets[assetId];
+    if (a && hid && a.h[hid] === 'pending' && H(hid).active && a.enabled) a.h[hid] = 'linked';
+    S.sync = 'idle'; S.lastSync = 'just now';
+    render();
+  }, 900);
+}
+
+/* =========================================================
+   EVENTS
+   ========================================================= */
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  // index item clicks (selection & open)
+  const it = t.closest('.it[data-item]');
+  if (it && !t.closest('[data-action]')){
+    const id = it.dataset.item, sec = it.dataset.sec;
+    if (e.shiftKey && S.anchor && S.assets[S.anchor] && S.assets[S.anchor].sec === sec){
+      const order = $$(`#ixScroll .it[data-sec="${sec}"]`).map(x => x.dataset.item);
+      const [i1, i2] = [order.indexOf(S.anchor), order.indexOf(id)].sort((x,y) => x-y);
+      S.selected = new Set(order.slice(i1, i2+1)); renderIndex(); return;
+    }
+    if (e.ctrlKey || e.metaKey){
+      if (S.selected.has(id)) S.selected.delete(id); else S.selected.add(id);
+      S.anchor = id; renderIndex(); return;
+    }
+    openAsset(id); return;
+  }
+  const op = t.closest('[data-open]');
+  if (op && !t.closest('[data-action]')){
+    const id = op.dataset.open;
+    if (op.dataset.closeProof) S.proofOpen = false;
+    if (S.assets[id]) openAsset(id, { flash:true });
+    else if (id === 'found:feature-workflow') openAsset('feature-workflow', { flash:true });
+    else openOther(id);
+    return;
+  }
+  const po = t.closest('[data-pal]');
+  if (po){ const e2 = PAL[+po.dataset.pal]; S.palOpen = false; renderOverlays(); if (e2) e2.run(); return; }
+  if (t.closest('#scrim')){ S.proofOpen = false; S.palOpen = false; S.obOpen = false; S.drawerOpen = false; renderOverlays(); return; }
+  if (S.picker && !t.closest('.picker') && !t.closest('[data-action="picker"]') && !t.closest('[data-action="picker-sel"]')){ S.picker = null; renderPicker(); }
+  const b = t.closest('[data-action]'); if (!b) return;
+  const A = b.dataset.action, a = S.assets[S.current];
+  switch (A){
+    case 'palette': S.palOpen = true; S.palQuery = ''; S.palIndex = 0; renderOverlays(); renderPalette(true); break;
+    case 'reset': resetDemo(); break;
+    case 'theme': setTheme(S.theme === 'dark' ? 'light' : 'dark'); break;
+    case 'theme-set': setTheme(b.dataset.t); break;
+    case 'collapse': S.indexCollapsed = !S.indexCollapsed; renderIndex(); setTimeout(positionNotes, 380); break;
+    case 'mobile-index': S.mobileIndex = !S.mobileIndex; $('#app').classList.toggle('ix-mobile-open', S.mobileIndex); break;
+    case 'expand-to': S.indexCollapsed = false; S.closedSections.delete(b.dataset.sec); renderIndex(); setTimeout(positionNotes, 380); break;
+    case 'density': S.density = b.dataset.d; renderIndex(); if (S.view === 'settings') renderPage(); break;
+    case 'sort': S.sortAlpha = !S.sortAlpha; renderIndex(); break;
+    case 'toggle-sec': if (t.closest('.add')) break; S.closedSections.has(b.dataset.sec) ? S.closedSections.delete(b.dataset.sec) : S.closedSections.add(b.dataset.sec); renderIndex(); break;
+    case 'toggle-group': { const g = b.dataset.group; S.closedGroups.has(g) ? S.closedGroups.delete(g) : S.closedGroups.add(g); renderIndex(); break; }
+    case 'new-group': { e.stopPropagation(); const id = 'g-' + Math.random().toString(36).slice(2,7); S.trees[b.dataset.sec].children.unshift({ g:id, name:'New group', children:[] }); S.closedSections.delete(b.dataset.sec); S.renaming = id; renderIndex(); break; }
+    case 'add-subgroup': { const id = 'g-' + Math.random().toString(36).slice(2,7); findGroup(S.trees[b.dataset.sec], b.dataset.group).children.unshift({ g:id, name:'New subgroup', children:[] }); S.closedGroups.delete(b.dataset.group); S.renaming = id; renderIndex(); break; }
+    case 'rename': S.renaming = b.dataset.group; renderIndex(); break;
+    case 'picker': { e.stopPropagation(); const r = b.getBoundingClientRect(); const id = b.dataset.id; const ids = S.selected.has(id) && S.selected.size > 1 ? [...S.selected] : [id]; S.picker = { sec:b.dataset.sec, ids, x:r.right + 6, y:r.top - 8 }; renderPicker(); break; }
+    case 'picker-sel': { e.stopPropagation(); const ids = [...S.selected]; const sec = S.assets[ids[0]].sec; const r = b.getBoundingClientRect(); S.picker = { sec, ids:ids.filter(i => S.assets[i].sec === sec), x:r.left, y:r.top - 300 }; renderPicker(); break; }
+    case 'clear-sel': S.selected = new Set(S.view==='asset' ? [S.current] : []); renderIndex(); break;
+    case 'move-to': { const { sec, ids } = S.picker; const g = b.dataset.g; moveItems(sec, ids, { group:g || null }); S.picker = null; render(); toast(`Moved ${ids.length > 1 ? ids.length + ' items' : '“' + S.assets[ids[0]].name + '”'} to ${g ? findGroup(S.trees[sec], g).name : 'the top level'}.`); break; }
+    case 'move-new': { const { sec, ids } = S.picker; const id = 'g-' + Math.random().toString(36).slice(2,7); S.trees[sec].children.unshift({ g:id, name:'New group', children:[] }); moveItems(sec, ids, { group:id }); S.picker = null; S.renaming = id; render(); break; }
+    case 'mode': S.mode = b.dataset.m; S.spread = false; renderPage(); break;
+    case 'chip': {
+      if (b.getAttribute('aria-disabled') === 'true'){ toast(hs(a, b.dataset.h)==='inactive' ? `${hName(b.dataset.h)} is inactive — turn it on in Harnesses.` : hs(a, b.dataset.h)==='paused' ? 'Switch the asset on first.' : `${hName(b.dataset.h)} doesn’t support ${a.kind}s.`); break; }
+      const hid = b.dataset.h, st = a.h[hid], key = a.id + ':' + hid;
+      if (st === 'off'){ a.h[hid] = S.prevH[key] && S.prevH[key] !== 'linked' ? S.prevH[key] : 'pending'; }
+      else { S.prevH[key] = st; a.h[hid] = 'off'; }
+      renderPage(); renderIndex();
+      const chip = $(`.chip[data-h="${hid}"]`); if (chip) chip.classList.add('flash');
+      autoSyncPulse(a.id, hid);
+      break;
+    }
+    case 'asset-toggle': a.enabled = !a.enabled; render(); autoSyncPulse(a.id, null); break;
+    case 'note-close': S.noteOpen = false; renderPage(); break;
+    case 'note-open': S.noteOpen = true; renderPage(); break;
+    case 'spread': S.spread = true; renderPage(); setTimeout(() => { const w = $('.spread-wrap'); const sc = $('#scroll'); if (w) sc.scrollTo({ top: w.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 64, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 30); break;
+    case 'spread-close': S.spread = false; renderPage(); break;
+    case 'resolve': resolve(b.dataset.asset || S.current, b.dataset.h, b.dataset.v); break;
+    case 'undo-resolve': undoResolve(b.dataset.asset || S.current, b.dataset.h); break;
+    case 'save': a.body = S.drafts[a.id]; delete S.drafts[a.id]; a.updated = 'Just now'; renderPage(); toast(`Saved ${a.slug}${a.kind==='skill'?'/SKILL.md':''}`); break;
+    case 'revert': delete S.drafts[a.id]; renderPage(); break;
+    case 'mcp-tab': S.mcpTab = b.dataset.h; renderPage(); break;
+    case 'proof': openProof(); break;
+    case 'proof-close': S.proofOpen = false; renderOverlays(); break;
+    case 'pfilter': S.proofFilter = S.proofFilter === b.dataset.f ? 'all' : b.dataset.f; renderProof(); break;
+    case 'unchanged': S.showUnchanged = !S.showUnchanged; renderProof(); break;
+    case 'apply': applySync(); break;
+    case 'view': go(b.dataset.view); break;
+    case 'drawer': S.drawerOpen = !S.drawerOpen; renderOverlays(); renderIndex(); break;
+    case 'drawer-close': S.drawerOpen = false; renderOverlays(); renderIndex(); break;
+    case 'hid-restore': { const h = S.hidden.find(x => x.id === b.dataset.id); S.hidden = S.hidden.filter(x => x !== h); render(); toast(`Restored “${h.name}” to the discovered list.`); break; }
+    case 'hid-transfer': { const h = S.hidden.find(x => x.id === b.dataset.id); S.hidden = S.hidden.filter(x => x !== h); render(); toast(`Transferred “${h.name}” into ~/.agents and linked it back.`); break; }
+    case 'onboarding': S.obOpen = true; S.obStep = 0; renderOverlays(); break;
+    case 'ob-next': if (S.obStep < OB.length - 1){ S.obStep++; renderOnboarding(); } else { S.obOpen = false; renderOverlays(); } break;
+    case 'ob-back': S.obStep = Math.max(0, S.obStep - 1); renderOnboarding(); break;
+    case 'ob-close': S.obOpen = false; renderOverlays(); break;
+    case 'harness-toggle': { const h = H(b.dataset.h); h.active = !h.active; render(); toast(`${h.name} is now ${h.active ? 'active' : 'inactive'}.`); break; }
+    case 'autosync': S.autoSync = !S.autoSync; render(); break;
+    case 'ledger': S.ledgerOpen = !S.ledgerOpen; renderPage(); break;
+    case 'repo-check': { const r = S.repos.find(x => x.id === b.dataset.id); r.updates = 'checking'; renderPage(); setTimeout(() => { r.updates = r.id === 'repo:anthropics-skills' ? 'available' : 'current'; if (S.current === r.id) renderPage(); }, 900); break; }
+    case 'repo-pull': { const r = S.repos.find(x => x.id === b.dataset.id); r.updates = 'current'; r.head = 'main @ a83e9f2'; r.pulled = 'just now'; renderPage(); toast(`${r.name}: updated — every linked harness picks it up.`); break; }
+    case 'repo-skill': { const r = S.repos.find(x => x.id === b.dataset.id); const s = r.skills[+b.dataset.i]; s.on = !s.on; render(); autoSyncPulse(null, null); break; }
+    case 'found': {
+      const f = findOther(S.current); const v = b.dataset.v;
+      if (v === 'ignore'){ S.hidden.push({ id:'hd:'+f.slug, name:f.slug, kind:'Skill', harness:f.harness, builtIn:false, path:f.path, desc:'Hidden by you just now — kept local.' }); }
+      S.found = S.found.filter(x => x !== f);
+      if (v !== 'ignore'){
+        const id = f.slug; S.assets[id] = { id, kind:'skill', sec:'skills', name:f.name, slug:f.slug, desc:f.desc, updated:'Just now', enabled:true, body:f.body, h:H5({ [f.harness]: 'linked' }) };
+        S.harnesses.forEach(h => { if (h.id !== f.harness) S.assets[id].h[h.id] = 'pending'; });
+        S.trees.skills.children.push({ i:id }); openAsset(id);
+        toast(v === 'move' ? `Moved “${f.name}” into ~/.agents and linked ${hName(f.harness)} back.` : `Copied “${f.name}” into ~/.agents; ${hName(f.harness)} keeps its original.`);
+      } else { go('settings'); S.drawerOpen = true; renderOverlays(); toast(`Hidden — “${f.name}” stays local in ${hName(f.harness)}.`); }
+      break;
+    }
+    case 'toast': toast(b.dataset.msg); break;
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.target.matches && e.target.matches('[data-rename]')){
+    if (e.key === 'Enter' || e.key === 'Escape'){ e.preventDefault(); commitRename(e.target, e.key === 'Escape'); }
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'){ e.preventDefault(); S.palOpen = !S.palOpen; S.palQuery = ''; S.palIndex = 0; renderOverlays(); if (S.palOpen) renderPalette(true); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key === '\\'){ e.preventDefault(); S.indexCollapsed = !S.indexCollapsed; renderIndex(); setTimeout(positionNotes, 380); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && S.view === 'asset'){ e.preventDefault(); const a = S.assets[S.current]; if (S.drafts[a.id] != null){ a.body = S.drafts[a.id]; delete S.drafts[a.id]; renderPage(); toast('Saved ' + a.slug); } return; }
+  if (S.palOpen){
+    if (e.key === 'ArrowDown'){ e.preventDefault(); S.palIndex = Math.min(PAL.length - 1, S.palIndex + 1); renderPalette(false); return; }
+    if (e.key === 'ArrowUp'){ e.preventDefault(); S.palIndex = Math.max(0, S.palIndex - 1); renderPalette(false); return; }
+    if (e.key === 'Enter'){ e.preventDefault(); const x = PAL[S.palIndex]; S.palOpen = false; renderOverlays(); if (x) x.run(); return; }
+  }
+  if (e.key === 'Escape'){
+    if (S.palOpen){ S.palOpen = false; renderOverlays(); return; }
+    if (S.picker){ S.picker = null; renderPicker(); return; }
+    if (S.obOpen){ S.obOpen = false; renderOverlays(); return; }
+    if (S.proofOpen){ S.proofOpen = false; renderOverlays(); return; }
+    if (S.drawerOpen){ S.drawerOpen = false; renderOverlays(); return; }
+    if (S.spread){ S.spread = false; renderPage(); return; }
+    if (S.view === 'asset' && S.noteOpen && notesFor(S.assets[S.current]).some(n => n.res === 'open')){ S.noteOpen = false; renderPage(); return; }
+    if (S.mobileIndex){ S.mobileIndex = false; $('#app').classList.remove('ix-mobile-open'); return; }
+    if (S.selected.size > 1){ S.selected = new Set(S.view==='asset'?[S.current]:[]); renderIndex(); return; }
+  }
+  if (e.key === '/' && !e.target.closest('input,[contenteditable]')){ e.preventDefault(); S.palOpen = true; S.palQuery = ''; renderOverlays(); renderPalette(true); }
+  if (e.key === 'Enter' && e.target.matches && e.target.matches('.it[data-item],.it[data-open],.sec-h')){ e.preventDefault(); e.target.click(); }
+});
+function commitRename(input, cancel){
+  const g = findGroup(S.trees[input.dataset.sec], input.dataset.rename);
+  if (g && !cancel && input.value.trim()) g.name = input.value.trim();
+  S.renaming = null; renderIndex(); renderTop();
+}
+document.addEventListener('focusout', (e) => { if (e.target.matches && e.target.matches('[data-rename]') && S.renaming) commitRename(e.target, false); });
+document.addEventListener('toggle', (e) => { if (e.target.classList && e.target.classList.contains('fmd')){ S.fmOpen = e.target.open; positionNotes(); } }, true);
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'palInput'){ S.palQuery = e.target.value; S.palIndex = 0; renderPalette(false); return; }
+  if (e.target.id === 'ed'){
+    const a = S.assets[S.current];
+    const txt = $$('#ed > div').length ? $$('#ed > div').map(d => d.textContent).join('\n') : e.target.innerText;
+    S.drafts[a.id] = txt;
+    const pb = $('#pagebar');
+    if (pb && !$('.dirty', pb)){ const d = document.createElement('span'); d.className = 'dirty'; d.innerHTML = `Edited · not saved <button class="btn-text" data-action="revert">Revert</button><button class="btn-ink" style="height:28px" data-action="save">Save</button>`; pb.insertBefore(d, $('.modes', pb)); }
+    if (S.mode === 'split'){
+      const pv = $('.split .pv');
+      if (pv && a.format !== 'json'){ const sp = splitFm(txt); pv.innerHTML = mdOps(sp.body.split('\n').map(t => ({t:'same', text:t})), '', null, a) + (sp.fm ? fmHtml(sp.fm) : ''); }
+    }
+  }
+});
+/* drag and drop (single + multi-select) with edge auto-scroll */
+let DRAG = null;
+document.addEventListener('dragstart', (e) => {
+  const it = e.target.closest && e.target.closest('.it[data-item]'); if (!it) return;
+  const id = it.dataset.item, sec = it.dataset.sec;
+  let ids = S.selected.has(id) && S.selected.size > 1 ? [...S.selected].filter(x => S.assets[x].sec === sec) : [id];
+  if (!S.selected.has(id)) { S.selected = new Set([id]); }
+  DRAG = { ids, sec };
+  e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ids.join(','));
+  const g = document.createElement('div'); g.className = 'drag-ghost'; g.textContent = ids.length > 1 ? `Moving ${ids.length} items` : `Moving “${S.assets[id].name}”`;
+  document.body.appendChild(g); e.dataTransfer.setDragImage(g, 12, 14); setTimeout(() => g.remove(), 0);
+  requestAnimationFrame(() => { $('#index').classList.add('dragging'); ids.forEach(x => { const el = $(`.it[data-item="${x}"]`); if (el) el.classList.add('ghosted'); }); });
+});
+document.addEventListener('dragover', (e) => {
+  if (!DRAG) return;
+  const sc = $('#ixScroll');
+  if (sc){ const r = sc.getBoundingClientRect(); if (e.clientY < r.top + 48) sc.scrollTop -= 10; else if (e.clientY > r.bottom - 48) sc.scrollTop += 10; }
+  const d = e.target.closest && e.target.closest('[data-drop],.it[data-item]');
+  $$('.over,.over-before').forEach(x => x.classList.remove('over','over-before'));
+  if (!d || d.dataset.sec !== DRAG.sec) return;
+  if (d.matches('.it[data-item]')){ if (DRAG.ids.includes(d.dataset.item)) return; e.preventDefault(); d.classList.add('over-before'); }
+  else { e.preventDefault(); d.classList.add('over'); }
+});
+document.addEventListener('drop', (e) => {
+  if (!DRAG) return;
+  const d = e.target.closest && e.target.closest('[data-drop],.it[data-item]');
+  if (d && d.dataset.sec === DRAG.sec){
+    e.preventDefault();
+    let ok, where;
+    if (d.matches('.it[data-item]')){ ok = moveItems(DRAG.sec, DRAG.ids, { before:d.dataset.item }); const g = groupOfItem(DRAG.sec, d.dataset.item); where = g ? g.name : 'the top level'; }
+    else if (d.dataset.drop === 'group'){ ok = moveItems(DRAG.sec, DRAG.ids, { group:d.dataset.group }); where = findGroup(S.trees[DRAG.sec], d.dataset.group).name; }
+    else { ok = moveItems(DRAG.sec, DRAG.ids, { group:null }); where = 'the top level'; }
+    const n = DRAG.ids.length, nm = S.assets[DRAG.ids[0]].name;
+    DRAG = null; render();
+    if (ok) toast(`Moved ${n > 1 ? n + ' items' : '“' + nm + '”'} to ${where}.`);
+  }
+});
+document.addEventListener('dragend', () => { DRAG = null; $('#index').classList.remove('dragging'); $$('.over,.over-before,.ghosted').forEach(x => x.classList.remove('over','over-before','ghosted')); });
+
+/* sticky page bar hairline + resize */
+document.getElementById('scroll').addEventListener('scroll', (e) => { const pb = $('#pagebar'); if (pb) pb.classList.toggle('stuck', e.target.scrollTop > 20); }, { passive:true });
+const bucket = () => window.innerWidth <= 900 ? 0 : window.innerWidth <= 1240 ? 1 : 2;
+let RZ = null, lastBucket = bucket();
+window.addEventListener('resize', () => { clearTimeout(RZ); RZ = setTimeout(() => { const b = bucket(); if (b !== lastBucket){ lastBucket = b; if (b > 0){ S.mobileIndex = false; $('#app').classList.remove('ix-mobile-open'); } renderPage(); renderTop(); } else positionNotes(); }, 120); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(positionNotes);
+
+render();
+</script>
+</body>
+</html>
