@@ -118,6 +118,7 @@ kbd{font-family:var(--mono);font-size:10.5px;padding:1px 5px;border:1px solid va
 .sub-h small{font-family:var(--sans);font-style:normal;font-size:11px;color:var(--faint)}
 .sub-h,.sec-h{position:relative}
 .dragging [data-drop="root"]::after{content:'Drop for top level';position:absolute;right:8px;top:50%;transform:translateY(-50%);font-family:var(--sans);font-style:normal;font-size:10.5px;letter-spacing:0;text-transform:none;font-weight:500;color:var(--faint);background:var(--rail);padding:2px 6px;border:1px dashed var(--rule-2);border-radius:5px}
+.dragging [data-drop="root"]>.c,.dragging [data-drop="root"]>small,.dragging [data-drop="root"]>.add{visibility:hidden}
 .dragging [data-drop="root"].over::after{color:var(--ink);border-color:var(--ink);background:var(--ink-softer)}
 .tree{padding-left:32px}
 .kids{margin-left:12px;padding-left:2px;border-left:1px solid var(--rule)}
@@ -1201,7 +1202,7 @@ function renderAssetPage(){
 }
 function bodyHtml(a, notes, isMd, fm){
   const text = contentText(a);
-  const open = notes.find(n => n.res !== 'replaced');
+  const open = notes.find(n => n.res !== 'replaced' && n.res !== 'relinked');
   const dcls = open ? ({open:'d-open', kept:'d-kept', central:'d-drop'})[open.res] : '';
   const centralLines = (isMd ? splitFm(text).body : text).split('\n');
   const ops = open ? diffLines(centralLines, (isMd ? splitFm(open.text).body : open.text).split('\n')) : centralLines.map(t => ({t:'same', text:t}));
