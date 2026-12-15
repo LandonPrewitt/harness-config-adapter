@@ -1,0 +1,133 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  deriveRepoSlug,
+  discoverSkillsInRepo,
+  parseSkillFrontmatter,
+  setRepoSkillEnabled
+} from '../../src/main/sources/gitSources'
+import {
+  createLocalSkill,
+  deleteCanonicalMcp,
+  deleteCentralSkill,
+  ensureCentralRoot,
+  listCentralSkills,
+  readCanonicalMcps,
+  saveCanonicalMcp
+} from '../../src/main/sources/localAssets'
+
+const tempDirs: string[] = []
+
+async function makeTempDir(): Promise<string> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hca-sources-test-'))
+  tempDirs.push(dir)
+  return dir
+}
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+})
+
+describe('gitSources helpers', () => {
+  it('derives clean slugs from HTTPS and SSH git URLs', () => {
+    expect(deriveRepoSlug('https://github.com/anthropics/skills.git')).toBe('anthropics-skills')
+    expect(deriveRepoSlug('git@github.com:OpenAI/codex-skills.git')).toBe('openai-codex-skills')
+    expect(deriveRepoSlug('https://gitlab.com/org/team/my-repo/')).toBe('team-my-repo')
+  })
+
+  it('parses YAML frontmatter from SKILL.md', () => {
+    const md = `---
+name: code-reviewer
+description: "Reviews PRs for security and clarity"
+---
+
+# Instructions
+`
+    expect(parseSkillFrontmatter(md, 'fallback')).toEqual({
+      displayName: 'code-reviewer',
+      description: 'Reviews PRs for security and clarity'
+    })
+  })
+
+  it('discovers nested skills in a repo and toggles linking into central skills/', async () => {
+    const root = await makeTempDir()
+    await ensureCentralRoot(root)
+
+    const repoDir = path.join(root, '.sources', 'sample-repo')
+    const skillDir = path.join(repoDir, 'skills', 'pr-helper')
+    await fs.mkdir(skillDir, { recursive: true })
+    await fs.writeFile(
+      path.join(skillDir, 'SKILL.md'),
+      '---\nname: PR Helper\ndescription: Helps write PRs\n---\n\nBody\n',
+      'utf8'
+    )
+
+    const initial = await discoverSkillsInRepo(root, repoDir, 'sample-repo')
+    expect(initial).toHaveLength(1)
+    expect(initial[0]).toMatchObject({
+      skillName: 'pr-helper',
+      displayName: 'PR Helper',
+      enabled: false
+    })
+
+    const afterEnable = await setRepoSkillEnabled(root, 'sample-repo', 'skills/pr-helper', 'pr-helper', true)
+    expect(afterEnable[0].enabled).toBe(true)
+
+    const centralSkills = await listCentralSkills(root)
+    expect(centralSkills).toHaveLength(1)
+    expect(centralSkills[0].origin).toBe('repo')
+    expect(centralSkills[0].repoSlug).toBe('sample-repo')
+
+    const afterDisable = await setRepoSkillEnabled(root, 'sample-repo', 'skills/pr-helper', 'pr-helper', false)
+    expect(afterDisable[0].enabled).toBe(false)
+    expect(await listCentralSkills(root)).toHaveLength(0)
+  })
+})
+
+describe('localAssets store', () => {
+  it('creates, lists, and deletes local skills', async () => {
+    const root = await makeTempDir()
+    await ensureCentralRoot(root)
+
+    const created = await createLocalSkill(root, {
+      name: 'My Review Skill',
+      description: 'Checks diffs carefully',
+      instructions: '# Steps\n1. Check tests'
+    })
+
+    expect(created.id).toBe('my-review-skill')
+    const listed = await listCentralSkills(root)
+    expect(listed).toHaveLength(1)
+    expect(listed[0].origin).toBe('local')
+
+    await deleteCentralSkill(root, created.id)
+    expect(await listCentralSkills(root)).toHaveLength(0)
+  })
+
+  it('saves, reads, and deletes canonical MCP servers', async () => {
+    const root = await makeTempDir()
+    await ensureCentralRoot(root)
+
+    await saveCanonicalMcp(root, {
+      id: 'github',
+      transport: 'stdio',
+      command: 'npx',
+      args: ['-y', '@modelcontextprotocol/server-github'],
+      env: { GITHUB_TOKEN: 'test' },
+      enabled: true
+    })
+
+    const servers = await readCanonicalMcps(root)
+    expect(servers).toHaveLength(1)
+    expect(servers[0].id).toBe('github')
+    expect(servers[0].command).toBe('npx')
+
+    const afterDelete = await deleteCanonicalMcp(root, 'github')
+    expect(afterDelete).toHaveLength(0)
+  })
+})

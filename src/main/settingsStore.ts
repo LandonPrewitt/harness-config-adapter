@@ -1,0 +1,124 @@
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { app } from 'electron'
+import { getDefaultCentralRoot } from './sources/localAssets'
+import type { AppSettings, CustomHarnessDefinition } from '../shared/ipc'
+
+const SETTINGS_FILENAME = 'adapter-settings.json'
+
+function getSettingsPath(): string {
+  return path.join(app.getPath('userData'), SETTINGS_FILENAME)
+}
+
+function defaultSettings(): AppSettings {
+  return {
+    centralRoot: getDefaultCentralRoot(),
+    isCustomCentralRoot: false,
+    onboardingCompleted: false,
+    autoSyncOnToggle: true,
+    enabledHarnesses: {},
+    customHarnesses: []
+  }
+}
+
+export async function loadSettings(): Promise<AppSettings> {
+  const settingsPath = getSettingsPath()
+  try {
+    const raw = await fs.readFile(settingsPath, 'utf8')
+    const parsed = JSON.parse(raw) as Partial<AppSettings>
+    const defaultRoot = getDefaultCentralRoot()
+    const centralRoot = parsed.centralRoot?.trim() || defaultRoot
+    return {
+      centralRoot,
+      isCustomCentralRoot:
+        path.resolve(centralRoot).toLowerCase() !== path.resolve(defaultRoot).toLowerCase(),
+      onboardingCompleted: Boolean(parsed.onboardingCompleted),
+      autoSyncOnToggle: parsed.autoSyncOnToggle ?? true,
+      enabledHarnesses: parsed.enabledHarnesses ?? {},
+      customHarnesses: parsed.customHarnesses ?? []
+    }
+  } catch {
+    return defaultSettings()
+  }
+}
+
+export async function saveSettings(settings: AppSettings): Promise<AppSettings> {
+  const settingsPath = getSettingsPath()
+  await fs.mkdir(path.dirname(settingsPath), { recursive: true })
+  await fs.writeFile(settingsPath, JSON.stringify(settings, null, 2) + '\n', 'utf8')
+  return settings
+}
+
+export async function updateCentralRootSetting(newRoot: string | null): Promise<AppSettings> {
+  const current = await loadSettings()
+  const defaultRoot = getDefaultCentralRoot()
+  const resolved = newRoot?.trim() ? path.resolve(newRoot.trim()) : defaultRoot
+  const next: AppSettings = {
+    ...current,
+    centralRoot: resolved,
+    isCustomCentralRoot:
+      path.resolve(resolved).toLowerCase() !== path.resolve(defaultRoot).toLowerCase()
+  }
+  return saveSettings(next)
+}
+
+export async function setAutoSyncOnToggleSetting(enabled: boolean): Promise<AppSettings> {
+  const current = await loadSettings()
+  return saveSettings({ ...current, autoSyncOnToggle: enabled })
+}
+
+export async function setHarnessEnabledSetting(
+  harnessId: string,
+  enabled: boolean
+): Promise<AppSettings> {
+  const current = await loadSettings()
+  return saveSettings({
+    ...current,
+    enabledHarnesses: {
+      ...current.enabledHarnesses,
+      [harnessId]: enabled
+    }
+  })
+}
+
+export async function addCustomHarnessSetting(
+  def: Omit<CustomHarnessDefinition, 'id'>
+): Promise<AppSettings> {
+  const current = await loadSettings()
+  const slug = def.name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  const id = `custom-${slug || Date.now()}`
+  const entry: CustomHarnessDefinition = {
+    id,
+    name: def.name.trim(),
+    skillsPath: path.resolve(def.skillsPath.trim()),
+    mcpConfigPath: def.mcpConfigPath?.trim() ? path.resolve(def.mcpConfigPath.trim()) : undefined,
+    mcpFormat: def.mcpFormat ?? (def.mcpConfigPath?.trim() ? 'mcpServers-json' : 'none'),
+    instructionsPath: def.instructionsPath?.trim()
+      ? path.resolve(def.instructionsPath.trim())
+      : undefined
+  }
+  const filtered = current.customHarnesses.filter((h) => h.id !== id)
+  return saveSettings({
+    ...current,
+    customHarnesses: [...filtered, entry],
+    enabledHarnesses: {
+      ...current.enabledHarnesses,
+      [id]: true
+    }
+  })
+}
+
+export async function removeCustomHarnessSetting(harnessId: string): Promise<AppSettings> {
+  const current = await loadSettings()
+  const nextEnabled = { ...current.enabledHarnesses }
+  delete nextEnabled[harnessId]
+  return saveSettings({
+    ...current,
+    customHarnesses: current.customHarnesses.filter((h) => h.id !== harnessId),
+    enabledHarnesses: nextEnabled
+  })
+}

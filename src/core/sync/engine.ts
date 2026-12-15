@@ -1,0 +1,145 @@
+import { randomUUID } from 'node:crypto'
+import path from 'node:path'
+import type {
+  AppSettings, ConflictResolutionAction, SyncApplyResult, SyncPlanPreview
+} from '../../shared/ipc'
+import { linkSkill, resolveSkill } from '../linking'
+import { removeDisabled } from '../linking/disabled'
+import { digest } from '../state/store'
+import { inspect, type Work } from './inspect'
+import { commitBlock } from './instructions'
+import { commitMcp } from './mcp'
+
+// The desktop app has one active preview. Never accept a path or plan body from IPC.
+let preview: { id: string; settings: string; signatures: Map<string, string> } | undefined
+let conflicts = new Map<string, string>()
+let pending = Promise.resolve()
+function serialized<T>(operation: () => Promise<T>) {
+  const result = pending.then(operation)
+  pending = result.then(() => {}, () => {})
+  return result
+}
+
+async function snapshot(settings: AppSettings) {
+  const result = await inspect(settings)
+  conflicts = new Map(result.scan.conflicts.map(c => [c.id, result.work.get(c.id)!.signature]))
+  return result
+}
+
+export function runScan(settings: AppSettings) {
+  return serialized(async () => (await snapshot(settings)).scan)
+}
+
+export function runPlanSync(settings: AppSettings): Promise<SyncPlanPreview> {
+  return serialized(async () => {
+    const { work, items, scan } = await snapshot(settings)
+    const planId = randomUUID()
+    preview = { id: planId, settings: digest(settings),
+      signatures: new Map(Array.from(work, ([id, row]) => [id, row.signature])) }
+    return {
+      planId, createdAt: new Date().toISOString(), items, conflicts: scan.conflicts,
+      summary: {
+        toCreate: items.filter(i => i.action === 'create').length,
+        toUpdate: items.filter(i => i.action === 'update' || i.action === 'remove').length,
+        unchanged: items.filter(i => i.action === 'unchanged').length,
+        conflicts: scan.conflicts.length
+      }
+    }
+  })
+}
+
+async function commit(root: string, row: Work, managed?: string,
+  resolution?: { backup: string; action: 'adopt' | 'backup-and-replace' }
+): Promise<{ fingerprint: string; warning?: string }> {
+  const { item, block, entry, harness, fingerprint } = row
+  if (block) {
+    if (resolution?.action === 'adopt') throw new Error('Edit individual instruction modules to adopt local text.')
+    return commitBlock(root, item.targetPath, block, resolution?.backup)
+  }
+  if (entry) {
+    return { fingerprint: await commitMcp(root, harness, entry, fingerprint,
+      resolution && { backup: resolution.backup, adopt: resolution.action === 'adopt' }) }
+  }
+  if (item.kind !== 'skill') throw new Error('Unsupported sync operation')
+  if (item.action === 'remove' && managed) {
+    await removeDisabled(root, item.assetId, item.targetPath, managed)
+    return { fingerprint: 'missing' }
+  }
+  if (resolution) return resolveSkill(item.sourcePath!, item.targetPath, resolution.backup, resolution.action)
+  return linkSkill(item.sourcePath!, item.targetPath, managed)
+}
+
+export function runApplySync(settings: AppSettings, planId: string): Promise<SyncApplyResult> {
+  return serialized(async () => {
+    const plan = preview
+    if (!plan || plan.id !== planId || plan.settings !== digest(settings)) {
+      throw new Error('Sync preview expired or settings changed. Preview again.')
+    }
+    preview = undefined
+    const { work, state, scan } = await snapshot(settings)
+    const result: SyncApplyResult = {
+      planId, applied: 0, unchanged: 0, conflicts: scan.conflicts, errors: [], warnings: []
+    }
+    for (const [id, signature] of plan.signatures) {
+      const row = work.get(id)
+      if (row?.item.action === 'conflict') continue
+      if (!row || signature !== row.signature) {
+        result.errors.push({ itemId: id, message: 'Item changed since preview. Preview again.' })
+        continue
+      }
+      const { item, harness } = row
+      if (item.action === 'unchanged') {
+        result.unchanged++
+        continue
+      }
+      if (item.action === 'skip') {
+        result.warnings.push([harness.name, item.assetId, item.reason].join(' — '))
+        continue
+      }
+      try {
+        const saved = await commit(settings.centralRoot, row, state.entries[id]?.managed)
+        if (saved.warning) result.warnings.push(saved.warning)
+        if (item.action === 'remove') delete state.entries[id]
+        else state.entries[id] = { managed: saved.fingerprint }
+        result.applied++
+      } catch (error) {
+        result.errors.push({ itemId: id, message: error instanceof Error ? error.message : String(error) })
+      }
+    }
+    if (result.applied) await state.save()
+    return result
+  })
+}
+
+export function runResolveConflict(
+  settings: AppSettings, conflictId: string, action: ConflictResolutionAction
+): Promise<{ ok: boolean; message: string; backupPath?: string }> {
+  return serialized(async () => {
+    const expected = conflicts.get(conflictId)
+    const { state, work } = await inspect(settings)
+    const row = work.get(conflictId)
+    if (!row || row.item.action !== 'conflict' || row.signature !== expected) {
+      throw new Error('Conflict changed or expired. Scan again.')
+    }
+    const { item, harness, entry, fingerprint } = row
+    let backupPath: string | undefined
+    let message = 'Kept the local version.'
+    if (action === 'ignore') {
+      state.entries[conflictId] = { ignored: fingerprint }
+    } else if (action === 'adopt' || action === 'backup-and-replace') {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-') + '-' + randomUUID()
+      const folder = harness.id.replace(/[^a-zA-Z0-9_-]/g, '_')
+      backupPath = path.join(settings.centralRoot, '.backups', stamp, folder,
+        entry ? path.basename(action === 'adopt' ? item.sourcePath! : item.targetPath) : item.assetId)
+      const saved = await commit(settings.centralRoot, row, undefined, { backup: backupPath, action })
+      if (saved.fingerprint === 'missing') delete state.entries[conflictId]
+      else state.entries[conflictId] = { managed: saved.fingerprint }
+      message = action === 'adopt' ? 'Adopted the local version.' : 'Backed up and replaced the local version.'
+      if (saved.warning) message += ' ' + saved.warning
+    } else throw new Error('Unknown conflict action')
+    await state.save()
+    conflicts.delete(conflictId)
+    preview = undefined
+    return { ok: true, message, backupPath }
+  })
+}

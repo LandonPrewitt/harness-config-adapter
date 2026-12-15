@@ -1,0 +1,278 @@
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import path from 'node:path'
+import {
+  addCustomHarnessSetting,
+  loadSettings,
+  removeCustomHarnessSetting,
+  saveSettings,
+  setAutoSyncOnToggleSetting,
+  setHarnessEnabledSetting,
+  updateCentralRootSetting
+} from './settingsStore'
+import {
+  runApplySync,
+  runPlanSync,
+  runResolveConflict,
+  runScan
+} from './syncBridge'
+import {
+  discoverExternalAssets,
+  importDiscoveredAsset,
+  replaceDuplicateAsset
+} from './sources/discoveredAssets'
+import {
+  cloneRepository,
+  fetchAndPullRepository,
+  listRepositories,
+  removeRepository,
+  setRepoSkillEnabled
+} from './sources/gitSources'
+import {
+  createInstruction,
+  deleteInstruction,
+  listInstructions,
+  readInstruction,
+  saveInstruction,
+  setInstructionEnabled
+} from './sources/instructionsStore'
+import {
+  createLocalSkill,
+  deleteCanonicalMcp,
+  deleteCentralSkill,
+  ensureCentralRoot,
+  listDisabledSkills,
+  readSkillMarkdown,
+  saveCanonicalMcp,
+  saveSkillMarkdown,
+  setSkillEnabled
+} from './sources/localAssets'
+import type {
+  CanonicalMcpEntry,
+  ConflictResolutionAction,
+  CustomHarnessDefinition,
+  TransferMode
+} from '../shared/ipc'
+
+let mainWindow: BrowserWindow | null = null
+
+function createWindow(): void {
+  mainWindow = new BrowserWindow({
+    width: 1240,
+    height: 820,
+    minWidth: 960,
+    minHeight: 640,
+    backgroundColor: '#0b0e14',
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    title: 'Harness Config Adapter',
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false
+    }
+  })
+
+  if (process.env.ELECTRON_RENDERER_URL) {
+    void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
+  } else {
+    void mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
+  }
+}
+
+function registerIpcHandlers(): void {
+  // Settings & onboarding
+  ipcMain.handle('settings:get', async () => loadSettings())
+
+  ipcMain.handle('settings:updateCentralRoot', async (_e, newRoot: string | null) => {
+    const updated = await updateCentralRootSetting(newRoot)
+    await ensureCentralRoot(updated.centralRoot)
+    return updated
+  })
+
+  ipcMain.handle('settings:pickDirectory', async () => {
+    const result = await dialog.showOpenDialog({
+      properties: ['openDirectory', 'createDirectory']
+    })
+    return result.canceled ? null : (result.filePaths[0] ?? null)
+  })
+
+  ipcMain.handle('settings:completeOnboarding', async () => {
+    const current = await loadSettings()
+    await ensureCentralRoot(current.centralRoot)
+    return saveSettings({ ...current, onboardingCompleted: true })
+  })
+
+  ipcMain.handle('settings:setAutoSyncOnToggle', async (_e, enabled: boolean) => {
+    return setAutoSyncOnToggleSetting(enabled)
+  })
+
+  ipcMain.handle('settings:setHarnessEnabled', async (_e, harnessId: string, enabled: boolean) => {
+    return setHarnessEnabledSetting(harnessId, enabled)
+  })
+
+  ipcMain.handle(
+    'settings:addCustomHarness',
+    async (_e, def: Omit<CustomHarnessDefinition, 'id'>) => {
+      return addCustomHarnessSetting(def)
+    }
+  )
+
+  ipcMain.handle('settings:removeCustomHarness', async (_e, harnessId: string) => {
+    return removeCustomHarnessSetting(harnessId)
+  })
+
+  ipcMain.handle('system:openPath', async (_e, targetPath: string) => {
+    await shell.openPath(targetPath)
+  })
+
+  // Core sync engine
+  ipcMain.handle('sync:scan', async () => {
+    const settings = await loadSettings()
+    const scan = await runScan(settings)
+    const [discoveredAssets, disabledSkills, instructions] = await Promise.all([
+      discoverExternalAssets(scan),
+      listDisabledSkills(settings.centralRoot),
+      listInstructions(settings.centralRoot)
+    ])
+    return { ...scan, discoveredAssets, disabledSkills, instructions }
+  })
+
+  ipcMain.handle('sync:plan', async () => {
+    const settings = await loadSettings()
+    return runPlanSync(settings)
+  })
+
+  ipcMain.handle('sync:apply', async (_e, planId: string) => {
+    const settings = await loadSettings()
+    return runApplySync(settings, planId)
+  })
+
+  ipcMain.handle(
+    'sync:resolveConflict',
+    async (_e, conflictId: string, action: ConflictResolutionAction) => {
+      const settings = await loadSettings()
+      return runResolveConflict(settings, conflictId, action)
+    }
+  )
+
+  // Local skills & canonical MCPs
+  ipcMain.handle('assets:importDiscovered', async (_e, assetId: string, mode?: TransferMode) => {
+    const settings = await loadSettings()
+    return importDiscoveredAsset(settings.centralRoot, assetId, mode)
+  })
+
+  ipcMain.handle('assets:replaceDuplicate', async (_e, assetId: string) => {
+    const settings = await loadSettings()
+    return replaceDuplicateAsset(settings, assetId)
+  })
+
+  ipcMain.handle(
+    'skills:create',
+    async (_e, input: { name: string; description: string; instructions: string }) => {
+      const settings = await loadSettings()
+      return createLocalSkill(settings.centralRoot, input)
+    }
+  )
+
+  ipcMain.handle('skills:read', async (_e, skillId: string) => {
+    const settings = await loadSettings()
+    return readSkillMarkdown(settings.centralRoot, skillId)
+  })
+
+  ipcMain.handle('skills:save', async (_e, skillId: string, content: string) => {
+    const settings = await loadSettings()
+    return saveSkillMarkdown(settings.centralRoot, skillId, content)
+  })
+
+  ipcMain.handle('skills:setEnabled', async (_e, skillId: string, enabled: boolean) => {
+    const settings = await loadSettings()
+    return setSkillEnabled(settings.centralRoot, skillId, enabled)
+  })
+
+  ipcMain.handle('skills:delete', async (_e, skillId: string) => {
+    const settings = await loadSettings()
+    return deleteCentralSkill(settings.centralRoot, skillId)
+  })
+
+  // Modular global instructions
+  ipcMain.handle('instructions:create', async (_e, input: { name: string; content: string }) => {
+    const settings = await loadSettings()
+    return createInstruction(settings.centralRoot, input)
+  })
+
+  ipcMain.handle('instructions:read', async (_e, instructionId: string) => {
+    const settings = await loadSettings()
+    return readInstruction(settings.centralRoot, instructionId)
+  })
+
+  ipcMain.handle('instructions:save', async (_e, instructionId: string, content: string) => {
+    const settings = await loadSettings()
+    return saveInstruction(settings.centralRoot, instructionId, content)
+  })
+
+  ipcMain.handle('instructions:setEnabled', async (_e, instructionId: string, enabled: boolean) => {
+    const settings = await loadSettings()
+    return setInstructionEnabled(settings.centralRoot, instructionId, enabled)
+  })
+
+  ipcMain.handle('instructions:delete', async (_e, instructionId: string) => {
+    const settings = await loadSettings()
+    return deleteInstruction(settings.centralRoot, instructionId)
+  })
+
+  ipcMain.handle('mcps:save', async (_e, entry: CanonicalMcpEntry) => {
+    const settings = await loadSettings()
+    return saveCanonicalMcp(settings.centralRoot, entry)
+  })
+
+  ipcMain.handle('mcps:delete', async (_e, serverId: string) => {
+    const settings = await loadSettings()
+    return deleteCanonicalMcp(settings.centralRoot, serverId)
+  })
+
+  // Git .sources/ repo manager
+  ipcMain.handle('repos:list', async () => {
+    const settings = await loadSettings()
+    return listRepositories(settings.centralRoot)
+  })
+
+  ipcMain.handle('repos:clone', async (_e, repoUrl: string, customSlug?: string) => {
+    const settings = await loadSettings()
+    return cloneRepository(settings.centralRoot, repoUrl, customSlug)
+  })
+
+  ipcMain.handle('repos:pull', async (_e, slug: string) => {
+    const settings = await loadSettings()
+    return fetchAndPullRepository(settings.centralRoot, slug)
+  })
+
+  ipcMain.handle(
+    'repos:setSkillEnabled',
+    async (_e, slug: string, relativePath: string, skillName: string, enabled: boolean) => {
+      const settings = await loadSettings()
+      return setRepoSkillEnabled(settings.centralRoot, slug, relativePath, skillName, enabled)
+    }
+  )
+
+  ipcMain.handle('repos:remove', async (_e, slug: string) => {
+    const settings = await loadSettings()
+    return removeRepository(settings.centralRoot, slug)
+  })
+}
+
+app.whenReady().then(() => {
+  registerIpcHandlers()
+  createWindow()
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow()
+    }
+  })
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit()
+  }
+})

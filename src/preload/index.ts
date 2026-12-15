@@ -1,0 +1,65 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type {
+  AdapterApi,
+  CanonicalMcpEntry,
+  ConflictResolutionAction,
+  CustomHarnessDefinition,
+  TransferMode
+} from '../shared/ipc'
+
+const api: AdapterApi = {
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  updateCentralRoot: (newRoot: string | null) =>
+    ipcRenderer.invoke('settings:updateCentralRoot', newRoot),
+  pickDirectory: () => ipcRenderer.invoke('settings:pickDirectory'),
+  completeOnboarding: () => ipcRenderer.invoke('settings:completeOnboarding'),
+  setAutoSyncOnToggle: (enabled: boolean) =>
+    ipcRenderer.invoke('settings:setAutoSyncOnToggle', enabled),
+  setHarnessEnabled: (harnessId: string, enabled: boolean) =>
+    ipcRenderer.invoke('settings:setHarnessEnabled', harnessId, enabled),
+  addCustomHarness: (def: Omit<CustomHarnessDefinition, 'id'>) =>
+    ipcRenderer.invoke('settings:addCustomHarness', def),
+  removeCustomHarness: (harnessId: string) =>
+    ipcRenderer.invoke('settings:removeCustomHarness', harnessId),
+  openPathInExplorer: (targetPath: string) =>
+    ipcRenderer.invoke('system:openPath', targetPath),
+
+  scan: () => ipcRenderer.invoke('sync:scan'),
+  planSync: () => ipcRenderer.invoke('sync:plan'),
+  applySync: (planId: string) => ipcRenderer.invoke('sync:apply', planId),
+  resolveConflict: (conflictId: string, action: ConflictResolutionAction) =>
+    ipcRenderer.invoke('sync:resolveConflict', conflictId, action),
+
+  importDiscoveredAsset: (assetId: string, mode?: TransferMode) =>
+    ipcRenderer.invoke('assets:importDiscovered', assetId, mode),
+  replaceDuplicateAsset: (assetId: string) =>
+    ipcRenderer.invoke('assets:replaceDuplicate', assetId),
+  createSkill: (input) => ipcRenderer.invoke('skills:create', input),
+  readSkill: (skillId: string) => ipcRenderer.invoke('skills:read', skillId),
+  saveSkill: (skillId: string, content: string) =>
+    ipcRenderer.invoke('skills:save', skillId, content),
+  setSkillEnabled: (skillId: string, enabled: boolean) =>
+    ipcRenderer.invoke('skills:setEnabled', skillId, enabled),
+  deleteSkill: (skillId: string) => ipcRenderer.invoke('skills:delete', skillId),
+  createInstruction: (input) => ipcRenderer.invoke('instructions:create', input),
+  readInstruction: (instructionId: string) =>
+    ipcRenderer.invoke('instructions:read', instructionId),
+  saveInstruction: (instructionId: string, content: string) =>
+    ipcRenderer.invoke('instructions:save', instructionId, content),
+  setInstructionEnabled: (instructionId: string, enabled: boolean) =>
+    ipcRenderer.invoke('instructions:setEnabled', instructionId, enabled),
+  deleteInstruction: (instructionId: string) =>
+    ipcRenderer.invoke('instructions:delete', instructionId),
+  saveMcp: (entry: CanonicalMcpEntry) => ipcRenderer.invoke('mcps:save', entry),
+  deleteMcp: (serverId: string) => ipcRenderer.invoke('mcps:delete', serverId),
+
+  listRepos: () => ipcRenderer.invoke('repos:list'),
+  cloneRepo: (repoUrl: string, customSlug?: string) =>
+    ipcRenderer.invoke('repos:clone', repoUrl, customSlug),
+  pullRepo: (slug: string) => ipcRenderer.invoke('repos:pull', slug),
+  setRepoSkillEnabled: (slug, relativePath, skillName, enabled) =>
+    ipcRenderer.invoke('repos:setSkillEnabled', slug, relativePath, skillName, enabled),
+  removeRepo: (slug: string) => ipcRenderer.invoke('repos:remove', slug)
+}
+
+contextBridge.exposeInMainWorld('api', api)

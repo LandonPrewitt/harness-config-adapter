@@ -1,0 +1,210 @@
+import type {
+  ClonedSourceRepo,
+  DiscoveredRepoSkill,
+  RepoPullResult
+} from '../main/sources/gitSources'
+import type { CanonicalMcpEntry, CentralSkillSummary } from '../main/sources/localAssets'
+
+export type {
+  ClonedSourceRepo,
+  DiscoveredRepoSkill,
+  RepoPullResult,
+  CanonicalMcpEntry,
+  CentralSkillSummary
+}
+
+export type HarnessCategory = 'cli' | 'ide' | 'extension' | 'custom'
+export type McpFormatKind =
+  | 'mcpServers-json'
+  | 'vscode-servers-json'
+  | 'opencode-mcp-json'
+  | 'zed-context-servers-json'
+  | 'codex-toml'
+  | 'goose-yaml'
+  | 'kilo-jsonc'
+  | 'none'
+
+export interface CustomHarnessDefinition {
+  id: string
+  name: string
+  skillsPath: string
+  mcpConfigPath?: string
+  mcpFormat?: McpFormatKind
+  instructionsPath?: string
+}
+
+export interface AppSettings {
+  centralRoot: string
+  isCustomCentralRoot: boolean
+  onboardingCompleted: boolean
+  autoSyncOnToggle?: boolean
+  enabledHarnesses: Record<string, boolean>
+  customHarnesses: CustomHarnessDefinition[]
+}
+
+export interface HarnessStatus {
+  id: string
+  name: string
+  category: HarnessCategory
+  detected: boolean
+  enabled: boolean
+  skillsPath: string
+  mcpConfigPath?: string
+  mcpFormat: McpFormatKind
+  instructionsPath?: string
+  usesNativeAgentsDir: boolean
+  existingSkillCount: number
+  existingMcpCount: number
+  syncedSkillCount: number
+  conflictCount: number
+  isCustom?: boolean
+}
+
+export type SyncItemKind = 'skill' | 'mcp' | 'instruction'
+export type DiscoveredAssetKind = 'skill' | 'mcp' | 'instruction' | 'plugin'
+export type SyncItemAction = 'create' | 'update' | 'unchanged' | 'conflict' | 'remove' | 'skip'
+export type ConflictResolutionAction = 'backup-and-replace' | 'adopt' | 'ignore'
+export type TransferMode = 'move-and-link' | 'copy-keep-original'
+
+export interface InstructionFileSummary {
+  id: string
+  filename: string
+  title: string
+  enabled: boolean
+  filePath: string
+}
+
+export interface DiscoveredHarnessAsset {
+  id: string
+  harnessId: string
+  harnessName: string
+  kind: DiscoveredAssetKind
+  assetId: string
+  displayName: string
+  description: string
+  sourcePath: string
+  alreadyInCentral: boolean
+  isSymlink: boolean
+  detail?: string
+  canImport: boolean
+  canReplace?: boolean
+  conflictId?: string
+  duplicateHarnesses?: string[]
+}
+
+export interface SyncPlanItem {
+  id: string
+  harnessId: string
+  harnessName: string
+  kind: SyncItemKind
+  assetId: string
+  action: SyncItemAction
+  reason: string
+  targetPath: string
+  sourcePath?: string
+}
+
+export interface ConflictItem {
+  id: string
+  harnessId: string
+  harnessName: string
+  kind: SyncItemKind
+  assetId: string
+  targetPath: string
+  reason: string
+}
+
+export interface ScanResult {
+  centralRoot: string
+  platform: NodeJS.Platform
+  harnesses: HarnessStatus[]
+  skills: CentralSkillSummary[]
+  disabledSkills?: CentralSkillSummary[]
+  instructions?: InstructionFileSummary[]
+  mcps: CanonicalMcpEntry[]
+  repos: ClonedSourceRepo[]
+  conflicts: ConflictItem[]
+  discoveredAssets?: DiscoveredHarnessAsset[]
+  scannedAt: string
+}
+
+export interface SyncPlanPreview {
+  planId: string
+  createdAt: string
+  items: SyncPlanItem[]
+  conflicts: ConflictItem[]
+  summary: {
+    toCreate: number
+    toUpdate: number
+    unchanged: number
+    conflicts: number
+  }
+}
+
+export interface SyncApplyResult {
+  planId: string
+  applied: number
+  unchanged: number
+  conflicts: ConflictItem[]
+  errors: Array<{ itemId: string; message: string }>
+  warnings: string[]
+}
+
+export interface AdapterApi {
+  // Settings & onboarding
+  getSettings: () => Promise<AppSettings>
+  updateCentralRoot: (newRoot: string | null) => Promise<AppSettings>
+  pickDirectory: () => Promise<string | null>
+  completeOnboarding: () => Promise<AppSettings>
+  setAutoSyncOnToggle: (enabled: boolean) => Promise<AppSettings>
+  setHarnessEnabled: (harnessId: string, enabled: boolean) => Promise<AppSettings>
+  addCustomHarness: (def: Omit<CustomHarnessDefinition, 'id'>) => Promise<AppSettings>
+  removeCustomHarness: (harnessId: string) => Promise<AppSettings>
+  openPathInExplorer: (targetPath: string) => Promise<void>
+
+  // Core sync engine (aligned with Astra's IPC contract)
+  scan: () => Promise<ScanResult>
+  planSync: () => Promise<SyncPlanPreview>
+  applySync: (planId: string) => Promise<SyncApplyResult>
+  resolveConflict: (
+    conflictId: string,
+    action: ConflictResolutionAction
+  ) => Promise<{ ok: boolean; message: string; backupPath?: string }>
+
+  // Local skills & canonical MCPs
+  importDiscoveredAsset: (
+    assetId: string,
+    mode?: TransferMode
+  ) => Promise<{ ok: boolean; message: string }>
+  replaceDuplicateAsset: (
+    assetId: string
+  ) => Promise<{ ok: boolean; message: string; backupPath?: string }>
+  createSkill: (input: {
+    name: string
+    description: string
+    instructions: string
+  }) => Promise<CentralSkillSummary>
+  readSkill: (skillId: string) => Promise<string>
+  saveSkill: (skillId: string, content: string) => Promise<void>
+  setSkillEnabled: (skillId: string, enabled: boolean) => Promise<void>
+  deleteSkill: (skillId: string) => Promise<void>
+  createInstruction: (input: { name: string; content: string }) => Promise<InstructionFileSummary>
+  readInstruction: (instructionId: string) => Promise<string>
+  saveInstruction: (instructionId: string, content: string) => Promise<void>
+  setInstructionEnabled: (instructionId: string, enabled: boolean) => Promise<void>
+  deleteInstruction: (instructionId: string) => Promise<void>
+  saveMcp: (entry: CanonicalMcpEntry) => Promise<CanonicalMcpEntry[]>
+  deleteMcp: (serverId: string) => Promise<CanonicalMcpEntry[]>
+
+  // Git .sources/ repo manager
+  listRepos: () => Promise<ClonedSourceRepo[]>
+  cloneRepo: (repoUrl: string, customSlug?: string) => Promise<ClonedSourceRepo>
+  pullRepo: (slug: string) => Promise<RepoPullResult>
+  setRepoSkillEnabled: (
+    slug: string,
+    relativePath: string,
+    skillName: string,
+    enabled: boolean
+  ) => Promise<DiscoveredRepoSkill[]>
+  removeRepo: (slug: string) => Promise<void>
+}

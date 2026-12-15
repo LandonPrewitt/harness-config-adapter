@@ -1,0 +1,506 @@
+import crypto from 'node:crypto'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { readServers } from '../../core/formats'
+import { fromNative } from '../../core/harnesses/mcp'
+import { linkSkill, resolveSkill } from '../../core/linking'
+import { runResolveConflict } from '../../core'
+import { parseSkillFrontmatter } from './gitSources'
+import { readCanonicalMcps, saveCanonicalMcp } from './localAssets'
+import type {
+  AppSettings,
+  DiscoveredHarnessAsset,
+  HarnessStatus,
+  ScanResult,
+  TransferMode
+} from '../../shared/ipc'
+
+interface StoredDiscoveredAsset {
+  dto: DiscoveredHarnessAsset
+  harness: HarnessStatus
+  rawMcpValue?: unknown
+}
+
+const discoveredCache = new Map<string, StoredDiscoveredAsset>()
+
+function makeAssetId(parts: string[]): string {
+  return crypto.createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 16)
+}
+
+async function safeRealpath(p: string): Promise<string> {
+  return fs.realpath(p).catch(() => path.resolve(p))
+}
+
+function isInsideDir(childPath: string, parentDir: string): boolean {
+  const rel = path.relative(path.resolve(parentDir).toLowerCase(), path.resolve(childPath).toLowerCase())
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
+}
+
+export async function discoverExternalAssets(scan: ScanResult): Promise<DiscoveredHarnessAsset[]> {
+  discoveredCache.clear()
+  const results: DiscoveredHarnessAsset[] = []
+
+  const centralSkillsReal = await safeRealpath(path.join(scan.centralRoot, 'skills'))
+  const centralSkillIds = new Set(scan.skills.map((s) => s.id.toLowerCase()))
+  const centralMcpIds = new Set(scan.mcps.map((m) => m.id))
+  const centralInstructionFiles = new Set<string>()
+  for (const dir of [
+    path.join(scan.centralRoot, 'instructions'),
+    path.join(scan.centralRoot, '.disabled', 'instructions')
+  ]) {
+    const files = await fs.readdir(dir).catch(() => [] as string[])
+    for (const f of files) {
+      if (f.toLowerCase().endsWith('.md')) centralInstructionFiles.add(f.toLowerCase())
+    }
+  }
+
+  const targetHarnesses = scan.harnesses.filter((h) => h.detected || h.enabled)
+
+  for (const harness of targetHarnesses) {
+    // 1. Discover pre-existing skills outside the central store
+    const harnessSkillsReal = await safeRealpath(harness.skillsPath)
+    if (!isInsideDir(harnessSkillsReal, centralSkillsReal)) {
+      const entries = await fs.readdir(harness.skillsPath, { withFileTypes: true }).catch(() => [])
+      for (const entry of entries) {
+        if (entry.name.startsWith('.')) continue
+        const fullPath = path.join(harness.skillsPath, entry.name)
+        const stat = await fs.lstat(fullPath).catch(() => null)
+        if (!stat) continue
+
+        const isSymlink = stat.isSymbolicLink()
+        if (isSymlink) {
+          const targetReal = await safeRealpath(fullPath)
+          if (isInsideDir(targetReal, centralSkillsReal)) {
+            // Already linked to central store — not an external unmanaged skill
+            continue
+          }
+        } else if (!stat.isDirectory() && !entry.name.toLowerCase().endsWith('.md')) {
+          continue
+        }
+
+        let displayName = entry.name
+        let description = ''
+        if (stat.isDirectory() || isSymlink) {
+          const skillMd = await fs
+            .readFile(path.join(fullPath, 'SKILL.md'), 'utf8')
+            .catch(() => '')
+          if (skillMd) {
+            const parsed = parseSkillFrontmatter(skillMd, entry.name)
+            displayName = parsed.displayName
+            description = parsed.description
+          }
+        }
+
+        const alreadyInCentral = centralSkillIds.has(entry.name.toLowerCase())
+        const matchingConflict = scan.conflicts.find(
+          (c) =>
+            c.harnessId === harness.id &&
+            c.kind === 'skill' &&
+            c.assetId.toLowerCase() === entry.name.toLowerCase()
+        )
+        const id = makeAssetId([harness.id, 'skill', entry.name, fullPath])
+        const dto: DiscoveredHarnessAsset = {
+          id,
+          harnessId: harness.id,
+          harnessName: harness.name,
+          kind: 'skill',
+          assetId: entry.name,
+          displayName,
+          description:
+            description ||
+            (isSymlink
+              ? 'External symlink (outside central store)'
+              : 'Pre-existing local skill'),
+          sourcePath: fullPath,
+          alreadyInCentral,
+          isSymlink,
+          canImport: !isSymlink && !alreadyInCentral,
+          canReplace: alreadyInCentral,
+          conflictId: matchingConflict?.id
+        }
+        results.push(dto)
+        discoveredCache.set(id, { dto, harness })
+      }
+    }
+
+    // 2. Discover pre-existing or duplicate MCP servers in harness configs
+    if (harness.mcpConfigPath && harness.mcpFormat !== 'none') {
+      const rawText = await fs.readFile(harness.mcpConfigPath, 'utf8').catch(() => null)
+      if (rawText !== null) {
+        try {
+          const servers = readServers(harness.mcpFormat, rawText)
+          for (const [serverId, rawVal] of Object.entries(servers)) {
+            const inCentral = centralMcpIds.has(serverId)
+            const matchingConflict = scan.conflicts.find(
+              (c) => c.harnessId === harness.id && c.kind === 'mcp' && c.assetId === serverId
+            )
+            // If it's already in central and NOT conflicting, it's cleanly synced — skip
+            if (inCentral && !matchingConflict) continue
+
+            let detail = ''
+            let canImport = false
+            try {
+              const canonical = fromNative(harness.mcpFormat, serverId, rawVal)
+              detail =
+                canonical.transport === 'stdio'
+                  ? `${canonical.command ?? ''} ${(canonical.args ?? []).join(' ')}`.trim()
+                  : canonical.url ?? ''
+              canImport = !inCentral
+            } catch (err: unknown) {
+              detail = err instanceof Error ? err.message : 'Custom MCP format'
+            }
+
+            const id = makeAssetId([harness.id, 'mcp', serverId, harness.mcpConfigPath])
+            const dto: DiscoveredHarnessAsset = {
+              id,
+              harnessId: harness.id,
+              harnessName: harness.name,
+              kind: 'mcp',
+              assetId: serverId,
+              displayName: serverId,
+              description: inCentral
+                ? `Duplicate entry in ${path.basename(harness.mcpConfigPath)}`
+                : `Configured in ${path.basename(harness.mcpConfigPath)}`,
+              sourcePath: harness.mcpConfigPath,
+              alreadyInCentral: inCentral,
+              isSymlink: false,
+              detail,
+              canImport,
+              canReplace: inCentral && Boolean(matchingConflict),
+              conflictId: matchingConflict?.id
+            }
+            results.push(dto)
+            discoveredCache.set(id, { dto, harness, rawMcpValue: rawVal })
+          }
+        } catch {
+          // Unparseable harness config — skip discovery silently
+        }
+      }
+    }
+
+    // 3. Discover pre-existing instruction files (both <harness>/instructions/*.md and global instructionsPath)
+    const harnessParentDir = path.dirname(harness.skillsPath)
+    const seenInstructionPaths = new Set<string>()
+    const instructionsDir = path.join(harnessParentDir, 'instructions')
+    const instrEntries = await fs.readdir(instructionsDir, { withFileTypes: true }).catch(() => [])
+    for (const entry of instrEntries) {
+      if (!entry.isFile() || entry.name.startsWith('.') || !entry.name.toLowerCase().endsWith('.md')) {
+        continue
+      }
+      const fullPath = path.join(instructionsDir, entry.name)
+      seenInstructionPaths.add(path.resolve(fullPath).toLowerCase())
+      const content = await fs.readFile(fullPath, 'utf8').catch(() => '')
+      const heading = content.match(/^#\s+(.+)$/m)?.[1]?.trim()
+      const alreadyInCentral = centralInstructionFiles.has(entry.name.toLowerCase())
+      const id = makeAssetId([harness.id, 'instruction', entry.name, fullPath])
+      const dto: DiscoveredHarnessAsset = {
+        id,
+        harnessId: harness.id,
+        harnessName: harness.name,
+        kind: 'instruction',
+        assetId: entry.name,
+        displayName: heading || entry.name.replace(/\.md$/i, ''),
+        description: `Instruction file in ${harness.name} instructions/`,
+        sourcePath: fullPath,
+        alreadyInCentral,
+        isSymlink: false,
+        canImport: !alreadyInCentral
+      }
+      results.push(dto)
+      discoveredCache.set(id, { dto, harness })
+    }
+
+    if (
+      harness.instructionsPath &&
+      !seenInstructionPaths.has(path.resolve(harness.instructionsPath).toLowerCase())
+    ) {
+      const content = await fs.readFile(harness.instructionsPath, 'utf8').catch(() => null)
+      if (content && content.trim()) {
+        // Strip our own managed block to check whether there is personal/unmanaged instruction content
+        const stripped = content
+          .replace(
+            /<!--\s*BEGIN:\s*harness-config-adapter managed instructions\s*-->[\s\S]*?<!--\s*END:\s*harness-config-adapter managed instructions\s*-->/g,
+            ''
+          )
+          .trim()
+        if (stripped.length > 0) {
+          const suggestedFile = `${harness.id}-${path.basename(harness.instructionsPath).toLowerCase()}`
+          const alreadyInCentral = centralInstructionFiles.has(suggestedFile)
+          const heading = stripped.match(/^#\s+(.+)$/m)?.[1]?.trim()
+          const id = makeAssetId([harness.id, 'instruction', suggestedFile, harness.instructionsPath])
+          const dto: DiscoveredHarnessAsset = {
+            id,
+            harnessId: harness.id,
+            harnessName: harness.name,
+            kind: 'instruction',
+            assetId: suggestedFile,
+            displayName: heading || `${harness.name} ${path.basename(harness.instructionsPath)}`,
+            description: `Pre-existing global ${path.basename(harness.instructionsPath)}`,
+            sourcePath: harness.instructionsPath,
+            alreadyInCentral,
+            isSymlink: false,
+            canImport: !alreadyInCentral
+          }
+          results.push(dto)
+          discoveredCache.set(id, { dto, harness })
+        }
+      }
+    }
+
+    // 4. Surface other harness config folders (plugins, agents) for visibility
+    for (const extraFolder of ['plugins', 'agents']) {
+      const folderPath = path.join(harnessParentDir, extraFolder)
+      const folderEntries = await fs.readdir(folderPath, { withFileTypes: true }).catch(() => null)
+      if (!folderEntries) continue
+      const visible = folderEntries.filter((e) => !e.name.startsWith('.'))
+      if (visible.length === 0) continue
+
+      const id = makeAssetId([harness.id, 'plugin', extraFolder, folderPath])
+      const dto: DiscoveredHarnessAsset = {
+        id,
+        harnessId: harness.id,
+        harnessName: harness.name,
+        kind: 'plugin',
+        assetId: extraFolder,
+        displayName: `${harness.name} ${extraFolder}`,
+        description: `${visible.length} item${visible.length === 1 ? '' : 's'} found (${visible
+          .slice(0, 3)
+          .map((e) => e.name)
+          .join(', ')}${visible.length > 3 ? ', ...' : ''})`,
+        sourcePath: folderPath,
+        alreadyInCentral: false,
+        isSymlink: false,
+        canImport: false
+      }
+      results.push(dto)
+      discoveredCache.set(id, { dto, harness })
+    }
+  }
+
+  // Annotate cross-harness duplicates (same kind + assetId present in 2+ harnesses)
+  const byKey = new Map<string, DiscoveredHarnessAsset[]>()
+  for (const item of results) {
+    if (item.kind === 'plugin') continue
+    const key = `${item.kind}:${item.assetId.toLowerCase()}`
+    const list = byKey.get(key) ?? []
+    list.push(item)
+    byKey.set(key, list)
+  }
+  for (const list of byKey.values()) {
+    if (list.length > 1) {
+      for (const item of list) {
+        item.duplicateHarnesses = list
+          .filter((other) => other.harnessId !== item.harnessId)
+          .map((other) => other.harnessName)
+      }
+    }
+  }
+
+  return results.sort(
+    (a, b) =>
+      a.kind.localeCompare(b.kind) ||
+      a.harnessName.localeCompare(b.harnessName) ||
+      a.assetId.localeCompare(b.assetId)
+  )
+}
+
+export async function replaceDuplicateAsset(
+  settings: AppSettings,
+  discoveredId: string
+): Promise<{ ok: boolean; message: string; backupPath?: string }> {
+  const item = discoveredCache.get(discoveredId)
+  if (!item) {
+    throw new Error('Duplicate item not found. Please re-scan first.')
+  }
+
+  const { dto, harness } = item
+  if (!dto.canReplace) {
+    throw new Error(`"${dto.assetId}" cannot be replaced automatically.`)
+  }
+
+  // If this duplicate is tracked as an active core conflict, delegate directly to core conflict resolution
+  if (dto.conflictId) {
+    const res = await runResolveConflict(settings, dto.conflictId, 'backup-and-replace')
+    discoveredCache.delete(discoveredId)
+    return res
+  }
+
+  if (dto.kind === 'skill') {
+    const centralSkillPath = path.join(settings.centralRoot, 'skills', dto.assetId)
+    const existsCentral = await fs.lstat(centralSkillPath).then(() => true, () => false)
+    if (!existsCentral) {
+      throw new Error(`Central skill "${dto.assetId}" was not found.`)
+    }
+
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-') + '-' + crypto.randomUUID().slice(0, 8)
+    const folder = harness.id.replace(/[^a-zA-Z0-9_-]/g, '_')
+    const backupPath = path.join(settings.centralRoot, '.backups', stamp, folder, dto.assetId)
+
+    await resolveSkill(centralSkillPath, dto.sourcePath, backupPath, 'backup-and-replace')
+    discoveredCache.delete(discoveredId)
+    return {
+      ok: true,
+      message: `Replaced duplicate "${dto.assetId}" in ${harness.name} with a link to central (backup saved).`,
+      backupPath
+    }
+  }
+
+  throw new Error('Replacing this duplicate requires running Sync first to register the conflict.')
+}
+
+export async function importDiscoveredAsset(
+  centralRoot: string,
+  discoveredId: string,
+  mode: TransferMode = 'move-and-link'
+): Promise<{ ok: boolean; message: string }> {
+  const item = discoveredCache.get(discoveredId)
+  if (!item) {
+    throw new Error('Discovered item not found. Please re-scan first.')
+  }
+
+  const { dto, harness, rawMcpValue } = item
+
+  if (dto.kind === 'skill') {
+    if (!dto.canImport) {
+      throw new Error(
+        dto.alreadyInCentral
+          ? `"${dto.assetId}" already exists in your central skills folder. Resolve it under Conflicts instead.`
+          : 'Cannot automatically import a symlinked skill.'
+      )
+    }
+
+    const centralSkillPath = path.join(centralRoot, 'skills', dto.assetId)
+    const centralExists = await fs
+      .lstat(centralSkillPath)
+      .then(() => true)
+      .catch(() => false)
+    if (centralExists) {
+      throw new Error(`"${dto.assetId}" already exists in ${centralSkillPath}.`)
+    }
+
+    const srcStat = await fs.lstat(dto.sourcePath)
+    if (srcStat.isSymbolicLink()) {
+      throw new Error('Refusing to import a symlinked skill.')
+    }
+
+    await fs.mkdir(path.dirname(centralSkillPath), { recursive: true })
+
+    if (mode === 'copy-keep-original') {
+      await fs.cp(dto.sourcePath, centralSkillPath, { recursive: true })
+      discoveredCache.delete(discoveredId)
+      return {
+        ok: true,
+        message: `Copied "${dto.assetId}" to central skills and kept original in ${harness.name}.`
+      }
+    }
+
+    // Default (Recommended): move into central and replace original with a symlink/junction
+    let movedAtomically = false
+    try {
+      await fs.rename(dto.sourcePath, centralSkillPath)
+      movedAtomically = true
+    } catch (err: unknown) {
+      const code = (err as NodeJS.ErrnoException)?.code
+      if (code !== 'EXDEV') throw err
+      await fs.cp(dto.sourcePath, centralSkillPath, { recursive: true })
+      await fs.rm(dto.sourcePath, { recursive: true, force: true })
+    }
+
+    try {
+      await linkSkill(centralSkillPath, dto.sourcePath)
+    } catch {
+      // Restore original if linking failed so user data is never lost
+      if (movedAtomically) {
+        await fs.rename(centralSkillPath, dto.sourcePath).catch(async () => {
+          await fs.cp(centralSkillPath, dto.sourcePath, { recursive: true })
+        })
+      } else {
+        await fs.cp(centralSkillPath, dto.sourcePath, { recursive: true })
+      }
+      throw new Error(`Could not link "${dto.assetId}" back to ${harness.name}; original restored.`)
+    }
+
+    discoveredCache.delete(discoveredId)
+    return {
+      ok: true,
+      message: `Transferred "${dto.assetId}" from ${harness.name} to central skills and replaced original with a link.`
+    }
+  }
+
+  if (dto.kind === 'mcp') {
+    if (!dto.canImport || !harness.mcpConfigPath) {
+      throw new Error(`MCP server "${dto.assetId}" cannot be imported automatically.`)
+    }
+    // Recheck both central registry and harness config at commit time
+    const existingCentral = await readCanonicalMcps(centralRoot)
+    if (existingCentral.some((m) => m.id === dto.assetId)) {
+      throw new Error(`MCP server "${dto.assetId}" already exists in central mcps.json.`)
+    }
+    const rawText = await fs.readFile(harness.mcpConfigPath, 'utf8')
+    const liveServers = readServers(harness.mcpFormat, rawText)
+    if (!Object.hasOwn(liveServers, dto.assetId)) {
+      throw new Error(`MCP server "${dto.assetId}" is no longer present in ${harness.name}.`)
+    }
+    const canonical = fromNative(harness.mcpFormat, dto.assetId, liveServers[dto.assetId])
+    await saveCanonicalMcp(centralRoot, canonical)
+    discoveredCache.delete(discoveredId)
+    return {
+      ok: true,
+      message: `Imported MCP server "${dto.assetId}" from ${harness.name} into central mcps.json.`
+    }
+  }
+
+  if (dto.kind === 'instruction') {
+    if (!dto.canImport) {
+      throw new Error(`Instruction file "${dto.assetId}" already exists in central instructions/.`)
+    }
+    const centralDir = path.join(centralRoot, 'instructions')
+    await fs.mkdir(centralDir, { recursive: true })
+    const destPath = path.join(centralDir, dto.assetId)
+    const existsDest = await fs.lstat(destPath).then(() => true, () => false)
+    if (existsDest) {
+      throw new Error(`Instruction file "${dto.assetId}" already exists in central instructions/.`)
+    }
+
+    const content = await fs.readFile(dto.sourcePath, 'utf8')
+    const cleanedContent = content
+      .replace(
+        /\r?\n?<!--\s*BEGIN:\s*harness-config-adapter managed instructions\s*-->[\s\S]*?<!--\s*END:\s*harness-config-adapter managed instructions\s*-->\r?\n?/gi,
+        '\n'
+      )
+      .trim()
+    if (!cleanedContent) {
+      throw new Error(
+        `No personal instruction content remained in "${dto.assetId}" after removing managed blocks.`
+      )
+    }
+    await fs.writeFile(destPath, cleanedContent + '\n', 'utf8')
+
+    if (mode === 'move-and-link') {
+      // Save a backup before removing the original modular file (only remove if inside instructions/, never delete a harness's root AGENTS.md/CLAUDE.md directly if it holds managed blocks)
+      const isModularDirFile =
+        path.basename(path.dirname(dto.sourcePath)).toLowerCase() === 'instructions'
+      if (isModularDirFile) {
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-') + '-' + crypto.randomUUID().slice(0, 8)
+        const folder = harness.id.replace(/[^a-zA-Z0-9_-]/g, '_')
+        const backupPath = path.join(centralRoot, '.backups', stamp, folder, dto.assetId)
+        await fs.mkdir(path.dirname(backupPath), { recursive: true })
+        await fs.writeFile(backupPath, content, 'utf8')
+        await fs.rm(dto.sourcePath, { force: true })
+        discoveredCache.delete(discoveredId)
+        return {
+          ok: true,
+          message: `Transferred "${dto.assetId}" from ${harness.name} to central instructions (backup saved).`
+        }
+      }
+    }
+
+    discoveredCache.delete(discoveredId)
+    return {
+      ok: true,
+      message: `Copied "${dto.assetId}" from ${harness.name} into central instructions.`
+    }
+  }
+
+  throw new Error('This resource type is currently shown for visibility only.')
+}

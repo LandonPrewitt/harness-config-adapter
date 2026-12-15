@@ -1,0 +1,161 @@
+﻿import { createHash, randomUUID } from 'node:crypto'
+import fs from 'node:fs/promises'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+
+type Inspection = {
+  action: 'create' | 'update' | 'unchanged' | 'conflict'
+  reason: string
+  fingerprint: string
+}
+type Result = { fingerprint: string; warning?: string }
+
+export async function entry(path: string) {
+  try {
+    return await fs.lstat(path)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+}
+
+function digest(data: Buffer) {
+  return 'file:' + createHash('sha256').update(data).digest('hex')
+}
+
+export async function fingerprint(path: string): Promise<string> {
+  const info = await entry(path)
+  if (!info) return 'missing'
+  if (info.isSymbolicLink()) return 'link:' + await fs.readlink(path)
+  if (info.isFile()) return digest(await fs.readFile(path))
+  if (!info.isDirectory()) throw new Error(`Unsupported skill entry: ${path}`)
+  const hash = createHash('sha256')
+  for (const name of (await fs.readdir(path)).sort()) {
+    hash.update(JSON.stringify([name, await fingerprint(join(path, name))]))
+  }
+  return 'dir:' + hash.digest('hex')
+}
+
+function requireSeparatePaths(...paths: string[]) {
+  paths.forEach((path, index) => {
+    paths.forEach((other, otherIndex) => {
+      if (index === otherIndex) return
+      const distance = relative(path, other)
+      if (!isAbsolute(distance) && distance.split(sep)[0] !== '..') {
+        throw new Error('Skill and backup paths must not overlap.')
+      }
+    })
+  })
+}
+
+export async function inspectSkill(source: string, target: string, managed?: string): Promise<Inspection> {
+  requireSeparatePaths(source, target)
+  const info = await fs.stat(source)
+  if (!info.isFile() && !info.isDirectory()) throw new Error(`Invalid skill: ${source}`)
+  const current = await fingerprint(target)
+  const result = (action: Inspection['action'], reason: string) => ({ action, reason, fingerprint: current })
+  if (current === 'missing') return result('create', 'Skill is missing from the harness.')
+  if (current.startsWith('link:')) {
+    const destination = resolve(dirname(target), current.slice(5))
+    if (relative(source, destination) === '') return result('unchanged', 'Already linked to this skill.')
+  }
+  if (current !== managed || current.startsWith('dir:')) {
+    return result('conflict', 'The harness has an unmanaged or locally modified skill.')
+  }
+  if (info.isFile() && current.startsWith('file:') && current === digest(await fs.readFile(source))) {
+    return result('unchanged', 'Managed copy is current.')
+  }
+  return result('update', 'Refresh the managed skill.')
+}
+
+async function install(source: string, target: string): Promise<Result> {
+  const directory = (await fs.stat(source)).isDirectory()
+  const windows = process.platform === 'win32'
+  const destination = resolve(source)
+  await fs.mkdir(dirname(target), { recursive: true })
+  try {
+    await fs.symlink(destination, target, directory ? (windows ? 'junction' : 'dir') : 'file')
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (!windows || directory || (code !== 'EPERM' && code !== 'EACCES')) throw error
+    const data = await fs.readFile(source)
+    const file = await fs.open(target, 'wx')
+    try {
+      try {
+        await file.writeFile(data)
+      } finally {
+        await file.close()
+      }
+    } catch (failure) {
+      await fs.unlink(target)
+      throw failure
+    }
+    return {
+      fingerprint: digest(data),
+      warning: 'Using a synced copy. Enable Windows Developer Mode to allow file symlinks.'
+    }
+  }
+  return { fingerprint: 'link:' + destination }
+}
+
+// Keep originals intact until exclusive link creation succeeds. Never restore over a new entry.
+export async function move(from: string, to: string) {
+  if (await entry(to)) throw new Error(`Path already exists: ${to}`)
+  await fs.mkdir(dirname(to), { recursive: true })
+  await fs.rename(from, to)
+}
+
+async function replace(source: string, target: string, saved: string, adopt: boolean, expected?: string) {
+  const displaced = adopt ? source : target
+  const hadOriginal = !!(await entry(displaced))
+  if (hadOriginal) await move(displaced, saved)
+  let adopted = false
+  try {
+    if (expected && (!hadOriginal || await fingerprint(saved) !== expected)) {
+      throw new Error(`Skill changed during sync: ${target}`)
+    }
+    if (adopt) {
+      await move(target, source)
+      adopted = true
+    }
+    return await install(source, target)
+  } catch (failure) {
+    try {
+      if (adopted) await move(source, target)
+      if (hadOriginal) await move(saved, displaced)
+    } catch (rollback) {
+      throw new AggregateError([failure, rollback], `Could not restore skill. Check ${saved} and ${source}.`)
+    }
+    throw failure
+  }
+}
+
+export function temporaryPath(target: string) {
+  return join(dirname(target), '.skill-' + randomUUID())
+}
+
+export async function linkSkill(source: string, target: string, managed?: string): Promise<Result> {
+  const check = await inspectSkill(source, target, managed)
+  if (check.action === 'conflict') throw new Error(check.reason)
+  if (check.action === 'unchanged') return { fingerprint: check.fingerprint }
+  if (check.action === 'create') return install(source, target)
+
+  const saved = temporaryPath(target)
+  const result = await replace(source, target, saved, false, check.fingerprint)
+  try {
+    await fs.unlink(saved)
+  } catch {
+    result.warning = [result.warning, `Previous skill retained at ${saved}.`].filter(Boolean).join(' ')
+  }
+  return result
+}
+
+export async function resolveSkill(
+  source: string, target: string, backupPath: string, action: 'adopt' | 'backup-and-replace'
+): Promise<Result> {
+  const local = await entry(target)
+  if (!local) throw new Error(`Missing local skill: ${target}`)
+  requireSeparatePaths(source, target, backupPath)
+  if (action === 'adopt' && local.isSymbolicLink()) {
+    throw new Error('Adopt the original skill instead of a symbolic link.')
+  }
+  return replace(source, target, backupPath, action === 'adopt')
+}
