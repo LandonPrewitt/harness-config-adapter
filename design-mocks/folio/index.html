@@ -116,9 +116,9 @@ kbd{font-family:var(--mono);font-size:10.5px;padding:1px 5px;border:1px solid va
 .sec.closed>.sec-b{display:none}
 .sub-h{display:flex;align-items:center;justify-content:space-between;padding:10px 8px 4px 40px;font-family:var(--serif);font-style:italic;font-size:13.5px;color:var(--muted)}
 .sub-h small{font-family:var(--sans);font-style:normal;font-size:11px;color:var(--faint)}
-.root-drop{margin:2px 8px 2px 40px;padding:6px 8px;border:1px dashed transparent;border-radius:6px;font-size:11px;color:var(--faint);display:none}
-.dragging .root-drop{display:block;border-color:var(--rule-2)}
-.root-drop.over{border-color:var(--ink);color:var(--ink);background:var(--ink-softer)}
+.sub-h,.sec-h{position:relative}
+.dragging [data-drop="root"]::after{content:'Drop for top level';position:absolute;right:8px;top:50%;transform:translateY(-50%);font-family:var(--sans);font-style:normal;font-size:10.5px;letter-spacing:0;text-transform:none;font-weight:500;color:var(--faint);background:var(--rail);padding:2px 6px;border:1px dashed var(--rule-2);border-radius:5px}
+.dragging [data-drop="root"].over::after{color:var(--ink);border-color:var(--ink);background:var(--ink-softer)}
 .tree{padding-left:32px}
 .kids{margin-left:12px;padding-left:2px;border-left:1px solid var(--rule)}
 .grp>.kids{overflow:hidden}
@@ -134,7 +134,7 @@ kbd{font-family:var(--mono);font-size:10.5px;padding:1px 5px;border:1px solid va
 .mini{width:22px;height:22px;border-radius:5px;display:grid;place-items:center;color:var(--faint)}
 .mini:hover{background:var(--paper);color:var(--ink)}
 .g-row input{flex:1;min-width:0;font:inherit;font-family:var(--serif);font-style:italic;font-size:14.5px;border:1px solid var(--ink);border-radius:5px;padding:1px 6px;background:var(--paper);color:var(--text)}
-.g-row.over{background:var(--ink-soft);box-shadow:inset 0 0 0 1px var(--ink)}
+.it.over,.g-row.over{background:var(--ink-soft);box-shadow:inset 0 0 0 1px var(--ink)}
 .it{display:flex;align-items:flex-start;gap:8px;padding:5px 8px 5px 12px;border-radius:6px;position:relative;cursor:pointer;user-select:none;transition:background .12s}
 .it:hover{background:var(--paper-3)}
 .it .nm{flex:1;min-width:0;font-size:13.5px;line-height:1.35;color:var(--text);overflow-wrap:anywhere}
@@ -355,6 +355,7 @@ h1.title{font-family:var(--serif);font-weight:450;font-size:clamp(38px,4vw,54px)
 .note.ink::after{background:var(--ink)}
 .note.ink .nk{color:var(--ink)}
 .pin{position:absolute;left:24px;display:inline-flex;align-items:center;gap:8px;padding:6px 10px 6px 8px;border-radius:999px;border:1px solid var(--amber-line);background:var(--amber-bg);color:var(--amber);font-size:12px;font-weight:600;animation:noteIn .3s var(--ease)}
+.pin.inline{position:relative;left:auto;margin:6px 0 18px}
 .pin::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--amber)}
 
 /* spread (side-by-side) */
@@ -880,9 +881,10 @@ function notesFor(a){
   if (!a.local) return [];
   return Object.keys(a.local).map(hid => {
     const st = a.h[hid];
-    const res = st === 'local' ? 'open' : st === 'kept' ? 'kept' : st === 'central' ? 'central' : (S.undo[a.id+':'+hid] ? 'replaced' : 'none');
+    const u = S.undo[a.id+':'+hid];
+    const res = st === 'local' ? 'open' : st === 'kept' ? 'kept' : st === 'central' ? 'central' : (u && u.v === 'replace') ? 'replaced' : (u && u.v === 'central') ? 'relinked' : 'none';
     return { hid, res, ...a.local[hid] };
-  }).filter(n => n.res !== 'none');
+  }).filter(n => n.res !== 'none' && H(n.hid).active);
 }
 
 /* =========================================================
@@ -1018,12 +1020,11 @@ function groupNode(n, sec){
       </span>
       <span class="g-cnt">${countItems(n)}</span>
     </div>
-    <div class="kids" role="group">${sorted(n.children).map(c => c.g ? groupNode(c, sec) : itemRow(c.i, sec)).join('') || '<div class="it" style="cursor:default"><span class="nm" style="color:var(--faint);font-style:italic;font-family:var(--serif)">Empty — drag items here</span></div>'}</div>
+    <div class="kids" role="group">${sorted(n.children).map(c => c.g ? groupNode(c, sec) : itemRow(c.i, sec)).join('') || `<div class="it" style="cursor:default" data-drop="group" data-group="${n.g}" data-sec="${sec}"><span class="nm" style="color:var(--faint);font-style:italic;font-family:var(--serif)">Empty — drag items here</span></div>`}</div>
   </div>`;
 }
 function treeHtml(sec){
-  return `<div class="root-drop" data-drop="root" data-sec="${sec}">Drop here to move to the top level</div>
-    <div class="tree" role="tree">${sorted(S.trees[sec].children).map(c => c.g ? groupNode(c, sec) : itemRow(c.i, sec)).join('')}</div>`;
+  return `<div class="tree" role="tree">${sorted(S.trees[sec].children).map(c => c.g ? groupNode(c, sec) : itemRow(c.i, sec)).join('')}</div>`;
 }
 function flatRow(id, name, flag, cur, extraMeta){
   return `<div class="it ${cur?'cur':''}" data-open="${id}" tabindex="0"><span class="nm">${esc(name)}</span>${flag||''}<span class="meta">${extraMeta||''}</span></div>`;
@@ -1031,7 +1032,7 @@ function flatRow(id, name, flag, cur, extraMeta){
 function secHtml(sec, num, title, count, body, canGroup){
   const closed = S.closedSections.has(sec);
   return `<section class="sec ${closed?'closed':''}">
-    <div class="sec-h" role="button" tabindex="0" data-action="toggle-sec" data-sec="${sec}" aria-expanded="${!closed}">
+    <div class="sec-h" role="button" tabindex="0" data-action="toggle-sec" data-sec="${sec}" ${canGroup && sec !== 'skills' ? `data-drop="root"` : ''} aria-expanded="${!closed}">
       <span class="num">${num}</span><span class="t">${title}</span>
       ${canGroup ? `<button class="add" data-action="new-group" data-sec="${sec}" title="New group" aria-label="New group in ${title}">${ic('folderPlus','xs')}</button>` : ''}
       <span class="c">${count}</span>
@@ -1079,7 +1080,7 @@ function renderIndex(){
     </div>
     <nav class="ix-scroll d-${S.density}" id="ixScroll" aria-label="Assets">
       ${secHtml('skills','I','Skills', centralN + S.found.length + S.repos.reduce((s,r)=>s+r.skills.length,0),
-        `<div class="sub-h">Central <small>${centralN}</small></div>${treeHtml('skills')}
+        `<div class="sub-h" data-drop="root" data-sec="skills">Central <small>${centralN}</small></div>${treeHtml('skills')}
          <div class="sub-h">Found in harnesses <small>${S.found.length}</small></div><div class="tree">${foundRows}</div>
          <div class="sub-h">Cloned Git repos <small>${S.repos.length}</small></div><div class="tree">${repoRows}</div>`, true)}
       ${secHtml('instructions','II','Instructions', countItems(S.trees.instructions), treeHtml('instructions'), true)}
@@ -1323,6 +1324,7 @@ function noteHtml(a, n){
   }
   const txt = { kept:['Resolved · Kept local', `${esc(hn)} keeps its own copy. Sync will leave <span class="mono">${esc(n.path)}</span> untouched.`],
     central:['Resolved · Use central', `${esc(hn)} will be relinked to central on the next sync. Its copy is backed up first.`],
+    relinked:['Resolved · Use central', `${esc(hn)} is now linked to central. Its old copy is in .hca-backup/.`],
     replaced:['Resolved · Replaced', `Central now uses ${esc(hn)}’s version. Every harness picks it up on the next sync.`] }[n.res];
   return `<aside class="note resolved" data-note-anchor="${n.hid}">
     <div class="nk"><span>${ic('check','xs')} ${txt[0]}</span></div>
@@ -1615,6 +1617,7 @@ function renderPicker(){
     <hr><button role="menuitem" data-action="move-new">${ic('folderPlus','sm')}New group…</button></div>`;
   const p = $('.picker'); const r = p.getBoundingClientRect();
   if (r.bottom > window.innerHeight - 8) p.style.top = Math.max(8, window.innerHeight - r.height - 8) + 'px';
+  if (p.getBoundingClientRect().top < 8) p.style.top = '8px';
   if (r.right > window.innerWidth - 8) p.style.left = Math.max(8, window.innerWidth - r.width - 8) + 'px';
 }
 function renderOverlays(){
@@ -1646,6 +1649,8 @@ function openAsset(id, opts={}){
   if (opts.flash) setTimeout(() => { const n = $('.note'); if (n) n.classList.add('anchored','lit'); const c = $(`[data-chg]`); if (c){ c.classList.add('anchored','lit'); } }, 120);
 }
 function openOther(id){
+  const dup = S.found.find(f => f.id === id && f.dup);
+  if (dup){ openAsset(dup.dup, { flash:true }); return; }
   S.view = id.startsWith('found:') ? 'found' : id.startsWith('repo:') ? 'repo' : 'plugin';
   S.current = id; S.selected = new Set(); S.mobileIndex = false; $('#app').classList.remove('ix-mobile-open');
   render(); $('#scroll').scrollTop = 0;
@@ -1655,13 +1660,14 @@ function openProof(){ S.proofOpen = true; S.proofFilter = 'all'; S.showUnchanged
 function setTheme(t){ S.theme = t; render(); }
 function resetDemo(){
   S = initialState(S);
+  $('#app').classList.remove('ix-mobile-open'); $('#index').classList.remove('dragging'); DRAG = null;
   Object.keys(S.assets).forEach(k => S.assets[k].id = k);
   render(); $('#scroll').scrollTop = 0;
   toast('Demo reset — Feature Workflow is back to its starting point.');
 }
 function resolve(assetId, hid, v){
   const a = S.assets[assetId];
-  S.undo[assetId + ':' + hid] = { h:a.h[hid], body:a.body, others:clone(a.h) };
+  S.undo[assetId + ':' + hid] = { v, h:a.h[hid], body:a.body, others:clone(a.h) };
   const hn = hName(hid);
   if (v === 'keep'){ a.h[hid] = 'kept'; toast(`Kept local — ${hn}’s copy will be left untouched.`, () => undoResolve(assetId, hid)); }
   else if (v === 'central'){ a.h[hid] = 'central'; toast(`${hn} will be relinked to central on the next sync.`, () => undoResolve(assetId, hid)); }
@@ -1680,7 +1686,9 @@ function undoResolve(assetId, hid){
 }
 function applySync(){
   S.applying = true; renderProof();
+  const s0 = S;
   setTimeout(() => {
+    if (S !== s0) return;
     const p = computePlan(); const n = p.counts.actionable, un = p.counts.unchanged, cf = p.counts.conflict;
     Object.values(S.assets).forEach(a => S.harnesses.forEach(h => {
       if (!h.active) return;
@@ -1696,7 +1704,9 @@ function applySync(){
 function autoSyncPulse(assetId, hid){
   if (!S.autoSync) { renderStatus(); return; }
   S.sync = 'syncing'; renderStatus();
+  const s0 = S;
   setTimeout(() => {
+    if (S !== s0) return;
     const a = S.assets[assetId];
     if (a && hid && a.h[hid] === 'pending' && H(hid).active && a.enabled) a.h[hid] = 'linked';
     S.sync = 'idle'; S.lastSync = 'just now';
@@ -1755,7 +1765,7 @@ document.addEventListener('click', (e) => {
     case 'add-subgroup': { const id = 'g-' + Math.random().toString(36).slice(2,7); findGroup(S.trees[b.dataset.sec], b.dataset.group).children.unshift({ g:id, name:'New subgroup', children:[] }); S.closedGroups.delete(b.dataset.group); S.renaming = id; renderIndex(); break; }
     case 'rename': S.renaming = b.dataset.group; renderIndex(); break;
     case 'picker': { e.stopPropagation(); const r = b.getBoundingClientRect(); const id = b.dataset.id; const ids = S.selected.has(id) && S.selected.size > 1 ? [...S.selected] : [id]; S.picker = { sec:b.dataset.sec, ids, x:r.right + 6, y:r.top - 8 }; renderPicker(); break; }
-    case 'picker-sel': { e.stopPropagation(); const ids = [...S.selected]; const sec = S.assets[ids[0]].sec; const r = b.getBoundingClientRect(); S.picker = { sec, ids:ids.filter(i => S.assets[i].sec === sec), x:r.left, y:r.top - 300 }; renderPicker(); break; }
+    case 'picker-sel': { e.stopPropagation(); const ids = [...S.selected]; const sec = S.assets[ids[0]].sec; const r = b.getBoundingClientRect(); S.picker = { sec, ids:ids.filter(i => S.assets[i].sec === sec), x:r.left, y:Math.max(8, r.top - 300) }; renderPicker(); break; }
     case 'clear-sel': S.selected = new Set(S.view==='asset' ? [S.current] : []); renderIndex(); break;
     case 'move-to': { const { sec, ids } = S.picker; const g = b.dataset.g; moveItems(sec, ids, { group:g || null }); S.picker = null; render(); toast(`Moved ${ids.length > 1 ? ids.length + ' items' : '“' + S.assets[ids[0]].name + '”'} to ${g ? findGroup(S.trees[sec], g).name : 'the top level'}.`); break; }
     case 'move-new': { const { sec, ids } = S.picker; const id = 'g-' + Math.random().toString(36).slice(2,7); S.trees[sec].children.unshift({ g:id, name:'New group', children:[] }); moveItems(sec, ids, { group:id }); S.picker = null; S.renaming = id; render(); break; }
@@ -1797,7 +1807,7 @@ document.addEventListener('click', (e) => {
     case 'harness-toggle': { const h = H(b.dataset.h); h.active = !h.active; render(); toast(`${h.name} is now ${h.active ? 'active' : 'inactive'}.`); break; }
     case 'autosync': S.autoSync = !S.autoSync; render(); break;
     case 'ledger': S.ledgerOpen = !S.ledgerOpen; renderPage(); break;
-    case 'repo-check': { const r = S.repos.find(x => x.id === b.dataset.id); r.updates = 'checking'; renderPage(); setTimeout(() => { r.updates = r.id === 'repo:anthropics-skills' ? 'available' : 'current'; if (S.current === r.id) renderPage(); }, 900); break; }
+    case 'repo-check': { const r = S.repos.find(x => x.id === b.dataset.id); r.updates = 'checking'; renderPage(); const s0 = S; setTimeout(() => { if (S !== s0) return; r.updates = r.id === 'repo:anthropics-skills' ? 'available' : 'current'; if (S.current === r.id) renderPage(); }, 900); break; }
     case 'repo-pull': { const r = S.repos.find(x => x.id === b.dataset.id); r.updates = 'current'; r.head = 'main @ a83e9f2'; r.pulled = 'just now'; renderPage(); toast(`${r.name}: updated — every linked harness picks it up.`); break; }
     case 'repo-skill': { const r = S.repos.find(x => x.id === b.dataset.id); const s = r.skills[+b.dataset.i]; s.on = !s.on; render(); autoSyncPulse(null, null); break; }
     case 'found': {
@@ -1839,7 +1849,7 @@ document.addEventListener('keydown', (e) => {
     if (S.mobileIndex){ S.mobileIndex = false; $('#app').classList.remove('ix-mobile-open'); return; }
     if (S.selected.size > 1){ S.selected = new Set(S.view==='asset'?[S.current]:[]); renderIndex(); return; }
   }
-  if (e.key === '/' && !e.target.closest('input,[contenteditable]')){ e.preventDefault(); S.palOpen = true; S.palQuery = ''; renderOverlays(); renderPalette(true); }
+  if (e.key === '/' && !e.target.closest('input,[contenteditable]')){ e.preventDefault(); S.palOpen = true; S.palQuery = ''; S.palIndex = 0; renderOverlays(); renderPalette(true); }
   if (e.key === 'Enter' && e.target.matches && e.target.matches('.it[data-item],.it[data-open],.sec-h')){ e.preventDefault(); e.target.click(); }
 });
 function commitRename(input, cancel){
@@ -1896,7 +1906,7 @@ document.addEventListener('drop', (e) => {
     else if (d.dataset.drop === 'group'){ ok = moveItems(DRAG.sec, DRAG.ids, { group:d.dataset.group }); where = findGroup(S.trees[DRAG.sec], d.dataset.group).name; }
     else { ok = moveItems(DRAG.sec, DRAG.ids, { group:null }); where = 'the top level'; }
     const n = DRAG.ids.length, nm = S.assets[DRAG.ids[0]].name;
-    DRAG = null; render();
+    DRAG = null; $('#index').classList.remove('dragging'); render();
     if (ok) toast(`Moved ${n > 1 ? n + ' items' : '“' + nm + '”'} to ${where}.`);
   }
 });
