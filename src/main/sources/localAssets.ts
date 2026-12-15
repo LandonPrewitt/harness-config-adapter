@@ -84,7 +84,8 @@ export async function listCentralSkills(centralRoot: string): Promise<CentralSki
     }
 
     const skillMdPath = path.join(resolvedDir, 'SKILL.md')
-    const content = await fs.readFile(skillMdPath, 'utf8').catch(() => '')
+    const content = await fs.readFile(skillMdPath, 'utf8').catch(() => null)
+    if (content === null) continue
     const { displayName, description } = parseSkillFrontmatter(content, entry.name)
 
     skills.push({
@@ -157,7 +158,8 @@ export async function listDisabledSkills(centralRoot: string): Promise<CentralSk
     if (!lstat || !lstat.isDirectory()) continue
 
     const skillMdPath = path.join(fullPath, 'SKILL.md')
-    const content = await fs.readFile(skillMdPath, 'utf8').catch(() => '')
+    const content = await fs.readFile(skillMdPath, 'utf8').catch(() => null)
+    if (content === null) continue
     const { displayName, description } = parseSkillFrontmatter(content, entry.name)
 
     skills.push({

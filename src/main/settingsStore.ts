@@ -2,7 +2,12 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { app } from 'electron'
 import { getDefaultCentralRoot } from './sources/localAssets'
-import type { AppSettings, CustomHarnessDefinition } from '../shared/ipc'
+import type {
+  AppSettings,
+  AssetGroupSection,
+  CustomHarnessDefinition,
+  SectionGroupsConfig
+} from '../shared/ipc'
 
 const SETTINGS_FILENAME = 'adapter-settings.json'
 
@@ -18,7 +23,8 @@ function defaultSettings(): AppSettings {
     autoSyncOnToggle: true,
     enabledHarnesses: {},
     customHarnesses: [],
-    ignoredDiscoveredIds: []
+    ignoredDiscoveredIds: [],
+    assetGroups: {}
   }
 }
 
@@ -39,7 +45,11 @@ export async function loadSettings(): Promise<AppSettings> {
       customHarnesses: parsed.customHarnesses ?? [],
       ignoredDiscoveredIds: Array.isArray(parsed.ignoredDiscoveredIds)
         ? parsed.ignoredDiscoveredIds
-        : []
+        : [],
+      assetGroups:
+        parsed.assetGroups && typeof parsed.assetGroups === 'object'
+          ? parsed.assetGroups
+          : {}
     }
   } catch {
     return defaultSettings()
@@ -82,6 +92,26 @@ export async function setDiscoveredIgnoredSetting(
   return saveSettings({
     ...current,
     ignoredDiscoveredIds: Array.from(existing)
+  })
+}
+
+export async function saveSectionGroupsSetting(
+  section: AssetGroupSection,
+  config: SectionGroupsConfig
+): Promise<AppSettings> {
+  const current = await loadSettings()
+  return saveSettings({
+    ...current,
+    assetGroups: {
+      ...(current.assetGroups ?? {}),
+      [section]: {
+        groups: Array.isArray(config.groups) ? config.groups : [],
+        assignments:
+          config.assignments && typeof config.assignments === 'object'
+            ? config.assignments
+            : {}
+      }
+    }
   })
 }
 

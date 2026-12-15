@@ -143,10 +143,15 @@ export async function discoverExternalAssets(
         let displayName = entry.name
         let description = ''
         if (stat.isDirectory() || isSymlink) {
-          const skillMd = await fs
-            .readFile(path.join(fullPath, 'SKILL.md'), 'utf8')
-            .catch(() => '')
-          if (skillMd) {
+          const targetStat = isSymlink ? await fs.stat(fullPath).catch(() => null) : stat
+          if (targetStat?.isDirectory()) {
+            const skillMd = await fs
+              .readFile(path.join(fullPath, 'SKILL.md'), 'utf8')
+              .catch(() => null)
+            if (skillMd === null) {
+              // Ignore non-skill directories (e.g. Claude's internal `synced/` cache) that have no SKILL.md
+              continue
+            }
             const parsed = parseSkillFrontmatter(skillMd, entry.name)
             displayName = parsed.displayName
             description = parsed.description

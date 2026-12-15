@@ -61,6 +61,7 @@ it('cleans up repo links only with explicit intent and leaves the checkout intac
   const source = path.join(root, 'skills', 'repo')
   const repo = path.join(root, '.sources', 'example')
   await fs.mkdir(repo, { recursive: true })
+  await fs.writeFile(path.join(repo, 'SKILL.md'), '# Repo skill\n')
   await fs.symlink(repo, source, process.platform === 'win32' ? 'junction' : 'dir')
   expect((await sync()).applied).toBe(1)
   await setSkillEnabled(root, 'repo', false)
@@ -134,6 +135,7 @@ it('writes one block per shared custom destination and skips disabled harnesses'
 it('treats an existing junction to the entire skills directory as shared', async () => {
   const skills = path.join(root, 'skills')
   await fs.mkdir(path.join(skills, 'example'))
+  await fs.writeFile(path.join(skills, 'example', 'SKILL.md'), '# Example\n')
   await fs.mkdir(path.join(home, '.claude'))
   await fs.symlink(skills, path.join(home, '.claude', 'skills'),
     process.platform === 'win32' ? 'junction' : 'dir')
@@ -161,6 +163,7 @@ it('syncs Claude and Codex, preserving user settings and leaving the second run 
   await fs.writeFile(codex, '# keep this\nmodel = "local"\n')
   await fs.writeFile(claude, '{"other":123}')
   await fs.mkdir(path.join(root, 'skills', 'example'))
+  await fs.writeFile(path.join(root, 'skills', 'example', 'SKILL.md'), '# Example\n')
   await registry({ demo: { ...server('tool'), env: { TOKEN: 'private' } } })
   expect(await sync()).toMatchObject({ applied: 4, errors: [] })
   expect((await json(claude)).other).toBe(123)

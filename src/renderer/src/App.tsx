@@ -16,13 +16,16 @@ import {
 } from 'lucide-react'
 import type {
   AppSettings,
+  AssetGroupSection,
   CanonicalMcpEntry,
   ConflictResolutionAction,
   CustomHarnessDefinition,
   ScanResult,
+  SectionGroupsConfig,
   SyncPlanPreview,
   TransferMode
 } from '@shared/ipc'
+import { EMPTY_SECTION_GROUPS } from './utils/assetGroups'
 import { OnboardingModal } from './components/OnboardingModal'
 import { SyncPreviewModal } from './components/SyncPreviewModal'
 import { HarnessesView } from './components/HarnessesView'
@@ -321,6 +324,18 @@ export default function App(): React.JSX.Element {
     await window.api.setDiscoveredIgnored(assetId, ignored)
     await refresh()
     notify('success', ignored ? 'Hidden — kept local in its harness.' : 'Restored to discovered list.')
+  }
+
+  const handleSaveSectionGroups = async (
+    section: AssetGroupSection,
+    nextConfig: SectionGroupsConfig
+  ): Promise<void> => {
+    try {
+      const updated = await window.api.saveSectionGroups(section, nextConfig)
+      setSettings(updated)
+    } catch (err: unknown) {
+      notify('error', err instanceof Error ? err.message : 'Failed to save groups')
+    }
   }
 
   const activeHarnesses = (scan?.harnesses.filter((h) => h.enabled) ?? []).sort((a, b) =>
@@ -714,6 +729,8 @@ export default function App(): React.JSX.Element {
             disabledSkills={disabledSkills}
             repos={scan.repos}
             discoveredAssets={discoveredAssets}
+            groupsConfig={settings.assetGroups?.skills ?? EMPTY_SECTION_GROUPS}
+            onChangeGroups={(next) => handleSaveSectionGroups('skills', next)}
             density={viewDensity}
             onDensityChange={handleDensityChange}
             onCreateSkill={async (input) => {
@@ -795,6 +812,8 @@ export default function App(): React.JSX.Element {
           <InstructionsView
             instructions={instructions}
             discoveredInstructions={discoveredInstructions}
+            groupsConfig={settings.assetGroups?.instructions ?? EMPTY_SECTION_GROUPS}
+            onChangeGroups={(next) => handleSaveSectionGroups('instructions', next)}
             density={viewDensity}
             onDensityChange={handleDensityChange}
             onCreate={async (input) => {
@@ -828,6 +847,8 @@ export default function App(): React.JSX.Element {
           <AgentsView
             agents={agents}
             discoveredAgents={discoveredAgents}
+            groupsConfig={settings.assetGroups?.agents ?? EMPTY_SECTION_GROUPS}
+            onChangeGroups={(next) => handleSaveSectionGroups('agents', next)}
             density={viewDensity}
             onDensityChange={handleDensityChange}
             onCreate={async (input) => {
@@ -865,6 +886,8 @@ export default function App(): React.JSX.Element {
           <McpsView
             mcps={scan.mcps}
             discoveredMcps={discoveredMcps}
+            groupsConfig={settings.assetGroups?.mcps ?? EMPTY_SECTION_GROUPS}
+            onChangeGroups={(next) => handleSaveSectionGroups('mcps', next)}
             density={viewDensity}
             onDensityChange={handleDensityChange}
             onSaveMcp={handleSaveMcp}

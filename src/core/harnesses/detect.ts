@@ -37,8 +37,9 @@ export function detectHarnesses(settings: AppSettings): Promise<HarnessStatus[]>
       throw new Error('Harness paths must be absolute')
     }
     const names = await fs.readdir(spec.skillsPath).catch(() => [] as string[])
+    const configRootPath = detectDirs[0] ?? path.dirname(spec.skillsPath)
     return {
-      ...spec, mcpConfigPath: resolvedMcpConfigPath, detected, enabled,
+      ...spec, configRootPath, mcpConfigPath: resolvedMcpConfigPath, detected, enabled,
       existingSkillCount: names.filter(name => !name.startsWith('.')).length,
       existingMcpCount: 0, syncedSkillCount: 0, conflictCount: 0
     }

@@ -196,8 +196,8 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
                   {h.syncedSkillCount}/{h.existingSkillCount} skills
                 </span>
                 <button
-                  onClick={() => void onOpenPath(h.skillsPath)}
-                  title="Open skills folder"
+                  onClick={() => void onOpenPath(h.configRootPath ?? h.skillsPath)}
+                  title="Open harness config folder"
                   className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 cursor-pointer"
                 >
                   <FolderOpen className="w-3.5 h-3.5" />
@@ -320,8 +320,8 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
               </div>
               <div className="flex items-center gap-1.5">
                 <button
-                  onClick={() => void onOpenPath(h.skillsPath)}
-                  title="Open skills folder"
+                  onClick={() => void onOpenPath(h.configRootPath ?? h.skillsPath)}
+                  title="Open harness config folder"
                   className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 cursor-pointer"
                 >
                   <FolderOpen className="w-3.5 h-3.5" />

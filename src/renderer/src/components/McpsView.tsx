@@ -1,12 +1,30 @@
-import React, { useState } from 'react'
-import { Copy, EyeOff, FolderInput, Link2, Plus, Plug, Sparkles, Trash2, X } from 'lucide-react'
-import type { CanonicalMcpEntry, DiscoveredHarnessAsset } from '@shared/ipc'
+import React, { useRef, useState } from 'react'
+import {
+  Copy,
+  EyeOff,
+  FolderInput,
+  FolderPlus,
+  Link2,
+  Plus,
+  Plug,
+  Sparkles,
+  Trash2,
+  X
+} from 'lucide-react'
+import type {
+  CanonicalMcpEntry,
+  DiscoveredHarnessAsset,
+  SectionGroupsConfig
+} from '@shared/ipc'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
 import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
+import { GroupedAssetSection } from './GroupedAssetSection'
 
 interface McpsViewProps {
   mcps: CanonicalMcpEntry[]
   discoveredMcps: DiscoveredHarnessAsset[]
+  groupsConfig: SectionGroupsConfig
+  onChangeGroups: (next: SectionGroupsConfig) => Promise<void>
   density: ViewDensity
   onDensityChange: (next: ViewDensity) => void
   onSaveMcp: (entry: CanonicalMcpEntry) => Promise<void>
@@ -19,6 +37,8 @@ interface McpsViewProps {
 export const McpsView: React.FC<McpsViewProps> = ({
   mcps,
   discoveredMcps,
+  groupsConfig,
+  onChangeGroups,
   density,
   onDensityChange,
   onSaveMcp,
@@ -27,8 +47,12 @@ export const McpsView: React.FC<McpsViewProps> = ({
   onReplaceDuplicate,
   onSetDiscoveredIgnored
 }) => {
+  const sortedMcps = mcps
+    .slice()
+    .sort((a, b) => a.id.localeCompare(b.id, undefined, { sensitivity: 'base' }))
   const visibleDiscovered = discoveredMcps.filter((a) => !a.ignored && !a.isBuiltIn)
   const hiddenDiscovered = discoveredMcps.filter((a) => a.ignored || a.isBuiltIn)
+  const createGroupRef = useRef<(() => void) | null>(null)
   const [importingId, setImportingId] = useState<string | null>(null)
   const [replacingId, setReplacingId] = useState<string | null>(null)
   const [showModal, setShowModal] = useState(false)
@@ -103,6 +127,14 @@ export const McpsView: React.FC<McpsViewProps> = ({
         <div className="flex items-center gap-2">
           <ViewDensityToggle value={density} onChange={onDensityChange} />
           <button
+            type="button"
+            onClick={() => createGroupRef.current?.()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer"
+          >
+            <FolderPlus className="w-3.5 h-3.5 text-indigo-400" />
+            New Group
+          </button>
+          <button
             onClick={openNew}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer"
           >
@@ -112,23 +144,20 @@ export const McpsView: React.FC<McpsViewProps> = ({
         </div>
       </div>
 
-      {mcps.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
-          <Plug className="w-8 h-8 text-slate-600 mx-auto" />
-          <div className="text-sm font-medium text-slate-200">No MCP servers configured yet</div>
-          <p className="text-xs text-slate-400 max-w-md mx-auto">
-            Add your first stdio or HTTP/SSE MCP server here to manage it centrally in{' '}
-            <span className="font-mono text-slate-300">mcps.json</span> across all enabled harnesses.
-          </p>
-        </div>
-      ) : density === 'compact' ? (
-        <div className="rounded-xl border border-slate-800 bg-[#0e121c] divide-y divide-slate-800/70 overflow-hidden">
-          {mcps
-            .slice()
-            .sort((a, b) => a.id.localeCompare(b.id, undefined, { sensitivity: 'base' }))
-            .map((server) => (
+      <GroupedAssetSection
+        section="mcps"
+        items={sortedMcps}
+        getItemId={(server) => server.id}
+        config={groupsConfig}
+        density={density}
+        normalLayout="list"
+        onChangeConfig={onChangeGroups}
+        createTriggerRef={createGroupRef}
+        renderItem={(server, { moveControl, dragProps }) => {
+          if (density === 'compact') {
+            return (
               <div
-                key={server.id}
+                {...dragProps}
                 className={`px-3.5 py-2 flex items-center justify-between gap-3 ${
                   server.enabled ? '' : 'opacity-60 hover:opacity-90'
                 }`}
@@ -147,6 +176,7 @@ export const McpsView: React.FC<McpsViewProps> = ({
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
+                  {moveControl}
                   <button
                     onClick={() => openEdit(server)}
                     className="px-2 py-1 rounded text-[11px] text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
@@ -176,19 +206,17 @@ export const McpsView: React.FC<McpsViewProps> = ({
                   </button>
                 </div>
               </div>
-            ))}
-        </div>
-      ) : (
-        <div className={density === 'expanded' ? 'space-y-3.5' : 'space-y-3'}>
-          {mcps
-            .slice()
-            .sort((a, b) => a.id.localeCompare(b.id, undefined, { sensitivity: 'base' }))
-            .map((server) => (
+            )
+          }
+
+          return (
             <div
-              key={server.id}
+              {...dragProps}
               className={`rounded-xl border border-slate-800 bg-[#0e121c] ${
                 density === 'expanded' ? 'p-5' : 'p-4'
-              } flex items-center justify-between gap-4 hover:border-slate-700 transition-colors`}
+              } flex items-center justify-between gap-4 hover:border-slate-700 transition-colors ${
+                server.enabled ? '' : 'opacity-65 hover:opacity-90'
+              }`}
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-2">
@@ -219,6 +247,7 @@ export const McpsView: React.FC<McpsViewProps> = ({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
+                {moveControl}
                 <button
                   onClick={() => openEdit(server)}
                   className="px-2.5 py-1.5 rounded-lg text-xs text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
@@ -248,7 +277,18 @@ export const McpsView: React.FC<McpsViewProps> = ({
                 </button>
               </div>
             </div>
-          ))}
+          )
+        }}
+      />
+
+      {sortedMcps.length === 0 && groupsConfig.groups.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
+          <Plug className="w-8 h-8 text-slate-600 mx-auto" />
+          <div className="text-sm font-medium text-slate-200">No MCP servers configured yet</div>
+          <p className="text-xs text-slate-400 max-w-md mx-auto">
+            Add your first stdio or HTTP/SSE MCP server here to manage it centrally in{' '}
+            <span className="font-mono text-slate-300">mcps.json</span> across all enabled harnesses.
+          </p>
         </div>
       )}
 

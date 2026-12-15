@@ -4,6 +4,7 @@ import {
   addCustomHarnessSetting,
   loadSettings,
   removeCustomHarnessSetting,
+  saveSectionGroupsSetting,
   saveSettings,
   setAutoSyncOnToggleSetting,
   setDiscoveredIgnoredSetting,
@@ -57,9 +58,11 @@ import {
   setSkillEnabled
 } from './sources/localAssets'
 import type {
+  AssetGroupSection,
   CanonicalMcpEntry,
   ConflictResolutionAction,
   CustomHarnessDefinition,
+  SectionGroupsConfig,
   TransferMode
 } from '../shared/ipc'
 
@@ -120,6 +123,13 @@ function registerIpcHandlers(): void {
   ipcMain.handle('settings:setDiscoveredIgnored', async (_e, assetId: string, ignored: boolean) => {
     return setDiscoveredIgnoredSetting(assetId, ignored)
   })
+
+  ipcMain.handle(
+    'settings:saveSectionGroups',
+    async (_e, section: AssetGroupSection, config: SectionGroupsConfig) => {
+      return saveSectionGroupsSetting(section, config)
+    }
+  )
 
   ipcMain.handle('settings:setHarnessEnabled', async (_e, harnessId: string, enabled: boolean) => {
     return setHarnessEnabledSetting(harnessId, enabled)

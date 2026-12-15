@@ -1,9 +1,11 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
   AdapterApi,
+  AssetGroupSection,
   CanonicalMcpEntry,
   ConflictResolutionAction,
   CustomHarnessDefinition,
+  SectionGroupsConfig,
   TransferMode
 } from '../shared/ipc'
 
@@ -17,6 +19,8 @@ const api: AdapterApi = {
     ipcRenderer.invoke('settings:setAutoSyncOnToggle', enabled),
   setDiscoveredIgnored: (assetId: string, ignored: boolean) =>
     ipcRenderer.invoke('settings:setDiscoveredIgnored', assetId, ignored),
+  saveSectionGroups: (section: AssetGroupSection, config: SectionGroupsConfig) =>
+    ipcRenderer.invoke('settings:saveSectionGroups', section, config),
   setHarnessEnabled: (harnessId: string, enabled: boolean) =>
     ipcRenderer.invoke('settings:setHarnessEnabled', harnessId, enabled),
   addCustomHarness: (def: Omit<CustomHarnessDefinition, 'id'>) =>

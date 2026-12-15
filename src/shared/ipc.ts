@@ -37,6 +37,19 @@ export interface CustomHarnessDefinition {
   pluginsPath?: string
 }
 
+export type AssetGroupSection = 'skills' | 'instructions' | 'agents' | 'mcps'
+
+export interface AssetGroup {
+  id: string
+  name: string
+  parentId: string | null
+}
+
+export interface SectionGroupsConfig {
+  groups: AssetGroup[]
+  assignments: Record<string, string>
+}
+
 export interface AppSettings {
   centralRoot: string
   isCustomCentralRoot: boolean
@@ -45,6 +58,7 @@ export interface AppSettings {
   enabledHarnesses: Record<string, boolean>
   customHarnesses: CustomHarnessDefinition[]
   ignoredDiscoveredIds?: string[]
+  assetGroups?: Partial<Record<AssetGroupSection, SectionGroupsConfig>>
 }
 
 export interface HarnessStatus {
@@ -53,6 +67,7 @@ export interface HarnessStatus {
   category: HarnessCategory
   detected: boolean
   enabled: boolean
+  configRootPath?: string
   skillsPath: string
   mcpConfigPath?: string
   mcpFormat: McpFormatKind
@@ -177,6 +192,10 @@ export interface AdapterApi {
   completeOnboarding: () => Promise<AppSettings>
   setAutoSyncOnToggle: (enabled: boolean) => Promise<AppSettings>
   setDiscoveredIgnored: (assetId: string, ignored: boolean) => Promise<AppSettings>
+  saveSectionGroups: (
+    section: AssetGroupSection,
+    config: SectionGroupsConfig
+  ) => Promise<AppSettings>
   setHarnessEnabled: (harnessId: string, enabled: boolean) => Promise<AppSettings>
   addCustomHarness: (def: Omit<CustomHarnessDefinition, 'id'>) => Promise<AppSettings>
   removeCustomHarness: (harnessId: string) => Promise<AppSettings>

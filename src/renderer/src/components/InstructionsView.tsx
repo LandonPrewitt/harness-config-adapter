@@ -1,13 +1,33 @@
-import React, { useState } from 'react'
-import { Copy, Edit3, EyeOff, FileText, FolderInput, FolderOpen, Plus, Sparkles, Trash2, X } from 'lucide-react'
-import type { DiscoveredHarnessAsset, InstructionFileSummary, TransferMode } from '@shared/ipc'
+import React, { useRef, useState } from 'react'
+import {
+  Copy,
+  Edit3,
+  EyeOff,
+  FileText,
+  FolderInput,
+  FolderOpen,
+  FolderPlus,
+  Plus,
+  Sparkles,
+  Trash2,
+  X
+} from 'lucide-react'
+import type {
+  DiscoveredHarnessAsset,
+  InstructionFileSummary,
+  SectionGroupsConfig,
+  TransferMode
+} from '@shared/ipc'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
 import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
 import { MarkdownEditorModal } from './MarkdownEditorModal'
+import { GroupedAssetSection } from './GroupedAssetSection'
 
 interface InstructionsViewProps {
   instructions: InstructionFileSummary[]
   discoveredInstructions: DiscoveredHarnessAsset[]
+  groupsConfig: SectionGroupsConfig
+  onChangeGroups: (next: SectionGroupsConfig) => Promise<void>
   density: ViewDensity
   onDensityChange: (next: ViewDensity) => void
   onCreate: (input: { name: string; content: string }) => Promise<void>
@@ -24,6 +44,8 @@ interface InstructionsViewProps {
 export const InstructionsView: React.FC<InstructionsViewProps> = ({
   instructions,
   discoveredInstructions,
+  groupsConfig,
+  onChangeGroups,
   density,
   onDensityChange,
   onCreate,
@@ -36,8 +58,16 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
   onSetDiscoveredIgnored,
   onOpenPath
 }) => {
+  const sortedInstructions = instructions
+    .slice()
+    .sort(
+      (a, b) =>
+        a.filename.localeCompare(b.filename, undefined, { sensitivity: 'base' }) ||
+        a.id.localeCompare(b.id)
+    )
   const visibleDiscovered = discoveredInstructions.filter((a) => !a.ignored && !a.isBuiltIn)
   const hiddenDiscovered = discoveredInstructions.filter((a) => a.ignored || a.isBuiltIn)
+  const createGroupRef = useRef<(() => void) | null>(null)
   const [importingId, setImportingId] = useState<string | null>(null)
   const [replacingId, setReplacingId] = useState<string | null>(null)
   const [showCreate, setShowCreate] = useState(false)
@@ -89,6 +119,14 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
         <div className="flex items-center gap-2">
           <ViewDensityToggle value={density} onChange={onDensityChange} />
           <button
+            type="button"
+            onClick={() => createGroupRef.current?.()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer"
+          >
+            <FolderPlus className="w-3.5 h-3.5 text-indigo-400" />
+            New Group
+          </button>
+          <button
             onClick={() => setShowCreate(true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer"
           >
@@ -98,79 +136,77 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
         </div>
       </div>
 
-      {instructions.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
-          <FileText className="w-8 h-8 text-slate-600 mx-auto" />
-          <div className="text-sm font-medium text-slate-200">No instruction files yet</div>
-          <p className="text-xs text-slate-400 max-w-md mx-auto">
-            Create modular Markdown files like{' '}
-            <span className="font-mono text-slate-300">01-coding-style.md</span> or{' '}
-            <span className="font-mono text-slate-300">02-git-workflow.md</span>. Toggle any file
-            on or off to control what every harness loads globally.
-          </p>
-        </div>
-      ) : density === 'compact' ? (
-        <div className="rounded-xl border border-slate-800 bg-[#0e121c] divide-y divide-slate-800/70 overflow-hidden">
-          {instructions.map((item) => (
-            <div
-              key={item.id}
-              className={`px-3.5 py-2 flex items-center justify-between gap-3 ${
-                item.enabled ? '' : 'opacity-60 hover:opacity-90'
-              }`}
-            >
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                <FileText className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
-                  {item.title}
-                </span>
-                <span className="text-[11px] font-mono text-slate-500 truncate min-w-0 flex-1">
-                  {item.filename}
-                </span>
-                {!item.enabled && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400 shrink-0">
-                    Disabled
+      <GroupedAssetSection
+        section="instructions"
+        items={sortedInstructions}
+        getItemId={(item) => item.id}
+        config={groupsConfig}
+        density={density}
+        normalLayout="list"
+        onChangeConfig={onChangeGroups}
+        createTriggerRef={createGroupRef}
+        renderItem={(item, { moveControl, dragProps }) => {
+          if (density === 'compact') {
+            return (
+              <div
+                {...dragProps}
+                className={`px-3.5 py-2 flex items-center justify-between gap-3 ${
+                  item.enabled ? '' : 'opacity-60 hover:opacity-90'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <FileText className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                  <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
+                    {item.title}
                   </span>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  onClick={() => void handleEdit(item.id)}
-                  className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
-                  title="Edit"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={() => void onDelete(item.id)}
-                  className="p-1 rounded hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 cursor-pointer"
-                  title="Delete"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={item.enabled}
-                  onClick={() => void onToggle(item.id, !item.enabled)}
-                  className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer ml-1 ${
-                    item.enabled ? 'bg-indigo-500' : 'bg-slate-700'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                      item.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                  <span className="text-[11px] font-mono text-slate-500 truncate min-w-0 flex-1">
+                    {item.filename}
+                  </span>
+                  {!item.enabled && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400 shrink-0">
+                      Disabled
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {moveControl}
+                  <button
+                    onClick={() => void handleEdit(item.id)}
+                    className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+                    title="Edit"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => void onDelete(item.id)}
+                    className="p-1 rounded hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 cursor-pointer"
+                    title="Delete"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={item.enabled}
+                    onClick={() => void onToggle(item.id, !item.enabled)}
+                    className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer ml-1 ${
+                      item.enabled ? 'bg-indigo-500' : 'bg-slate-700'
                     }`}
-                  />
-                </button>
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                        item.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className={density === 'expanded' ? 'space-y-3.5' : 'space-y-2.5'}>
-          {instructions.map((item) => (
+            )
+          }
+
+          return (
             <div
-              key={item.id}
+              {...dragProps}
               className={`rounded-xl border ${density === 'expanded' ? 'p-5' : 'p-4'} flex items-center justify-between gap-4 transition-all ${
                 item.enabled
                   ? 'border-slate-800 bg-[#0e121c] hover:border-slate-700'
@@ -192,6 +228,7 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
+                {moveControl}
                 <button
                   onClick={() => void handleEdit(item.id)}
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
@@ -223,7 +260,20 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                 </button>
               </div>
             </div>
-          ))}
+          )
+        }}
+      />
+
+      {sortedInstructions.length === 0 && groupsConfig.groups.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
+          <FileText className="w-8 h-8 text-slate-600 mx-auto" />
+          <div className="text-sm font-medium text-slate-200">No instruction files yet</div>
+          <p className="text-xs text-slate-400 max-w-md mx-auto">
+            Create modular Markdown files like{' '}
+            <span className="font-mono text-slate-300">01-coding-style.md</span> or{' '}
+            <span className="font-mono text-slate-300">02-git-workflow.md</span>. Toggle any file
+            on or off to control what every harness loads globally.
+          </p>
         </div>
       )}
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import {
   Bot,
   Copy,
@@ -6,19 +6,28 @@ import {
   EyeOff,
   FolderInput,
   FolderOpen,
+  FolderPlus,
   Plus,
   Sparkles,
   Trash2,
   X
 } from 'lucide-react'
-import type { AgentFileSummary, DiscoveredHarnessAsset, TransferMode } from '@shared/ipc'
+import type {
+  AgentFileSummary,
+  DiscoveredHarnessAsset,
+  SectionGroupsConfig,
+  TransferMode
+} from '@shared/ipc'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
 import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
 import { MarkdownEditorModal } from './MarkdownEditorModal'
+import { GroupedAssetSection } from './GroupedAssetSection'
 
 interface AgentsViewProps {
   agents: AgentFileSummary[]
   discoveredAgents: DiscoveredHarnessAsset[]
+  groupsConfig: SectionGroupsConfig
+  onChangeGroups: (next: SectionGroupsConfig) => Promise<void>
   density: ViewDensity
   onDensityChange: (next: ViewDensity) => void
   onCreate: (input: { name: string; description: string; content: string }) => Promise<void>
@@ -35,6 +44,8 @@ interface AgentsViewProps {
 export const AgentsView: React.FC<AgentsViewProps> = ({
   agents,
   discoveredAgents,
+  groupsConfig,
+  onChangeGroups,
   density,
   onDensityChange,
   onCreate,
@@ -49,9 +60,14 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
 }) => {
   const sorted = agents
     .slice()
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+    .sort(
+      (a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) ||
+        a.id.localeCompare(b.id)
+    )
   const visibleDiscovered = discoveredAgents.filter((a) => !a.ignored && !a.isBuiltIn)
   const hiddenDiscovered = discoveredAgents.filter((a) => a.ignored || a.isBuiltIn)
+  const createGroupRef = useRef<(() => void) | null>(null)
 
   const [showCreate, setShowCreate] = useState(false)
   const [newName, setNewName] = useState('')
@@ -107,6 +123,14 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         <div className="flex items-center gap-2">
           <ViewDensityToggle value={density} onChange={onDensityChange} />
           <button
+            type="button"
+            onClick={() => createGroupRef.current?.()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer"
+          >
+            <FolderPlus className="w-3.5 h-3.5 text-indigo-400" />
+            New Group
+          </button>
+          <button
             onClick={() => setShowCreate(true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer"
           >
@@ -116,82 +140,82 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         </div>
       </div>
 
-      {sorted.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
-          <Bot className="w-8 h-8 text-slate-600 mx-auto" />
-          <div className="text-sm font-medium text-slate-200">No central agents yet</div>
-          <p className="text-xs text-slate-400 max-w-md mx-auto">
-            Create a custom agent definition here or transfer existing agents found in your
-            harnesses below.
-          </p>
-        </div>
-      ) : density === 'compact' ? (
-        <div className="rounded-xl border border-slate-800 bg-[#0e121c] divide-y divide-slate-800/70 overflow-hidden">
-          {sorted.map((item) => (
-            <div
-              key={item.id}
-              className={`px-3.5 py-2 flex items-center justify-between gap-3 ${
-                item.enabled ? '' : 'opacity-60 hover:opacity-90'
-              }`}
-            >
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                <Bot className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
-                  {item.name}
-                </span>
-                <span className="text-[11px] font-mono text-slate-500 shrink-0">
-                  {item.filename}
-                </span>
-                {!item.enabled && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400 shrink-0">
-                    Disabled
+      <GroupedAssetSection
+        section="agents"
+        items={sorted}
+        getItemId={(item) => item.id}
+        config={groupsConfig}
+        density={density}
+        normalLayout="grid"
+        onChangeConfig={onChangeGroups}
+        createTriggerRef={createGroupRef}
+        renderItem={(item, { moveControl, dragProps }) => {
+          if (density === 'compact') {
+            return (
+              <div
+                {...dragProps}
+                className={`px-3.5 py-2 flex items-center justify-between gap-3 ${
+                  item.enabled ? '' : 'opacity-60 hover:opacity-90'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <Bot className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                  <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
+                    {item.name}
                   </span>
-                )}
-                {item.description && (
-                  <span className="text-[11px] text-slate-500 truncate min-w-0 flex-1 hidden lg:inline">
-                    — {item.description}
+                  <span className="text-[11px] font-mono text-slate-500 shrink-0">
+                    {item.filename}
                   </span>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  onClick={() => void handleEdit(item.id)}
-                  className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
-                  title="Edit"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={() => void onDelete(item.id)}
-                  className="p-1 rounded hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 cursor-pointer"
-                  title="Delete"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={item.enabled}
-                  onClick={() => void onToggle(item.id, !item.enabled)}
-                  className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer ml-1 ${
-                    item.enabled ? 'bg-indigo-500' : 'bg-slate-700'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                      item.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                  {!item.enabled && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400 shrink-0">
+                      Disabled
+                    </span>
+                  )}
+                  {item.description && (
+                    <span className="text-[11px] text-slate-500 truncate min-w-0 flex-1 hidden lg:inline">
+                      — {item.description}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {moveControl}
+                  <button
+                    onClick={() => void handleEdit(item.id)}
+                    className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+                    title="Edit"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => void onDelete(item.id)}
+                    className="p-1 rounded hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 cursor-pointer"
+                    title="Delete"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={item.enabled}
+                    onClick={() => void onToggle(item.id, !item.enabled)}
+                    className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer ml-1 ${
+                      item.enabled ? 'bg-indigo-500' : 'bg-slate-700'
                     }`}
-                  />
-                </button>
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                        item.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className={density === 'expanded' ? 'space-y-3.5' : 'grid grid-cols-1 md:grid-cols-2 gap-3'}>
-          {sorted.map((item) => (
+            )
+          }
+
+          return (
             <div
-              key={item.id}
+              {...dragProps}
               className={`rounded-xl border ${density === 'expanded' ? 'p-5' : 'p-4'} flex flex-col justify-between gap-3 transition-all ${
                 item.enabled
                   ? 'border-slate-800 bg-[#0e121c] hover:border-slate-700'
@@ -242,6 +266,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
               <div className="flex items-center justify-between pt-2 border-t border-slate-800/70">
                 <span className="text-[11px] font-mono text-slate-500 truncate">{item.filename}</span>
                 <div className="flex items-center gap-1.5">
+                  {moveControl}
                   <button
                     onClick={() => void handleEdit(item.id)}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
@@ -258,7 +283,18 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                 </div>
               </div>
             </div>
-          ))}
+          )
+        }}
+      />
+
+      {sorted.length === 0 && groupsConfig.groups.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
+          <Bot className="w-8 h-8 text-slate-600 mx-auto" />
+          <div className="text-sm font-medium text-slate-200">No central agents yet</div>
+          <p className="text-xs text-slate-400 max-w-md mx-auto">
+            Create a custom agent definition here or transfer existing agents found in your
+            harnesses below.
+          </p>
         </div>
       )}
 

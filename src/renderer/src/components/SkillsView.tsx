@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import {
   BookOpen,
   Check,
@@ -11,6 +11,7 @@ import {
   FolderGit2,
   FolderInput,
   FolderOpen,
+  FolderPlus,
   Link2,
   Plus,
   RefreshCw,
@@ -23,17 +24,21 @@ import type {
   ClonedSourceRepo,
   DiscoveredHarnessAsset,
   RepoUpdateCheckResult,
+  SectionGroupsConfig,
   TransferMode
 } from '@shared/ipc'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
 import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
 import { MarkdownEditorModal } from './MarkdownEditorModal'
+import { GroupedAssetSection } from './GroupedAssetSection'
 
 interface SkillsViewProps {
   skills: CentralSkillSummary[]
   disabledSkills: CentralSkillSummary[]
   repos: ClonedSourceRepo[]
   discoveredAssets: DiscoveredHarnessAsset[]
+  groupsConfig: SectionGroupsConfig
+  onChangeGroups: (next: SectionGroupsConfig) => Promise<void>
   density: ViewDensity
   onDensityChange: (next: ViewDensity) => void
   onCreateSkill: (input: { name: string; description: string; instructions: string }) => Promise<void>
@@ -62,6 +67,8 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
   disabledSkills,
   repos,
   discoveredAssets,
+  groupsConfig,
+  onChangeGroups,
   density,
   onDensityChange,
   onCreateSkill,
@@ -100,6 +107,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
     }
   }
   const [subTab, setSubTab] = useState<'skills' | 'discovered' | 'repos'>('skills')
+  const createGroupRef = useRef<(() => void) | null>(null)
   const [importingId, setImportingId] = useState<string | null>(null)
   const [replacingId, setReplacingId] = useState<string | null>(null)
   const [showCreateModal, setShowCreateModal] = useState(false)
@@ -192,13 +200,25 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
             Author local skills or shallow-clone open-source repos and toggle individual skills on/off.
           </p>
         </div>
-        <button
-          onClick={() => setShowCreateModal(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          New Local Skill
-        </button>
+        <div className="flex items-center gap-2">
+          {subTab === 'skills' && (
+            <button
+              type="button"
+              onClick={() => createGroupRef.current?.()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer"
+            >
+              <FolderPlus className="w-3.5 h-3.5 text-indigo-400" />
+              New Group
+            </button>
+          )}
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            New Local Skill
+          </button>
+        </div>
       </div>
 
       {/* Sub-tabs */}
@@ -374,151 +394,32 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
         />
         </div>
       ) : subTab === 'skills' ? (
-        allCentralSkills.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-3">
-            <BookOpen className="w-8 h-8 text-slate-600 mx-auto" />
-            <div className="text-sm font-medium text-slate-200">No central skills yet</div>
-            <p className="text-xs text-slate-400 max-w-md mx-auto">
-              Create your first skill locally or switch to the{' '}
-              <button
-                onClick={() => setSubTab('repos')}
-                className="text-indigo-400 hover:underline cursor-pointer"
-              >
-                Cloned Git Repos
-              </button>{' '}
-              tab to import skills from an open-source repository.
-            </p>
-          </div>
-        ) : density === 'compact' ? (
-          <div className="rounded-xl border border-slate-800 bg-[#0e121c] divide-y divide-slate-800/70 overflow-hidden">
-            {allCentralSkills.map((skill) => {
+        <div className="space-y-4">
+          <GroupedAssetSection
+            section="skills"
+            items={allCentralSkills}
+            getItemId={(skill) => skill.id}
+            config={groupsConfig}
+            density={density}
+            normalLayout="grid"
+            onChangeConfig={onChangeGroups}
+            createTriggerRef={createGroupRef}
+            renderItem={(skill, { moveControl, dragProps }) => {
               const dupes = duplicatesBySkillId.get(skill.id.toLowerCase()) ?? []
-              return (
-              <div
-                key={skill.id}
-                className={`px-3.5 py-2 flex items-center justify-between gap-3 transition-colors ${
-                  skill.enabled ? '' : 'opacity-60 hover:opacity-90'
-                }`}
-              >
-                <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
-                    {skill.displayName}
-                  </span>
-                  <span
-                    className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${
-                      !skill.enabled
-                        ? 'bg-slate-800 text-slate-400'
-                        : skill.origin === 'repo'
-                          ? 'bg-sky-500/15 text-sky-300 border border-sky-500/25'
-                          : 'bg-slate-800 text-slate-300'
+              if (density === 'compact') {
+                return (
+                  <div
+                    {...dragProps}
+                    className={`px-3.5 py-2 flex items-center justify-between gap-3 transition-colors ${
+                      skill.enabled ? '' : 'opacity-60 hover:opacity-90'
                     }`}
                   >
-                    {!skill.enabled
-                      ? 'disabled'
-                      : skill.origin === 'repo'
-                        ? skill.repoSlug
-                        : 'local'}
-                  </span>
-                  {dupes.length > 0 && (
-                    <span
-                      title={dupes.map((d) => d.harnessName).join(', ')}
-                      className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shrink-0"
-                    >
-                      <Copy className="w-2.5 h-2.5" />
-                      {dupes.length === 1
-                        ? `Duplicate in ${dupes[0].harnessName}`
-                        : `Duplicate in ${dupes.length} harnesses`}
-                    </span>
-                  )}
-                  {skill.description && dupes.length === 0 && (
-                    <span className="text-[11px] text-slate-500 truncate min-w-0 flex-1 hidden lg:inline">
-                      — {skill.description}
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {dupes.length === 1 && (
-                    <button
-                      disabled={replacingId === dupes[0].id}
-                      onClick={async () => {
-                        setReplacingId(dupes[0].id)
-                        try {
-                          await onReplaceDuplicate(dupes[0].id)
-                        } finally {
-                          setReplacingId(null)
-                        }
-                      }}
-                      title={`Replace duplicate in ${dupes[0].harnessName} with a link to central`}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/30 cursor-pointer disabled:opacity-50"
-                    >
-                      <Link2 className="w-3 h-3" />
-                      {replacingId === dupes[0].id ? 'Replacing...' : 'Replace'}
-                    </button>
-                  )}
-                  {dupes.length > 1 && (
-                    <button
-                      onClick={() => setSubTab('discovered')}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/30 cursor-pointer"
-                    >
-                      <Link2 className="w-3 h-3" />
-                      Resolve ({dupes.length})
-                    </button>
-                  )}
-                  <button
-                    onClick={() => void handleOpenEditor(skill.id)}
-                    title="Edit SKILL.md"
-                    className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => void onDeleteSkill(skill.id)}
-                    title={skill.origin === 'repo' ? 'Unlink from central skills' : 'Delete skill'}
-                    className="p-1 rounded hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={skill.enabled}
-                    onClick={() => void onToggleSkillEnabled(skill.id, !skill.enabled)}
-                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ml-1 ${
-                      skill.enabled ? 'bg-indigo-500' : 'bg-slate-700'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                        skill.enabled ? 'translate-x-4.5' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
-                </div>
-              </div>
-              )
-            })}
-          </div>
-        ) : (
-          <div className={density === 'expanded' ? 'space-y-3' : 'grid grid-cols-1 md:grid-cols-2 gap-3'}>
-            {allCentralSkills.map((skill) => {
-              const dupes = duplicatesBySkillId.get(skill.id.toLowerCase()) ?? []
-              return (
-              <div
-                key={skill.id}
-                className={`rounded-xl border p-4 flex flex-col justify-between gap-3 transition-all ${
-                  skill.enabled
-                    ? 'border-slate-800 bg-[#0e121c] hover:border-slate-700'
-                    : 'border-slate-800/60 bg-[#0b0e14] opacity-65 hover:opacity-90'
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                      <span className="text-sm font-semibold text-white truncate">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
                         {skill.displayName}
                       </span>
                       <span
-                        className={`text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0 ${
+                        className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${
                           !skill.enabled
                             ? 'bg-slate-800 text-slate-400'
                             : skill.origin === 'repo'
@@ -529,98 +430,234 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                         {!skill.enabled
                           ? 'disabled'
                           : skill.origin === 'repo'
-                            ? `repo: ${skill.repoSlug}`
+                            ? skill.repoSlug
                             : 'local'}
                       </span>
-                      {dupes.map((d) => (
+                      {dupes.length > 0 && (
                         <span
-                          key={d.id}
-                          className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shrink-0"
+                          title={dupes.map((d) => d.harnessName).join(', ')}
+                          className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shrink-0"
                         >
                           <Copy className="w-2.5 h-2.5" />
-                          Duplicate in {d.harnessName}
+                          {dupes.length === 1
+                            ? `Duplicate in ${dupes[0].harnessName}`
+                            : `Duplicate in ${dupes.length} harnesses`}
                         </span>
-                      ))}
+                      )}
+                      {skill.description && dupes.length === 0 && (
+                        <span className="text-[11px] text-slate-500 truncate min-w-0 flex-1 hidden lg:inline">
+                          — {skill.description}
+                        </span>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={skill.enabled}
-                      title={skill.enabled ? 'Disable skill across all harnesses' : 'Enable skill'}
-                      onClick={() => void onToggleSkillEnabled(skill.id, !skill.enabled)}
-                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                        skill.enabled ? 'bg-indigo-500' : 'bg-slate-700'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                          skill.enabled ? 'translate-x-4.5' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-                  <p
-                    className={`text-xs text-slate-400 mt-1.5 ${
-                      density === 'expanded' ? '' : 'line-clamp-2'
-                    }`}
-                  >
-                    {skill.description || 'No description in SKILL.md frontmatter.'}
-                  </p>
-                  {density === 'expanded' && (
-                    <div className="text-[11px] font-mono text-slate-500 mt-2 break-all">
-                      {skill.skillPath}
-                    </div>
-                  )}
-                  {dupes.length > 0 && (
-                    <div className="mt-2.5 flex flex-wrap gap-1.5">
-                      {dupes.map((d) => (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {dupes.length === 1 && (
                         <button
-                          key={d.id}
-                          disabled={replacingId === d.id}
+                          disabled={replacingId === dupes[0].id}
                           onClick={async () => {
-                            setReplacingId(d.id)
+                            setReplacingId(dupes[0].id)
                             try {
-                              await onReplaceDuplicate(d.id)
+                              await onReplaceDuplicate(dupes[0].id)
                             } finally {
                               setReplacingId(null)
                             }
                           }}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/30 transition-colors cursor-pointer disabled:opacity-50"
+                          title={`Replace duplicate in ${dupes[0].harnessName} with a link to central`}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/30 cursor-pointer disabled:opacity-50"
                         >
                           <Link2 className="w-3 h-3" />
-                          {replacingId === d.id
-                            ? 'Replacing...'
-                            : `Replace duplicate in ${d.harnessName}`}
+                          {replacingId === dupes[0].id ? 'Replacing...' : 'Replace'}
                         </button>
-                      ))}
+                      )}
+                      {dupes.length > 1 && (
+                        <button
+                          onClick={() => setSubTab('discovered')}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/30 cursor-pointer"
+                        >
+                          <Link2 className="w-3 h-3" />
+                          Resolve ({dupes.length})
+                        </button>
+                      )}
+                      {moveControl}
+                      <button
+                        onClick={() => void handleOpenEditor(skill.id)}
+                        title="Edit SKILL.md"
+                        className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => void onDeleteSkill(skill.id)}
+                        title={
+                          skill.origin === 'repo' ? 'Unlink from central skills' : 'Delete skill'
+                        }
+                        className="p-1 rounded hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={skill.enabled}
+                        onClick={() => void onToggleSkillEnabled(skill.id, !skill.enabled)}
+                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ml-1 ${
+                          skill.enabled ? 'bg-indigo-500' : 'bg-slate-700'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                            skill.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
                     </div>
-                  )}
-                </div>
+                  </div>
+                )
+              }
 
-                <div className="flex items-center justify-between pt-2 border-t border-slate-800/70">
-                  <span className="text-[11px] font-mono text-slate-500 truncate">{skill.id}</span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() => void handleOpenEditor(skill.id)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+              return (
+                <div
+                  {...dragProps}
+                  className={`rounded-xl border p-4 flex flex-col justify-between gap-3 transition-all ${
+                    skill.enabled
+                      ? 'border-slate-800 bg-[#0e121c] hover:border-slate-700'
+                      : 'border-slate-800/60 bg-[#0b0e14] opacity-65 hover:opacity-90'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                        <span className="text-sm font-semibold text-white truncate">
+                          {skill.displayName}
+                        </span>
+                        <span
+                          className={`text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0 ${
+                            !skill.enabled
+                              ? 'bg-slate-800 text-slate-400'
+                              : skill.origin === 'repo'
+                                ? 'bg-sky-500/15 text-sky-300 border border-sky-500/25'
+                                : 'bg-slate-800 text-slate-300'
+                          }`}
+                        >
+                          {!skill.enabled
+                            ? 'disabled'
+                            : skill.origin === 'repo'
+                              ? `repo: ${skill.repoSlug}`
+                              : 'local'}
+                        </span>
+                        {dupes.map((d) => (
+                          <span
+                            key={d.id}
+                            className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shrink-0"
+                          >
+                            <Copy className="w-2.5 h-2.5" />
+                            Duplicate in {d.harnessName}
+                          </span>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={skill.enabled}
+                        title={
+                          skill.enabled ? 'Disable skill across all harnesses' : 'Enable skill'
+                        }
+                        onClick={() => void onToggleSkillEnabled(skill.id, !skill.enabled)}
+                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                          skill.enabled ? 'bg-indigo-500' : 'bg-slate-700'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                            skill.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                    <p
+                      className={`text-xs text-slate-400 mt-1.5 ${
+                        density === 'expanded' ? '' : 'line-clamp-2'
+                      }`}
                     >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => void onDeleteSkill(skill.id)}
-                      title={skill.origin === 'repo' ? 'Unlink from central skills' : 'Delete skill'}
-                      className="p-1.5 rounded-md text-slate-400 hover:text-rose-300 hover:bg-rose-500/15 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                      {skill.description || 'No description in SKILL.md frontmatter.'}
+                    </p>
+                    {density === 'expanded' && (
+                      <div className="text-[11px] font-mono text-slate-500 mt-2 break-all">
+                        {skill.skillPath}
+                      </div>
+                    )}
+                    {dupes.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {dupes.map((d) => (
+                          <button
+                            key={d.id}
+                            disabled={replacingId === d.id}
+                            onClick={async () => {
+                              setReplacingId(d.id)
+                              try {
+                                await onReplaceDuplicate(d.id)
+                              } finally {
+                                setReplacingId(null)
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/30 transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <Link2 className="w-3 h-3" />
+                            {replacingId === d.id
+                              ? 'Replacing...'
+                              : `Replace duplicate in ${d.harnessName}`}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-800/70">
+                    <span className="text-[11px] font-mono text-slate-500 truncate">
+                      {skill.id}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {moveControl}
+                      <button
+                        onClick={() => void handleOpenEditor(skill.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => void onDeleteSkill(skill.id)}
+                        title={
+                          skill.origin === 'repo' ? 'Unlink from central skills' : 'Delete skill'
+                        }
+                        className="p-1.5 rounded-md text-slate-400 hover:text-rose-300 hover:bg-rose-500/15 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
               )
-            })}
-          </div>
-        )
+            }}
+          />
+
+          {allCentralSkills.length === 0 && groupsConfig.groups.length === 0 && (
+            <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-3">
+              <BookOpen className="w-8 h-8 text-slate-600 mx-auto" />
+              <div className="text-sm font-medium text-slate-200">No central skills yet</div>
+              <p className="text-xs text-slate-400 max-w-md mx-auto">
+                Create your first skill locally or switch to the{' '}
+                <button
+                  onClick={() => setSubTab('repos')}
+                  className="text-indigo-400 hover:underline cursor-pointer"
+                >
+                  Cloned Git Repos
+                </button>{' '}
+                tab to import skills from an open-source repository.
+              </p>
+            </div>
+          )}
+        </div>
       ) : (
         <div className="space-y-4">
           {/* Clone bar */}
