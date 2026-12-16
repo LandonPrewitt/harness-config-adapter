@@ -28,6 +28,11 @@ import type {
   SectionGroupsConfig
 } from '@shared/ipc'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
+import {
+  StatusFilterToggle,
+  filterByEnabledStatus,
+  type EnabledStatusFilter
+} from './StatusFilterToggle'
 import { CollapseExpandAllButton } from './CollapseExpandAllButton'
 import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
 import {
@@ -85,7 +90,16 @@ export const McpsView: React.FC<McpsViewProps> = ({
   }
   const [importingId, setImportingId] = useState<string | null>(null)
   const [replacingId, setReplacingId] = useState<string | null>(null)
+  const [statusFilter, setStatusFilter] = useState<EnabledStatusFilter>('all')
   const [showModal, setShowModal] = useState(false)
+
+  const enabledCount = sortedMcps.filter((m) => m.enabled).length
+  const statusCounts = {
+    all: sortedMcps.length,
+    enabled: enabledCount,
+    disabled: sortedMcps.length - enabledCount
+  }
+  const filteredMcps = filterByEnabledStatus(sortedMcps, statusFilter, (server) => server.enabled)
   const [id, setId] = useState('')
   const [transport, setTransport] = useState<'stdio' | 'http' | 'sse'>('stdio')
   const [command, setCommand] = useState('')
@@ -148,7 +162,12 @@ export const McpsView: React.FC<McpsViewProps> = ({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold text-white">MCP Servers</h1>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusFilterToggle
+            value={statusFilter}
+            onChange={setStatusFilter}
+            counts={statusCounts}
+          />
           {hasCollapsible && (
             <CollapseExpandAllButton
               onExpandAll={handleExpandAll}
@@ -177,11 +196,12 @@ export const McpsView: React.FC<McpsViewProps> = ({
 
       <GroupedAssetSection
         section="mcps"
-        items={sortedMcps}
+        items={filteredMcps}
         getItemId={(server) => server.id}
         config={groupsConfig}
         density={density}
         normalLayout="list"
+        hideEmptyGroups={statusFilter !== 'all'}
         onChangeConfig={onChangeGroups}
         createTriggerRef={createGroupRef}
         collapseControlRef={collapseGroupsRef}
@@ -334,6 +354,14 @@ export const McpsView: React.FC<McpsViewProps> = ({
           <PlugIcon size={32} className="text-slate-600 mx-auto" />
           <div className="text-sm font-medium text-slate-300">No MCP servers yet</div>
         </div>
+      )}
+
+      {sortedMcps.length > 0 && filteredMcps.length === 0 && (
+        <FadeSlide>
+          <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-8 text-center text-xs text-slate-400">
+            No {statusFilter} MCP servers.
+          </div>
+        </FadeSlide>
       )}
 
       <AnimatePresence>

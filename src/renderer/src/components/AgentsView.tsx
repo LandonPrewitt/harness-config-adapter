@@ -22,6 +22,11 @@ import {
 } from './icons/AnimatedIcons'
 import { AnimatedModal, FadeSlide, IconButton, Tooltip } from './ui'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
+import {
+  StatusFilterToggle,
+  filterByEnabledStatus,
+  type EnabledStatusFilter
+} from './StatusFilterToggle'
 import { CollapseExpandAllButton } from './CollapseExpandAllButton'
 import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
 import { MarkdownEditorModal } from './MarkdownEditorModal'
@@ -96,8 +101,15 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
 
   const [importingId, setImportingId] = useState<string | null>(null)
   const [replacingId, setReplacingId] = useState<string | null>(null)
+  const [statusFilter, setStatusFilter] = useState<EnabledStatusFilter>('all')
 
   const enabledCount = sorted.filter((a) => a.enabled).length
+  const statusCounts = {
+    all: sorted.length,
+    enabled: enabledCount,
+    disabled: sorted.length - enabledCount
+  }
+  const filteredAgents = filterByEnabledStatus(sorted, statusFilter, (agent) => agent.enabled)
 
   const handleCreate = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
@@ -137,7 +149,12 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
             </span>
           </Tooltip>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusFilterToggle
+            value={statusFilter}
+            onChange={setStatusFilter}
+            counts={statusCounts}
+          />
           {hasCollapsible && (
             <CollapseExpandAllButton
               onExpandAll={handleExpandAll}
@@ -166,11 +183,12 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
 
       <GroupedAssetSection
         section="agents"
-        items={sorted}
+        items={filteredAgents}
         getItemId={(item) => item.id}
         config={groupsConfig}
         density={density}
         normalLayout="grid"
+        hideEmptyGroups={statusFilter !== 'all'}
         onChangeConfig={onChangeGroups}
         createTriggerRef={createGroupRef}
         collapseControlRef={collapseGroupsRef}
@@ -326,6 +344,14 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
           <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
             <BotIcon size={28} className="text-slate-600 mx-auto" />
             <div className="text-sm font-medium text-slate-300">No central agents</div>
+          </div>
+        </FadeSlide>
+      )}
+
+      {sorted.length > 0 && filteredAgents.length === 0 && (
+        <FadeSlide>
+          <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-8 text-center text-xs text-slate-400">
+            No {statusFilter} agents.
           </div>
         </FadeSlide>
       )}

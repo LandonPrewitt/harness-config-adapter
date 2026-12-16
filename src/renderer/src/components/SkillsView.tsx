@@ -34,6 +34,11 @@ import {
 } from './icons/AnimatedIcons'
 import { AnimatedModal, Collapsible, FadeSlide, IconButton, Tooltip } from './ui'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
+import {
+  StatusFilterToggle,
+  filterByEnabledStatus,
+  type EnabledStatusFilter
+} from './StatusFilterToggle'
 import { CollapseExpandAllButton } from './CollapseExpandAllButton'
 import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
 import { MarkdownEditorModal } from './MarkdownEditorModal'
@@ -139,6 +144,17 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
     conflictsBySkillId.set(key, list)
   }
   const [subTab, setSubTab] = useState<'skills' | 'discovered' | 'repos'>('skills')
+  const [statusFilter, setStatusFilter] = useState<EnabledStatusFilter>('all')
+  const filteredCentralSkills = filterByEnabledStatus(
+    allCentralSkills,
+    statusFilter,
+    (skill) => skill.enabled
+  )
+  const statusCounts = {
+    all: allCentralSkills.length,
+    enabled: skills.length,
+    disabled: disabledSkills.length
+  }
   const createGroupRef = useRef<(() => void) | null>(null)
   const collapseGroupsRef = useRef<GroupedSectionCollapseHandle | null>(null)
   const [importingId, setImportingId] = useState<string | null>(null)
@@ -452,7 +468,14 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
             Git Repos ({repos.length})
           </button>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {subTab === 'skills' && (
+            <StatusFilterToggle
+              value={statusFilter}
+              onChange={setStatusFilter}
+              counts={statusCounts}
+            />
+          )}
           {hasCollapsible && (
             <CollapseExpandAllButton
               onExpandAll={handleExpandAll}
@@ -606,11 +629,12 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
           <FadeSlide key="tab-skills" direction="up" distance={4} duration={0.11} className="space-y-4">
             <GroupedAssetSection
               section="skills"
-              items={allCentralSkills}
+              items={filteredCentralSkills}
               getItemId={(skill) => skill.id}
               config={groupsConfig}
               density={density}
               normalLayout="grid"
+              hideEmptyGroups={statusFilter !== 'all'}
               onChangeConfig={onChangeGroups}
               createTriggerRef={createGroupRef}
               collapseControlRef={collapseGroupsRef}
@@ -1014,6 +1038,12 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
               <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
                 <BookOpenIcon size={28} className="text-slate-600 mx-auto" />
                 <div className="text-sm font-medium text-slate-300">No central skills</div>
+              </div>
+            )}
+
+            {allCentralSkills.length > 0 && filteredCentralSkills.length === 0 && (
+              <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-8 text-center text-xs text-slate-400">
+                No {statusFilter} skills.
               </div>
             )}
           </FadeSlide>

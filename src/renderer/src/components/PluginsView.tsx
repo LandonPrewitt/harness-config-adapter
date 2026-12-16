@@ -27,6 +27,11 @@ import type {
   SectionGroupsConfig
 } from '@shared/ipc'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
+import {
+  StatusFilterToggle,
+  filterByEnabledStatus,
+  type EnabledStatusFilter
+} from './StatusFilterToggle'
 import { CollapseExpandAllButton } from './CollapseExpandAllButton'
 import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
 import {
@@ -213,6 +218,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
   onSetIgnored
 }) => {
   const [subTab, setSubTab] = useState<'central' | 'repos' | 'discovered'>('central')
+  const [statusFilter, setStatusFilter] = useState<EnabledStatusFilter>('all')
   const createGroupRef = useRef<(() => void) | null>(null)
   const collapseGroupsRef = useRef<GroupedSectionCollapseHandle | null>(null)
   const [repoUrl, setRepoUrl] = useState('')
@@ -245,6 +251,17 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
       a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' }) ||
       a.id.localeCompare(b.id)
   )
+
+  const filteredCentralPlugins = filterByEnabledStatus(
+    allCentralPlugins,
+    statusFilter,
+    (plugin) => plugin.enabled
+  )
+  const statusCounts = {
+    all: allCentralPlugins.length,
+    enabled: centralPlugins.length,
+    disabled: disabledPlugins.length
+  }
 
   const allPluginIds = allCentralPlugins.map((p) => p.id)
   const repoSlugs = pluginRepos.map((r) => r.slug)
@@ -383,7 +400,14 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
             Found ({visibleDiscovered.length})
           </button>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {subTab === 'central' && (
+            <StatusFilterToggle
+              value={statusFilter}
+              onChange={setStatusFilter}
+              counts={statusCounts}
+            />
+          )}
           {hasCollapsible && (
             <CollapseExpandAllButton
               onExpandAll={handleExpandAll}
@@ -408,14 +432,19 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                   Clone a plugin repo
                 </button>
               </div>
+            ) : filteredCentralPlugins.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-8 text-center text-xs text-slate-400">
+                No {statusFilter} plugins.
+              </div>
             ) : (
               <GroupedAssetSection
                 section="plugins"
-                items={allCentralPlugins}
+                items={filteredCentralPlugins}
                 getItemId={(plugin) => plugin.id}
                 config={groupsConfig}
                 density={density}
                 normalLayout="grid"
+                hideEmptyGroups={statusFilter !== 'all'}
                 onChangeConfig={onChangeGroups}
                 createTriggerRef={createGroupRef}
                 collapseControlRef={collapseGroupsRef}

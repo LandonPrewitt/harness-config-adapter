@@ -20,6 +20,11 @@ import {
 } from './ui'
 import type { CustomHarnessDefinition, HarnessCategory, HarnessStatus, McpFormatKind } from '@shared/ipc'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
+import {
+  StatusFilterToggle,
+  filterByEnabledStatus,
+  type EnabledStatusFilter
+} from './StatusFilterToggle'
 
 const MCP_FORMAT_OPTIONS: SelectOption[] = [
   { value: 'mcpServers-json', label: 'Standard JSON (mcpServers)' },
@@ -52,7 +57,8 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
   onOpenPath,
   onPickDirectory
 }) => {
-  const [filter, setFilter] = useState<'all' | 'active' | 'detected' | HarnessCategory>('all')
+  const [filter, setFilter] = useState<'all' | 'detected' | HarnessCategory>('all')
+  const [statusFilter, setStatusFilter] = useState<EnabledStatusFilter>('all')
   const [query, setQuery] = useState('')
   const [scanning, setScanning] = useState(false)
   const [showAddModal, setShowAddModal] = useState(false)
@@ -65,9 +71,15 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
   const [customInstructionsPath, setCustomInstructionsPath] = useState('')
   const [customAgentsPath, setCustomAgentsPath] = useState('')
 
-  const filtered = harnesses
+  const enabledCount = harnesses.filter((h) => h.enabled).length
+  const statusCounts = {
+    all: harnesses.length,
+    enabled: enabledCount,
+    disabled: harnesses.length - enabledCount
+  }
+
+  const filtered = filterByEnabledStatus(harnesses, statusFilter, (h) => h.enabled)
     .filter((h) => {
-      if (filter === 'active') return h.enabled
       if (filter === 'detected') return h.detected
       if (filter !== 'all') return h.category === filter
       return true
@@ -139,7 +151,6 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
           {(
             [
               ['all', `All (${harnesses.length})`],
-              ['active', `Active (${harnesses.filter((h) => h.enabled).length})`],
               ['detected', `Detected (${harnesses.filter((h) => h.detected).length})`],
               ['cli', 'CLI Agents'],
               ['ide', 'IDEs'],
@@ -162,7 +173,12 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusFilterToggle
+            value={statusFilter}
+            onChange={setStatusFilter}
+            counts={statusCounts}
+          />
           <ViewDensityToggle value={density} onChange={onDensityChange} />
           <div className="relative">
             <span className="text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none inline-flex">
@@ -180,7 +196,17 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
       </div>
 
       {/* Harness list / grid */}
-      {density === 'compact' ? (
+      {filtered.length === 0 ? (
+        <FadeSlide key="empty-harnesses" direction="up" distance={4} duration={0.11}>
+          <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-8 text-center text-xs text-slate-400">
+            {statusFilter === 'enabled'
+              ? 'No enabled harnesses match the current filters.'
+              : statusFilter === 'disabled'
+                ? 'No disabled harnesses match the current filters.'
+                : 'No harnesses match the current filters.'}
+          </div>
+        </FadeSlide>
+      ) : density === 'compact' ? (
         <FadeSlide key="compact" direction="up" distance={4} duration={0.11}>
             <div className="rounded-xl border border-slate-800/90 bg-[#0e121c] divide-y divide-slate-800/70 overflow-hidden">
               {filtered.map((h) => (

@@ -66,6 +66,7 @@ export interface GroupedAssetSectionProps<T> {
   createTriggerRef?: React.MutableRefObject<(() => void) | null>
   collapseControlRef?: React.MutableRefObject<GroupedSectionCollapseHandle | null>
   onGroupsCollapseStateChange?: (state: GroupedSectionCollapseState) => void
+  hideEmptyGroups?: boolean
 }
 
 type DragPayload = { kind: 'assets'; ids: string[] } | { kind: 'group'; id: string }
@@ -328,7 +329,8 @@ export function GroupedAssetSection<T>({
   getGroupCopyPath,
   createTriggerRef,
   collapseControlRef,
-  onGroupsCollapseStateChange
+  onGroupsCollapseStateChange,
+  hideEmptyGroups = false
 }: GroupedAssetSectionProps<T>): React.JSX.Element {
   const [copiedGroupId, setCopiedGroupId] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
@@ -874,14 +876,29 @@ export function GroupedAssetSection<T>({
     </FadeSlide>
   )
 
+  const subtreeContainsCreatingTarget = (node: GroupTreeNode): boolean => {
+    if (creatingParentId === undefined || creatingParentId === null) return false
+    if (node.group.id === creatingParentId) return true
+    return node.children.some(subtreeContainsCreatingTarget)
+  }
+
   const renderGroupNode = (node: GroupTreeNode): React.ReactNode => {
     const { group } = node
     const isCollapsed = Boolean(collapsed[group.id])
     const directItems = itemsByGroup.get(group.id) ?? []
     const totalCount = countSubtreeAssets(node, itemsByGroup)
+    if (hideEmptyGroups && totalCount === 0 && !subtreeContainsCreatingTarget(node)) {
+      return null
+    }
     const isDropTarget = dropTarget === group.id
     const isRenaming = renamingGroupId === group.id
     const isCreatingChild = creatingParentId === group.id
+    const visibleChildren = hideEmptyGroups
+      ? node.children.filter(
+          (child) =>
+            countSubtreeAssets(child, itemsByGroup) > 0 || subtreeContainsCreatingTarget(child)
+        )
+      : node.children
     const deleteTooltip = group.parentId
       ? 'Delete group (items move to parent)'
       : 'Delete group (items move to root)'
@@ -1051,11 +1068,11 @@ export function GroupedAssetSection<T>({
               {isCreatingChild && renderCreateForm(`New subgroup in "${group.name}"…`)}
             </AnimatePresence>
 
-            {node.children.map((child) => renderGroupNode(child))}
+            {visibleChildren.map((child) => renderGroupNode(child))}
 
             {directItems.length > 0 && renderItemList(directItems)}
 
-            {node.children.length === 0 && directItems.length === 0 && !isCreatingChild && (
+            {visibleChildren.length === 0 && directItems.length === 0 && !isCreatingChild && (
               <div className="rounded-lg border border-dashed border-slate-800/80 bg-[#0e121c]/40 px-3 py-2 text-[11px] text-slate-500">
                 Empty group
               </div>
@@ -1066,10 +1083,22 @@ export function GroupedAssetSection<T>({
     )
   }
 
+  // When filtering hides empty groups and no items match, render nothing unless creating a group
+  if (hideEmptyGroups && items.length === 0 && creatingParentId === undefined) {
+    return <></>
+  }
+
   // Zero clutter when no groups exist (and not currently creating one)
   if (!hasGroups && creatingParentId !== null) {
     return <>{renderItemList(items)}</>
   }
+
+  const visibleTree = hideEmptyGroups
+    ? tree.filter(
+        (node) =>
+          countSubtreeAssets(node, itemsByGroup) > 0 || subtreeContainsCreatingTarget(node)
+      )
+    : tree
 
   const showUngroupedZone = ungroupedItems.length > 0 || activeDrag !== null
 
@@ -1079,8 +1108,8 @@ export function GroupedAssetSection<T>({
         {creatingParentId === null && renderCreateForm('New group name…')}
       </AnimatePresence>
 
-      {tree.length > 0 && (
-        <div className="space-y-3">{tree.map((node) => renderGroupNode(node))}</div>
+      {visibleTree.length > 0 && (
+        <div className="space-y-3">{visibleTree.map((node) => renderGroupNode(node))}</div>
       )}
 
       {showUngroupedZone && (

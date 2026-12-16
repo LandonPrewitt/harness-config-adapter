@@ -22,6 +22,11 @@ import {
 } from './icons/AnimatedIcons'
 import { AnimatedModal, FadeSlide, IconButton, Tooltip } from './ui'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
+import {
+  StatusFilterToggle,
+  filterByEnabledStatus,
+  type EnabledStatusFilter
+} from './StatusFilterToggle'
 import { CollapseExpandAllButton } from './CollapseExpandAllButton'
 import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
 import { MarkdownEditorModal } from './MarkdownEditorModal'
@@ -93,8 +98,19 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingBody, setEditingBody] = useState('')
   const [saving, setSaving] = useState(false)
+  const [statusFilter, setStatusFilter] = useState<EnabledStatusFilter>('all')
 
   const enabledCount = instructions.filter((i) => i.enabled).length
+  const statusCounts = {
+    all: instructions.length,
+    enabled: enabledCount,
+    disabled: instructions.length - enabledCount
+  }
+  const filteredInstructions = filterByEnabledStatus(
+    sortedInstructions,
+    statusFilter,
+    (item) => item.enabled
+  )
 
   const handleCreate = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
@@ -133,7 +149,12 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
             </span>
           </Tooltip>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusFilterToggle
+            value={statusFilter}
+            onChange={setStatusFilter}
+            counts={statusCounts}
+          />
           {hasCollapsible && (
             <CollapseExpandAllButton
               onExpandAll={handleExpandAll}
@@ -162,11 +183,12 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
 
       <GroupedAssetSection
         section="instructions"
-        items={sortedInstructions}
+        items={filteredInstructions}
         getItemId={(item) => item.id}
         config={groupsConfig}
         density={density}
         normalLayout="list"
+        hideEmptyGroups={statusFilter !== 'all'}
         onChangeConfig={onChangeGroups}
         createTriggerRef={createGroupRef}
         collapseControlRef={collapseGroupsRef}
@@ -300,6 +322,14 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
           <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
             <FileTextIcon size={28} className="text-slate-600 mx-auto" />
             <div className="text-sm font-medium text-slate-300">No instruction files</div>
+          </div>
+        </FadeSlide>
+      )}
+
+      {sortedInstructions.length > 0 && filteredInstructions.length === 0 && (
+        <FadeSlide>
+          <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-8 text-center text-xs text-slate-400">
+            No {statusFilter} instruction files.
           </div>
         </FadeSlide>
       )}
