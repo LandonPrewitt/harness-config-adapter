@@ -4,6 +4,40 @@ import path from 'node:path'
 import type { AppSettings, HarnessStatus } from '../../shared/ipc'
 import { BUILT_IN_HARNESSES } from './registry'
 
+const SKIP_SKILL_DIRS = new Set(['node_modules', '__pycache__'])
+
+async function countSkills(dirPath: string, depth = 0, visited = new Set<string>()): Promise<number> {
+  const entries = await fs.readdir(dirPath, { withFileTypes: true }).catch(() => [])
+  let count = 0
+  for (const entry of entries) {
+    if (entry.name.startsWith('.') || SKIP_SKILL_DIRS.has(entry.name)) continue
+    const fullPath = path.join(dirPath, entry.name)
+    const isLink = entry.isSymbolicLink()
+    if (!entry.isDirectory() && !isLink) {
+      if (depth === 0 && entry.name.toLowerCase().endsWith('.md')) count += 1
+      continue
+    }
+    if (isLink) {
+      const st = await fs.stat(fullPath).catch(() => null)
+      if (!st?.isDirectory()) {
+        if (depth === 0 && entry.name.toLowerCase().endsWith('.md')) count += 1
+        continue
+      }
+    }
+    if (await fs.access(path.join(fullPath, 'SKILL.md')).then(() => true, () => false)) {
+      count += 1
+    } else if (!isLink && depth < 5) {
+      const real = await fs.realpath(fullPath).catch(() => path.resolve(fullPath))
+      const key = process.platform === 'win32' ? real.toLowerCase() : real
+      if (!visited.has(key)) {
+        visited.add(key)
+        count += await countSkills(fullPath, depth + 1, visited)
+      }
+    }
+  }
+  return count
+}
+
 export function detectHarnesses(settings: AppSettings): Promise<HarnessStatus[]> {
   const builtIns = BUILT_IN_HARNESSES.map(({ resolvePaths, ...spec }) => {
     const resolved = resolvePaths(os.homedir(), process.platform)
@@ -43,11 +77,10 @@ export function detectHarnesses(settings: AppSettings): Promise<HarnessStatus[]>
         (resolvedMcpConfigPath && !path.isAbsolute(resolvedMcpConfigPath)))) {
       throw new Error('Harness paths must be absolute')
     }
-    const names = await fs.readdir(spec.skillsPath).catch(() => [] as string[])
     const configRootPath = detectDirs[0] ?? path.dirname(spec.skillsPath)
     return {
       ...spec, configRootPath, mcpConfigPath: resolvedMcpConfigPath, detected, enabled,
-      existingSkillCount: names.filter(name => !name.startsWith('.')).length,
+      existingSkillCount: await countSkills(spec.skillsPath),
       existingMcpCount: 0, syncedSkillCount: 0, conflictCount: 0
     }
   }))

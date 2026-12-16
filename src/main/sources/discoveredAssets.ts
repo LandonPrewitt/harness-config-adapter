@@ -37,6 +37,15 @@ function isInsideDir(childPath: string, parentDir: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
 }
 
+const MAX_SKILL_SCAN_DEPTH = 5
+const SKIP_SKILL_DIRS = new Set(['node_modules', '__pycache__'])
+
+function isSamePath(a: string, b: string): boolean {
+  return process.platform === 'win32'
+    ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
+    : path.resolve(a) === path.resolve(b)
+}
+
 const BUILTIN_NAME_PATTERN =
   /^(?:\.system|system|builtin|built-in|bundled|cache|marketplaces|official|default)$/i
 
@@ -114,84 +123,110 @@ export async function discoverExternalAssets(
     // 1. Discover pre-existing skills outside the central store
     const harnessSkillsReal = await safeRealpath(harness.skillsPath)
     if (!isInsideDir(harnessSkillsReal, centralSkillsReal)) {
-      const entries = await fs.readdir(harness.skillsPath, { withFileTypes: true }).catch(() => [])
-      for (const entry of entries) {
-        if (entry.name.startsWith('.')) continue
-        const fullPath = path.join(harness.skillsPath, entry.name)
-        const stat = await fs.lstat(fullPath).catch(() => null)
-        if (!stat) continue
+      const visitedDirs = new Set<string>([
+        process.platform === 'win32' ? harnessSkillsReal.toLowerCase() : harnessSkillsReal
+      ])
+      const scanSkillsDir = async (dirPath: string, depth: number): Promise<void> => {
+        const entries = await fs.readdir(dirPath, { withFileTypes: true }).catch(() => [])
+        for (const entry of entries) {
+          if (entry.name.startsWith('.') || SKIP_SKILL_DIRS.has(entry.name)) continue
+          const fullPath = path.join(dirPath, entry.name)
+          const stat = await fs.lstat(fullPath).catch(() => null)
+          if (!stat) continue
 
-        const isSymlink = stat.isSymbolicLink()
-        if (isSymlink) {
-          const targetReal = await safeRealpath(fullPath)
-          if (
-            isInsideDir(targetReal, centralSkillsReal) ||
-            isInsideDir(targetReal, centralSourcesReal) ||
-            isInsideDir(targetReal, centralPluginsReal) ||
-            isInsideDir(targetReal, centralPluginSourcesReal)
-          ) {
-            // Already linked to central store (local skill, .sources repo skill, or bundled plugin skill)
-            continue
-          }
-        } else if (!stat.isDirectory() && !entry.name.toLowerCase().endsWith('.md')) {
-          continue
-        } else {
-          // Skip Windows synced-copy files already managed by our sync engine
-          const stateId = digest([harness.id, 'skill', entry.name, fullPath])
-          const managedFp = state.entries[stateId]?.managed
-          if (managedFp && (await fingerprint(fullPath).catch(() => '')) === managedFp) {
-            continue
-          }
-        }
-
-        let displayName = entry.name
-        let description = ''
-        if (stat.isDirectory() || isSymlink) {
-          const targetStat = isSymlink ? await fs.stat(fullPath).catch(() => null) : stat
-          if (targetStat?.isDirectory()) {
-            const skillMd = await fs
-              .readFile(path.join(fullPath, 'SKILL.md'), 'utf8')
-              .catch(() => null)
-            if (skillMd === null) {
-              // Ignore non-skill directories (e.g. Claude's internal `synced/` cache) that have no SKILL.md
+          const isSymlink = stat.isSymbolicLink()
+          if (isSymlink) {
+            const targetReal = await safeRealpath(fullPath)
+            if (
+              isInsideDir(targetReal, centralSkillsReal) ||
+              isInsideDir(targetReal, centralSourcesReal) ||
+              isInsideDir(targetReal, centralPluginsReal) ||
+              isInsideDir(targetReal, centralPluginSourcesReal)
+            ) {
+              // Already linked to central store (local skill, .sources repo skill, or bundled plugin skill)
               continue
             }
-            const parsed = parseSkillFrontmatter(skillMd, entry.name)
-            displayName = parsed.displayName
-            description = parsed.description
+          } else if (!stat.isDirectory()) {
+            if (depth !== 0 || !entry.name.toLowerCase().endsWith('.md')) continue
+            // Skip Windows synced-copy files already managed by our sync engine
+            const stateId = digest([harness.id, 'skill', entry.name, fullPath])
+            const managedFp = state.entries[stateId]?.managed
+            if (managedFp && (await fingerprint(fullPath).catch(() => '')) === managedFp) {
+              continue
+            }
           }
-        }
 
-        const alreadyInCentral = centralSkillIds.has(entry.name.toLowerCase())
-        const matchingConflict = scan.conflicts.find(
-          (c) =>
-            c.harnessId === harness.id &&
-            c.kind === 'skill' &&
-            c.assetId.toLowerCase() === entry.name.toLowerCase()
-        )
-        const id = makeAssetId([harness.id, 'skill', entry.name, fullPath])
-        const dto: DiscoveredHarnessAsset = {
-          id,
-          harnessId: harness.id,
-          harnessName: harness.name,
-          kind: 'skill',
-          assetId: entry.name,
-          displayName,
-          description:
-            description ||
-            (isSymlink
-              ? 'External symlink (outside central store)'
-              : 'Pre-existing local skill'),
-          sourcePath: fullPath,
-          alreadyInCentral,
-          isSymlink,
-          canImport: !isSymlink && !alreadyInCentral,
-          canReplace: alreadyInCentral,
-          conflictId: matchingConflict?.id
+          let displayName = entry.name
+          let description = ''
+          if (stat.isDirectory() || isSymlink) {
+            const targetStat = isSymlink ? await fs.stat(fullPath).catch(() => null) : stat
+            if (targetStat?.isDirectory()) {
+              const skillMd = await fs
+                .readFile(path.join(fullPath, 'SKILL.md'), 'utf8')
+                .catch(() => null)
+              if (skillMd === null) {
+                // Non-skill directory: descend into real directories (not symlinks) up to max depth
+                if (!isSymlink && depth < MAX_SKILL_SCAN_DEPTH) {
+                  const realDir = await safeRealpath(fullPath)
+                  const dirKey = process.platform === 'win32' ? realDir.toLowerCase() : realDir
+                  if (!visitedDirs.has(dirKey)) {
+                    visitedDirs.add(dirKey)
+                    await scanSkillsDir(fullPath, depth + 1)
+                  }
+                }
+                continue
+              }
+              if (!isSymlink) {
+                // Skip Windows synced-copy directories already managed by our sync engine
+                const stateId = digest([harness.id, 'skill', entry.name, fullPath])
+                const managedFp = state.entries[stateId]?.managed
+                if (managedFp && (await fingerprint(fullPath).catch(() => '')) === managedFp) {
+                  continue
+                }
+              }
+              const parsed = parseSkillFrontmatter(skillMd, entry.name)
+              displayName = parsed.displayName
+              description = parsed.description
+            } else if (depth !== 0) {
+              continue
+            }
+          }
+
+          const alreadyInCentral = centralSkillIds.has(entry.name.toLowerCase())
+          const matchingConflict =
+            depth === 0
+              ? scan.conflicts.find(
+                  (c) =>
+                    c.harnessId === harness.id &&
+                    c.kind === 'skill' &&
+                    c.assetId.toLowerCase() === entry.name.toLowerCase()
+                )
+              : undefined
+          const id = makeAssetId([harness.id, 'skill', entry.name, fullPath])
+          const dto: DiscoveredHarnessAsset = {
+            id,
+            harnessId: harness.id,
+            harnessName: harness.name,
+            kind: 'skill',
+            assetId: entry.name,
+            displayName,
+            description:
+              description ||
+              (isSymlink
+                ? 'External symlink (outside central store)'
+                : 'Pre-existing local skill'),
+            sourcePath: fullPath,
+            alreadyInCentral,
+            isSymlink,
+            canImport: !isSymlink && !alreadyInCentral,
+            canReplace: alreadyInCentral,
+            conflictId: matchingConflict?.id
+          }
+          results.push(dto)
+          discoveredCache.set(id, { dto, harness })
         }
-        results.push(dto)
-        discoveredCache.set(id, { dto, harness })
       }
+      await scanSkillsDir(harness.skillsPath, 0)
     }
 
     // 2. Discover pre-existing or duplicate MCP servers in harness configs
@@ -472,6 +507,45 @@ export async function replaceDuplicateAsset(
     const folder = harness.id.replace(/[^a-zA-Z0-9_-]/g, '_')
     const backupPath = path.join(settings.centralRoot, '.backups', stamp, folder, dto.assetId)
 
+    const topLevelTarget = path.join(harness.skillsPath, dto.assetId)
+    if (!isSamePath(dto.sourcePath, topLevelTarget)) {
+      await fs.lstat(dto.sourcePath)
+      await fs.mkdir(path.dirname(backupPath), { recursive: true })
+      let movedAtomically = false
+      try {
+        await fs.rename(dto.sourcePath, backupPath)
+        movedAtomically = true
+      } catch (err: unknown) {
+        const code = (err as NodeJS.ErrnoException)?.code
+        if (code !== 'EXDEV') throw err
+        await fs.cp(dto.sourcePath, backupPath, { recursive: true, verbatimSymlinks: true })
+        await fs.rm(dto.sourcePath, { recursive: true, force: true })
+      }
+
+      const topLevelExists = await fs.lstat(topLevelTarget).then(() => true, () => false)
+      if (!topLevelExists) {
+        try {
+          await linkSkill(centralSkillPath, topLevelTarget)
+        } catch (err) {
+          if (movedAtomically) {
+            await fs.rename(backupPath, dto.sourcePath).catch(async () => {
+              await fs.cp(backupPath, dto.sourcePath, { recursive: true, verbatimSymlinks: true })
+            })
+          } else {
+            await fs.cp(backupPath, dto.sourcePath, { recursive: true, verbatimSymlinks: true })
+          }
+          throw err
+        }
+      }
+
+      discoveredCache.delete(discoveredId)
+      return {
+        ok: true,
+        message: `Replaced nested duplicate "${dto.assetId}" in ${harness.name} with a top-level link to central (backup saved).`,
+        backupPath
+      }
+    }
+
     await resolveSkill(centralSkillPath, dto.sourcePath, backupPath, 'backup-and-replace')
     discoveredCache.delete(discoveredId)
     return {
@@ -575,6 +649,17 @@ export async function importDiscoveredAsset(
       }
     }
 
+    const topLevelTarget = path.join(harness.skillsPath, dto.assetId)
+    const isNested = !isSamePath(dto.sourcePath, topLevelTarget)
+    if (isNested) {
+      const targetExists = await fs.lstat(topLevelTarget).then(() => true, () => false)
+      if (targetExists) {
+        throw new Error(
+          `Cannot link "${dto.assetId}" at ${topLevelTarget} because an entry already exists there.`
+        )
+      }
+    }
+
     // Default (Recommended): move into central and replace original with a symlink/junction
     let movedAtomically = false
     try {
@@ -587,8 +672,9 @@ export async function importDiscoveredAsset(
       await fs.rm(dto.sourcePath, { recursive: true, force: true })
     }
 
+    const linkTarget = isNested ? topLevelTarget : dto.sourcePath
     try {
-      await linkSkill(centralSkillPath, dto.sourcePath)
+      await linkSkill(centralSkillPath, linkTarget)
     } catch {
       // Restore original if linking failed so user data is never lost
       if (movedAtomically) {
