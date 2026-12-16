@@ -27,6 +27,7 @@ import type {
   TransferMode
 } from '@shared/ipc'
 import { EMPTY_SECTION_GROUPS } from './utils/assetGroups'
+import { computeSidebarNavCounts, type NavFractionCount } from './utils/navCounts'
 import { OnboardingModal } from './components/OnboardingModal'
 import { SyncPreviewModal } from './components/SyncPreviewModal'
 import { HarnessesView } from './components/HarnessesView'
@@ -408,11 +409,13 @@ export default function App(): React.JSX.Element {
     )
   }
 
+  const navCounts = computeSidebarNavCounts(scan)
+
   const navItems: Array<{
     key: TabKey
     label: string
     icon: React.ReactNode
-    badge?: number
+    badge?: number | NavFractionCount
     badgeTone?: 'amber' | 'indigo'
   }> = [
     { key: 'overview', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },
@@ -420,38 +423,38 @@ export default function App(): React.JSX.Element {
       key: 'harnesses',
       label: 'Harnesses',
       icon: <Cpu className="w-4 h-4" />,
-      badge: activeHarnesses.length,
+      badge: navCounts.harnesses,
       badgeTone: 'indigo'
     },
     {
       key: 'skills',
       label: 'Skills',
       icon: <BookOpen className="w-4 h-4" />,
-      badge: scan.skills.length
+      badge: navCounts.skills
     },
     {
       key: 'instructions',
       label: 'Instructions',
       icon: <FileText className="w-4 h-4" />,
-      badge: instructions.filter((i) => i.enabled).length
+      badge: navCounts.instructions
     },
     {
       key: 'agents',
       label: 'Agents',
       icon: <Bot className="w-4 h-4" />,
-      badge: agents.filter((a) => a.enabled).length
+      badge: navCounts.agents
     },
     {
       key: 'mcps',
       label: 'MCP Servers',
       icon: <Plug className="w-4 h-4" />,
-      badge: scan.mcps.length
+      badge: navCounts.mcps
     },
     {
       key: 'plugins',
       label: 'Plugins',
       icon: <Puzzle className="w-4 h-4" />,
-      badge: centralPlugins.length
+      badge: navCounts.plugins
     },
     {
       key: 'conflicts',
@@ -500,27 +503,39 @@ export default function App(): React.JSX.Element {
               <button
                 key={item.key}
                 onClick={() => setTab(item.key)}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                   tab === item.key
                     ? 'bg-indigo-500/15 text-indigo-200 border border-indigo-500/25'
                     : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent'
                 }`}
               >
-                <span className="flex items-center gap-2.5">
+                <span className="flex items-center gap-2.5 min-w-0">
                   {item.icon}
-                  {item.label}
+                  <span className="truncate">{item.label}</span>
                 </span>
                 {item.badge !== undefined && (
                   <span
-                    className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
+                    title={
+                      typeof item.badge === 'number'
+                        ? undefined
+                        : `${item.badge.enabled} enabled of ${item.badge.total} total`
+                    }
+                    className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full tabular-nums whitespace-nowrap shrink-0 ${
                       item.badgeTone === 'amber'
                         ? 'bg-amber-500/20 text-amber-300'
                         : item.badgeTone === 'indigo'
                           ? 'bg-indigo-500/20 text-indigo-300'
-                          : 'bg-slate-800 text-slate-400'
+                          : 'bg-slate-800 text-slate-300'
                     }`}
                   >
-                    {item.badge}
+                    {typeof item.badge === 'number' ? (
+                      item.badge
+                    ) : (
+                      <>
+                        <span>{item.badge.enabled}</span>
+                        <span className="opacity-60">/{item.badge.total}</span>
+                      </>
+                    )}
                   </span>
                 )}
               </button>
