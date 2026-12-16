@@ -540,11 +540,12 @@ const JsonPreview: React.FC<JsonPreviewProps> = ({ content, validation }) => {
 
   const renderedRows: React.ReactNode[] = []
   for (let lineIdx = 0; lineIdx < tokenizedLines.length; lineIdx++) {
-    const lineTokens = tokenizedLines[lineIdx]
-    const lineNum = lineIdx + 1
+    const currentLineIdx = lineIdx
+    const lineTokens = tokenizedLines[currentLineIdx]
+    const lineNum = currentLineIdx + 1
     const isError = highlightErrorLine === lineNum
-    const foldRange = foldRanges.get(lineIdx)
-    const isCollapsed = foldRange !== undefined && collapsedLines.has(lineIdx)
+    const foldRange = foldRanges.get(currentLineIdx)
+    const isCollapsed = foldRange !== undefined && collapsedLines.has(currentLineIdx)
 
     renderedRows.push(
       <div
@@ -557,7 +558,7 @@ const JsonPreview: React.FC<JsonPreviewProps> = ({ content, validation }) => {
           <Tooltip content={isCollapsed ? 'Expand' : 'Collapse'} side="right" delayMs={260}>
             <button
               type="button"
-              onClick={() => toggleFold(lineIdx)}
+              onClick={() => toggleFold(currentLineIdx)}
               aria-label={isCollapsed ? `Expand line ${lineNum}` : `Collapse line ${lineNum}`}
               aria-expanded={!isCollapsed}
               className="select-none shrink-0 w-4 h-[1.625em] inline-flex items-center justify-center rounded text-slate-500 hover:text-indigo-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
@@ -587,7 +588,7 @@ const JsonPreview: React.FC<JsonPreviewProps> = ({ content, validation }) => {
           {isCollapsed && foldRange && (
             <button
               type="button"
-              onClick={() => toggleFold(lineIdx)}
+              onClick={() => toggleFold(currentLineIdx)}
               aria-label={`Expand ${foldRange.hiddenLines} hidden ${foldRange.hiddenLines === 1 ? 'line' : 'lines'}`}
               className="ml-1 px-1.5 py-0 rounded bg-slate-800/90 hover:bg-indigo-500/25 text-slate-400 hover:text-indigo-200 border border-slate-700/70 transition-colors cursor-pointer text-[11px] leading-tight align-baseline"
             >
