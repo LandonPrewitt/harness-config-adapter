@@ -1,19 +1,24 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import { FadeSlide, IconButton, Tooltip } from './components/ui'
 import {
-  AlertTriangle,
-  BookOpen,
-  Bot,
-  CheckCircle2,
-  Cpu,
-  FileText,
-  FolderOpen,
-  Layers,
-  LayoutDashboard,
-  Plug,
-  Puzzle,
-  RefreshCw,
-  Settings as SettingsIcon
-} from 'lucide-react'
+  AlertTriangleIcon,
+  ArrowRightIcon,
+  BookOpenIcon,
+  BotIcon,
+  CheckCircleIcon,
+  CpuIcon,
+  FileTextIcon,
+  FolderOpenIcon,
+  IconHoverContext,
+  LayersIcon,
+  LayoutDashboardIcon,
+  PlugIcon,
+  PuzzleIcon,
+  RefreshCwIcon,
+  SettingsIcon,
+  XIcon
+} from './components/icons/AnimatedIcons'
 import type {
   AppSettings,
   AppUpdateState,
@@ -42,6 +47,111 @@ import type { ViewDensity } from './components/ViewDensityToggle'
 
 type TabKey = 'overview' | 'harnesses' | 'skills' | 'instructions' | 'agents' | 'mcps' | 'plugins' | 'conflicts' | 'settings'
 type LiveSyncState = 'idle' | 'syncing' | 'synced' | 'attention' | 'error'
+
+interface SidebarNavItemProps {
+  label: string
+  icon: React.ReactNode
+  active: boolean
+  badge?: number | NavFractionCount
+  badgeTone?: 'amber' | 'indigo'
+  onClick: () => void
+}
+
+const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
+  label,
+  icon,
+  active,
+  badge,
+  badgeTone,
+  onClick
+}) => {
+  const [hovered, setHovered] = useState(false)
+
+  const badgeEl =
+    badge !== undefined ? (
+      <span
+        className={`relative z-10 text-[10px] font-semibold px-1.5 py-0.5 rounded-full tabular-nums whitespace-nowrap shrink-0 ${
+          badgeTone === 'amber'
+            ? 'bg-amber-500/20 text-amber-300'
+            : badgeTone === 'indigo'
+              ? 'bg-indigo-500/20 text-indigo-300'
+              : 'bg-slate-800 text-slate-300'
+        }`}
+      >
+        {typeof badge === 'number' ? (
+          badge
+        ) : (
+          <>
+            <span>{badge.enabled}</span>
+            <span className="opacity-60">/{badge.total}</span>
+          </>
+        )}
+      </span>
+    ) : null
+
+  return (
+    <IconHoverContext.Provider value={hovered}>
+      <button
+        type="button"
+        onClick={onClick}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        className={`relative w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+          active ? 'text-indigo-200' : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
+        }`}
+      >
+        {active && (
+          <motion.span
+            layoutId="sidebar-active-pill"
+            transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+            className="absolute inset-0 rounded-lg bg-indigo-500/15 border border-indigo-500/25"
+          />
+        )}
+        <span className="relative z-10 flex items-center gap-2.5 min-w-0">
+          {icon}
+          <span className="truncate">{label}</span>
+        </span>
+        {badgeEl &&
+          (typeof badge === 'number' ? (
+            badgeEl
+          ) : (
+            <Tooltip
+              content={`${badge!.enabled} enabled of ${badge!.total} total`}
+              side="right"
+            >
+              {badgeEl}
+            </Tooltip>
+          ))}
+      </button>
+    </IconHoverContext.Provider>
+  )
+}
+
+const SyncCtaButton: React.FC<{
+  label: string
+  className: string
+  iconSize?: number
+  onClick: () => void
+}> = ({ label, className, iconSize = 14, onClick }) => {
+  const [hovered, setHovered] = useState(false)
+  return (
+    <IconHoverContext.Provider value={hovered}>
+      <motion.button
+        type="button"
+        onClick={onClick}
+        whileHover={{ scale: 1.02 }}
+        whileTap={{ scale: 0.97 }}
+        transition={{ type: 'spring', stiffness: 460, damping: 28 }}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        className={className}
+      >
+        <RefreshCwIcon size={iconSize} />
+        {label}
+      </motion.button>
+    </IconHoverContext.Provider>
+  )
+}
 
 export default function App(): React.JSX.Element {
   const [tab, setTab] = useState<TabKey>('overview')
@@ -403,8 +513,8 @@ export default function App(): React.JSX.Element {
   if (loading || !settings || !scan) {
     return (
       <div className="h-screen w-screen bg-[#0b0e14] flex items-center justify-center text-slate-400 gap-2.5 text-sm">
-        <RefreshCw className="w-4 h-4 animate-spin text-indigo-400" />
-        Scanning harnesses & central configuration...
+        <RefreshCwIcon size={16} animate className="text-indigo-400" />
+        Scanning...
       </div>
     )
   }
@@ -418,52 +528,52 @@ export default function App(): React.JSX.Element {
     badge?: number | NavFractionCount
     badgeTone?: 'amber' | 'indigo'
   }> = [
-    { key: 'overview', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },
+    { key: 'overview', label: 'Overview', icon: <LayoutDashboardIcon size={16} /> },
     {
       key: 'harnesses',
       label: 'Harnesses',
-      icon: <Cpu className="w-4 h-4" />,
+      icon: <CpuIcon size={16} />,
       badge: navCounts.harnesses,
       badgeTone: 'indigo'
     },
     {
       key: 'skills',
       label: 'Skills',
-      icon: <BookOpen className="w-4 h-4" />,
+      icon: <BookOpenIcon size={16} />,
       badge: navCounts.skills
     },
     {
       key: 'instructions',
       label: 'Instructions',
-      icon: <FileText className="w-4 h-4" />,
+      icon: <FileTextIcon size={16} />,
       badge: navCounts.instructions
     },
     {
       key: 'agents',
       label: 'Agents',
-      icon: <Bot className="w-4 h-4" />,
+      icon: <BotIcon size={16} />,
       badge: navCounts.agents
     },
     {
       key: 'mcps',
       label: 'MCP Servers',
-      icon: <Plug className="w-4 h-4" />,
+      icon: <PlugIcon size={16} />,
       badge: navCounts.mcps
     },
     {
       key: 'plugins',
       label: 'Plugins',
-      icon: <Puzzle className="w-4 h-4" />,
+      icon: <PuzzleIcon size={16} />,
       badge: navCounts.plugins
     },
     {
       key: 'conflicts',
       label: 'Conflicts',
-      icon: <AlertTriangle className="w-4 h-4" />,
+      icon: <AlertTriangleIcon size={16} />,
       badge: conflicts.length > 0 ? conflicts.length : undefined,
       badgeTone: 'amber'
     },
-    { key: 'settings', label: 'Settings', icon: <SettingsIcon className="w-4 h-4" /> }
+    { key: 'settings', label: 'Settings', icon: <SettingsIcon size={16} /> }
   ]
 
   return (
@@ -475,70 +585,42 @@ export default function App(): React.JSX.Element {
           <div className="flex items-center justify-between gap-2 px-2 pt-1">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20 shrink-0">
-                <Layers className="w-4 h-4" />
+                <LayersIcon size={16} />
               </div>
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-white leading-tight truncate">
                   Harness Adapter
                 </div>
-                <div className="text-[11px] text-slate-500">Global Config Hub</div>
+                <div className="text-[11px] text-slate-500">Config Hub</div>
               </div>
             </div>
-            <button
-              type="button"
+            <IconButton
+              tooltip="Refresh from disk"
+              tooltipSide="right"
               disabled={refreshing}
               onClick={() => void handleManualRefresh()}
-              title="Refresh configurations from disk"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 border border-transparent hover:border-slate-700/80 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+              className="shrink-0"
             >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-indigo-300' : ''}`}
+              <RefreshCwIcon
+                size={14}
+                animate={refreshing}
+                className={refreshing ? 'text-indigo-300' : ''}
               />
-            </button>
+            </IconButton>
           </div>
 
           {/* Nav */}
           <nav className="space-y-1">
             {navItems.map((item) => (
-              <button
+              <SidebarNavItem
                 key={item.key}
+                label={item.label}
+                icon={item.icon}
+                active={tab === item.key}
+                badge={item.badge}
+                badgeTone={item.badgeTone}
                 onClick={() => setTab(item.key)}
-                className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                  tab === item.key
-                    ? 'bg-indigo-500/15 text-indigo-200 border border-indigo-500/25'
-                    : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent'
-                }`}
-              >
-                <span className="flex items-center gap-2.5 min-w-0">
-                  {item.icon}
-                  <span className="truncate">{item.label}</span>
-                </span>
-                {item.badge !== undefined && (
-                  <span
-                    title={
-                      typeof item.badge === 'number'
-                        ? undefined
-                        : `${item.badge.enabled} enabled of ${item.badge.total} total`
-                    }
-                    className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full tabular-nums whitespace-nowrap shrink-0 ${
-                      item.badgeTone === 'amber'
-                        ? 'bg-amber-500/20 text-amber-300'
-                        : item.badgeTone === 'indigo'
-                          ? 'bg-indigo-500/20 text-indigo-300'
-                          : 'bg-slate-800 text-slate-300'
-                    }`}
-                  >
-                    {typeof item.badge === 'number' ? (
-                      item.badge
-                    ) : (
-                      <>
-                        <span>{item.badge.enabled}</span>
-                        <span className="opacity-60">/{item.badge.total}</span>
-                      </>
-                    )}
-                  </span>
-                )}
-              </button>
+              />
             ))}
           </nav>
         </div>
@@ -549,242 +631,272 @@ export default function App(): React.JSX.Element {
             <span className="text-slate-400">Active Harnesses</span>
             <span className="font-semibold text-emerald-300">{activeHarnesses.length}</span>
           </div>
-          {liveSyncState !== 'idle' && (
-            <div className="flex items-center justify-between text-[11px] pt-0.5">
-              <span className="text-slate-500">Sync Status</span>
-              <span
-                className={`inline-flex items-center gap-1 font-medium ${
-                  liveSyncState === 'syncing'
-                    ? 'text-indigo-300'
-                    : liveSyncState === 'synced'
-                      ? 'text-emerald-300'
-                      : liveSyncState === 'attention'
-                        ? 'text-amber-300'
-                        : 'text-rose-300'
-                }`}
+          <AnimatePresence>
+            {liveSyncState !== 'idle' && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.18 }}
+                className="flex items-center justify-between text-[11px] pt-0.5 overflow-hidden"
               >
-                {liveSyncState === 'syncing' && <RefreshCw className="w-3 h-3 animate-spin" />}
-                {liveSyncState === 'synced' && <CheckCircle2 className="w-3 h-3" />}
-                {liveSyncState === 'attention' && <AlertTriangle className="w-3 h-3" />}
-                {liveSyncState === 'syncing'
-                  ? `Syncing... ${
-                      syncElapsedSec >= 60
-                        ? `${Math.floor(syncElapsedSec / 60)}m ${String(syncElapsedSec % 60).padStart(2, '0')}s`
-                        : `${syncElapsedSec}s`
-                    }`
-                  : liveSyncState === 'synced'
-                    ? 'Synced'
-                    : liveSyncState === 'attention'
-                      ? 'Needs review'
-                      : 'Sync error'}
-              </span>
-            </div>
-          )}
-          <button
+                <span className="text-slate-500">Status</span>
+                <span
+                  className={`inline-flex items-center gap-1 font-medium ${
+                    liveSyncState === 'syncing'
+                      ? 'text-indigo-300'
+                      : liveSyncState === 'synced'
+                        ? 'text-emerald-300'
+                        : liveSyncState === 'attention'
+                          ? 'text-amber-300'
+                          : 'text-rose-300'
+                  }`}
+                >
+                  {liveSyncState === 'syncing' && <RefreshCwIcon size={12} animate />}
+                  {liveSyncState === 'synced' && <CheckCircleIcon size={12} />}
+                  {liveSyncState === 'attention' && <AlertTriangleIcon size={12} />}
+                  {liveSyncState === 'syncing'
+                    ? `Syncing... ${
+                        syncElapsedSec >= 60
+                          ? `${Math.floor(syncElapsedSec / 60)}m ${String(syncElapsedSec % 60).padStart(2, '0')}s`
+                          : `${syncElapsedSec}s`
+                      }`
+                    : liveSyncState === 'synced'
+                      ? 'Synced'
+                      : liveSyncState === 'attention'
+                        ? 'Needs review'
+                        : 'Sync error'}
+                </span>
+              </motion.div>
+            )}
+          </AnimatePresence>
+          <SyncCtaButton
+            label="Preview & Sync"
             onClick={() => void handlePreviewSync()}
             className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors shadow-md shadow-indigo-500/20 cursor-pointer"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            Preview & Sync
-          </button>
+          />
         </div>
       </aside>
 
       {/* Main Content */}
       <main className="flex-1 overflow-y-auto p-7">
-        {syncWarnings.length > 0 && (
-          <div className="mb-5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex items-start justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 text-xs font-semibold text-amber-200">
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                Sync Warnings ({syncWarnings.length})
-              </div>
-              <ul className="text-xs text-amber-100/85 list-disc list-inside space-y-0.5">
-                {syncWarnings.map((w, idx) => (
-                  <li key={idx}>{w}</li>
-                ))}
-              </ul>
-            </div>
-            <button
-              onClick={() => setSyncWarnings([])}
-              className="text-xs text-amber-200/80 hover:text-amber-100 px-2 py-1 rounded hover:bg-amber-500/15 shrink-0 cursor-pointer"
+        <AnimatePresence>
+          {syncWarnings.length > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.18 }}
+              className="mb-5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex items-start justify-between gap-4"
             >
-              Dismiss
-            </button>
-          </div>
-        )}
-        {tab === 'overview' && (
-          <div className="space-y-6 max-w-5xl">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h1 className="text-2xl font-semibold text-white">Overview</h1>
-                <p className="text-xs text-slate-400 mt-1">
-                  Centralized global skills and MCP configurations synced across your AI coding
-                  harnesses.
-                </p>
-              </div>
-              <button
-                onClick={() => void handlePreviewSync()}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors shadow-lg shadow-indigo-500/20 cursor-pointer"
-              >
-                <RefreshCw className="w-4 h-4" />
-                Preview & Sync All
-              </button>
-            </div>
-
-            {/* Stats Row */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-              <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-4">
-                <div className="text-xs text-slate-400">Active Harnesses</div>
-                <div className="text-2xl font-semibold text-white mt-1">
-                  {activeHarnesses.length}
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-xs font-semibold text-amber-200">
+                  <AlertTriangleIcon size={14} className="text-amber-400 shrink-0" />
+                  Sync Warnings ({syncWarnings.length})
                 </div>
-                <div className="text-[11px] text-slate-500 mt-1">
-                  {detectedHarnesses.length} detected on machine
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-4">
-                <div className="text-xs text-slate-400">Central Skills</div>
-                <div className="text-2xl font-semibold text-white mt-1">{scan.skills.length}</div>
-                <div className="text-[11px] text-slate-500 mt-1">
-                  {scan.repos.length} cloned git repo{scan.repos.length === 1 ? '' : 's'}
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-4">
-                <div className="text-xs text-slate-400">MCP Servers</div>
-                <div className="text-2xl font-semibold text-white mt-1">{scan.mcps.length}</div>
-                <div className="text-[11px] text-slate-500 mt-1">Canonical mcps.json</div>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-4">
-                <div className="text-xs text-slate-400">Conflicts</div>
-                <div
-                  className={`text-2xl font-semibold mt-1 ${
-                    conflicts.length > 0 ? 'text-amber-300' : 'text-emerald-400'
-                  }`}
-                >
-                  {conflicts.length}
-                </div>
-                <div className="text-[11px] text-slate-500 mt-1">
-                  {conflicts.length > 0 ? 'Needs your review' : 'All targets clean'}
-                </div>
-              </div>
-            </div>
-
-            {/* Central Directory Banner */}
-            <div className="rounded-xl border border-slate-800 bg-[#0e121c] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <FolderOpen className="w-4 h-4 text-indigo-400 shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-xs font-medium text-slate-300">Central Source Directory</div>
-                  <div className="text-xs font-mono text-slate-400 truncate">
-                    {settings.centralRoot}
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => void window.api.openPathInExplorer(settings.centralRoot)}
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
-                >
-                  Open Folder
-                </button>
-                <button
-                  onClick={() => setTab('settings')}
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-                >
-                  Change
-                </button>
-              </div>
-            </div>
-
-            {/* Discovered Pre-Existing Assets Banner */}
-            {importableDiscoveredCount > 0 && (
-              <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-3.5 flex flex-wrap items-center justify-between gap-4">
-                <div className="text-xs text-indigo-100">
-                  Found{' '}
-                  <span className="font-semibold">
-                    {importableDiscoveredCount} pre-existing item
-                    {importableDiscoveredCount === 1 ? '' : 's'}
-                  </span>{' '}
-                  in your detected harnesses outside <span className="font-mono">{settings.centralRoot}</span>.
-                  Transfer them into your central store to sync everywhere.
-                </div>
-                <button
-                  onClick={() => setTab(discoveredMcps.length > 0 && discoveredAssets.every((a) => a.kind === 'mcp') ? 'mcps' : 'skills')}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 text-white hover:bg-indigo-400 shrink-0 cursor-pointer"
-                >
-                  View & Transfer
-                </button>
-              </div>
-            )}
-
-            {/* Conflict Alert */}
-            {conflicts.length > 0 && (
-              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3.5 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                  <div className="text-xs text-amber-100">
-                    <span className="font-semibold">{conflicts.length} conflict(s)</span> were
-                    safely skipped to protect pre-existing local configs.
-                  </div>
-                </div>
-                <button
-                  onClick={() => setTab('conflicts')}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-400 text-slate-950 hover:bg-amber-300 shrink-0 cursor-pointer"
-                >
-                  Review Conflicts
-                </button>
-              </div>
-            )}
-
-            {/* Active Harnesses Preview */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-white">Actively Syncing Harnesses</h2>
-                <button
-                  onClick={() => setTab('harnesses')}
-                  className="text-xs text-indigo-400 hover:text-indigo-300 cursor-pointer"
-                >
-                  Manage all ({scan.harnesses.length}) →
-                </button>
-              </div>
-              {activeHarnesses.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-6 text-center text-xs text-slate-400">
-                  No harnesses are enabled yet. Head to{' '}
-                  <button
-                    onClick={() => setTab('harnesses')}
-                    className="text-indigo-400 hover:underline cursor-pointer"
-                  >
-                    Harnesses
-                  </button>{' '}
-                  to toggle on the tools you use.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {activeHarnesses.map((h) => (
-                    <div
-                      key={h.id}
-                      className="rounded-xl border border-slate-800 bg-[#0e121c] p-3.5 flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                          <span className="text-xs font-semibold text-white truncate">{h.name}</span>
-                        </div>
-                        <div className="text-[11px] text-slate-500 mt-1">
-                          {h.syncedSkillCount} linked · {h.existingSkillCount} total
-                        </div>
-                      </div>
-                      <span className="text-[10px] font-mono text-slate-500 shrink-0">
-                        {h.category}
-                      </span>
-                    </div>
+                <ul className="text-xs text-amber-100/85 list-disc list-inside space-y-0.5">
+                  {syncWarnings.map((w, idx) => (
+                    <li key={idx}>{w}</li>
                   ))}
+                </ul>
+              </div>
+              <IconButton
+                tooltip="Dismiss warnings"
+                variant="warning"
+                size="xs"
+                onClick={() => setSyncWarnings([])}
+                className="shrink-0"
+              >
+                <XIcon size={14} />
+              </IconButton>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence mode="wait">
+          <FadeSlide key={tab} direction="up" distance={6} duration={0.18}>
+            {tab === 'overview' && (
+              <div className="space-y-6 max-w-5xl">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <h1 className="text-2xl font-semibold text-white">Overview</h1>
+                  <SyncCtaButton
+                    label="Preview & Sync"
+                    iconSize={15}
+                    onClick={() => void handlePreviewSync()}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors shadow-lg shadow-indigo-500/20 cursor-pointer"
+                  />
                 </div>
-              )}
-            </div>
-          </div>
-        )}
+
+                {/* Stats Row */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                  <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-4">
+                    <div className="text-xs text-slate-400">Active Harnesses</div>
+                    <div className="text-2xl font-semibold text-white mt-1">
+                      {activeHarnesses.length}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-1">
+                      {detectedHarnesses.length} detected
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-4">
+                    <div className="text-xs text-slate-400">Central Skills</div>
+                    <div className="text-2xl font-semibold text-white mt-1">
+                      {scan.skills.length}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-1">
+                      {scan.repos.length} git repo{scan.repos.length === 1 ? '' : 's'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-4">
+                    <div className="text-xs text-slate-400">MCP Servers</div>
+                    <div className="text-2xl font-semibold text-white mt-1">{scan.mcps.length}</div>
+                    <div className="text-[11px] text-slate-500 mt-1">mcps.json</div>
+                  </div>
+                  <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-4">
+                    <div className="text-xs text-slate-400">Conflicts</div>
+                    <div
+                      className={`text-2xl font-semibold mt-1 ${
+                        conflicts.length > 0 ? 'text-amber-300' : 'text-emerald-400'
+                      }`}
+                    >
+                      {conflicts.length}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-1">
+                      {conflicts.length > 0 ? 'Needs review' : 'All clean'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Central Directory Banner */}
+                <div className="rounded-xl border border-slate-800 bg-[#0e121c] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <FolderOpenIcon size={16} className="text-indigo-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-slate-300">Central Directory</div>
+                      <div className="text-xs font-mono text-slate-400 truncate">
+                        {settings.centralRoot}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <IconButton
+                      tooltip="Open central folder"
+                      variant="subtle"
+                      onClick={() => void window.api.openPathInExplorer(settings.centralRoot)}
+                    >
+                      <FolderOpenIcon size={15} />
+                    </IconButton>
+                    <IconButton
+                      tooltip="Change central directory"
+                      variant="ghost"
+                      onClick={() => setTab('settings')}
+                    >
+                      <SettingsIcon size={15} />
+                    </IconButton>
+                  </div>
+                </div>
+
+                {/* Discovered Pre-Existing Assets Banner */}
+                {importableDiscoveredCount > 0 && (
+                  <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-3 flex items-center justify-between gap-4">
+                    <div className="text-xs text-indigo-100">
+                      <span className="font-semibold">
+                        {importableDiscoveredCount} pre-existing item
+                        {importableDiscoveredCount === 1 ? '' : 's'}
+                      </span>{' '}
+                      outside central store
+                    </div>
+                    <IconButton
+                      tooltip="View & transfer discovered items"
+                      variant="primary"
+                      onClick={() =>
+                        setTab(
+                          discoveredMcps.length > 0 &&
+                            discoveredAssets.every((a) => a.kind === 'mcp')
+                            ? 'mcps'
+                            : 'skills'
+                        )
+                      }
+                    >
+                      <ArrowRightIcon size={15} />
+                    </IconButton>
+                  </div>
+                )}
+
+                {/* Conflict Alert */}
+                {conflicts.length > 0 && (
+                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-2.5">
+                      <AlertTriangleIcon size={16} className="text-amber-400 shrink-0" />
+                      <div className="text-xs text-amber-100">
+                        <span className="font-semibold">
+                          {conflicts.length} conflict{conflicts.length === 1 ? '' : 's'}
+                        </span>{' '}
+                        skipped
+                      </div>
+                    </div>
+                    <IconButton
+                      tooltip="Review conflicts"
+                      variant="warning"
+                      onClick={() => setTab('conflicts')}
+                    >
+                      <ArrowRightIcon size={15} />
+                    </IconButton>
+                  </div>
+                )}
+
+                {/* Active Harnesses Preview */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-white">Active Harnesses</h2>
+                    <IconButton
+                      tooltip={`Manage all ${scan.harnesses.length} harnesses`}
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => setTab('harnesses')}
+                    >
+                      <ArrowRightIcon size={14} />
+                    </IconButton>
+                  </div>
+                  {activeHarnesses.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-6 text-center text-xs text-slate-400">
+                      No harnesses enabled.{' '}
+                      <button
+                        type="button"
+                        onClick={() => setTab('harnesses')}
+                        className="text-indigo-400 hover:underline cursor-pointer"
+                      >
+                        Configure
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {activeHarnesses.map((h) => (
+                        <div
+                          key={h.id}
+                          className="rounded-xl border border-slate-800 bg-[#0e121c] p-3.5 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <CheckCircleIcon size={14} className="text-emerald-400 shrink-0" />
+                              <span className="text-xs font-semibold text-white truncate">
+                                {h.name}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-1">
+                              {h.syncedSkillCount} linked · {h.existingSkillCount} total
+                            </div>
+                          </div>
+                          <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                            {h.category}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
 
         {tab === 'harnesses' && (
           <HarnessesView
@@ -1136,52 +1248,58 @@ export default function App(): React.JSX.Element {
             onOpenOnboarding={() => setForceOnboarding(true)}
           />
         )}
+          </FadeSlide>
+        </AnimatePresence>
       </main>
 
       {/* Modals */}
-      {(!settings.onboardingCompleted || forceOnboarding) && (
-        <OnboardingModal
-          settings={settings}
-          harnesses={scan.harnesses}
-          discoveredAssets={discoveredAssets}
-          onPickCentralRoot={handlePickCentralRoot}
-          onResetCentralRoot={handleResetCentralRoot}
-          onToggleHarness={handleToggleHarness}
-          onImportAsset={handleImportDiscovered}
-          onRescan={refresh}
-          onFinish={async () => {
-            await window.api.completeOnboarding()
-            setForceOnboarding(false)
-            await refresh()
-          }}
-        />
-      )}
+      <OnboardingModal
+        open={!settings.onboardingCompleted || forceOnboarding}
+        settings={settings}
+        harnesses={scan.harnesses}
+        discoveredAssets={discoveredAssets}
+        onPickCentralRoot={handlePickCentralRoot}
+        onResetCentralRoot={handleResetCentralRoot}
+        onToggleHarness={handleToggleHarness}
+        onImportAsset={handleImportDiscovered}
+        onRescan={refresh}
+        onFinish={async () => {
+          await window.api.completeOnboarding()
+          setForceOnboarding(false)
+          await refresh()
+        }}
+      />
 
-      {syncPlan && (
-        <SyncPreviewModal
-          plan={syncPlan}
-          applying={applyingSync}
-          onConfirm={handleApplySync}
-          onResolveConflict={handleResolveConflict}
-          onClose={() => {
-            setSyncPlan(null)
-            manualPreviewOpenRef.current = false
-          }}
-        />
-      )}
+      <SyncPreviewModal
+        plan={syncPlan}
+        applying={applyingSync}
+        onConfirm={handleApplySync}
+        onResolveConflict={handleResolveConflict}
+        onClose={() => {
+          setSyncPlan(null)
+          manualPreviewOpenRef.current = false
+        }}
+      />
 
       {/* Toast */}
-      {toast && (
-        <div
-          className={`fixed bottom-5 right-5 z-50 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-xl backdrop-blur-md ${
-            toast.kind === 'error'
-              ? 'border-rose-500/35 bg-rose-950/90 text-rose-200'
-              : 'border-emerald-500/35 bg-emerald-950/90 text-emerald-200'
-          }`}
-        >
-          {toast.text}
-        </div>
-      )}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            key={toast.text}
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+            className={`fixed bottom-5 right-5 z-50 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-xl backdrop-blur-md ${
+              toast.kind === 'error'
+                ? 'border-rose-500/35 bg-rose-950/90 text-rose-200'
+                : 'border-emerald-500/35 bg-emerald-950/90 text-emerald-200'
+            }`}
+          >
+            {toast.text}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

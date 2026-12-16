@@ -1,20 +1,23 @@
-import React, { useState } from 'react'
-import {
-  AlertTriangle,
-  ArchiveRestore,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Download,
-  EyeOff,
-  PlusCircle,
-  RefreshCw,
-  X
-} from 'lucide-react'
+import React, { useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import type { ConflictResolutionAction, SyncPlanItem, SyncPlanPreview } from '@shared/ipc'
+import { AnimatedModal, Collapsible, FadeSlide, IconButton, Tooltip } from './ui'
+import {
+  AlertTriangleIcon,
+  ArchiveRestoreIcon,
+  CheckCircleIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  DownloadIcon,
+  EyeOffIcon,
+  IconHoverContext,
+  PlusIcon,
+  RefreshCwIcon,
+  XIcon
+} from './icons/AnimatedIcons'
 
 interface SyncPreviewModalProps {
-  plan: SyncPlanPreview
+  plan: SyncPlanPreview | null
   applying: boolean
   onConfirm: () => Promise<void>
   onResolveConflict: (conflictId: string, action: ConflictResolutionAction) => Promise<void>
@@ -52,46 +55,43 @@ function getActionBadgeLabel(item: SyncPlanItem): string {
 function getActionDescription(item: SyncPlanItem): string {
   switch (item.action) {
     case 'create':
-      if (item.kind === 'skill') {
-        return `Not in ${item.harnessName} yet — will link from your central library.`
-      }
-      if (item.kind === 'agent') {
-        return `Not in ${item.harnessName} yet — will link from your central library.`
+      if (item.kind === 'skill' || item.kind === 'agent') {
+        return `Link into ${item.harnessName} from central library.`
       }
       if (item.kind === 'plugin') {
-        return `Not in ${item.harnessName} yet — will adapt and copy from your central plugins.`
+        return `Adapt and copy plugin into ${item.harnessName}.`
       }
       if (item.kind === 'mcp') {
-        return `Not configured in ${item.harnessName} yet — will add this server entry.`
+        return `Add server entry to ${item.harnessName}.`
       }
-      return `Managed block missing — will append your global instructions to this file.`
+      return `Append managed instructions block.`
     case 'update':
       if (item.kind === 'skill' || item.kind === 'agent') {
-        return `Will refresh the managed link in ${item.harnessName} to match your central library.`
+        return `Refresh managed link in ${item.harnessName}.`
       }
       if (item.kind === 'plugin') {
-        return `Will refresh the adapted plugin copy in ${item.harnessName} to match your central library.`
+        return `Refresh adapted plugin copy in ${item.harnessName}.`
       }
       if (item.kind === 'mcp') {
-        return `Will update this managed server entry in ${item.harnessName}'s config.`
+        return `Update managed server entry in ${item.harnessName}.`
       }
-      return `Will refresh the managed instructions block in this file.`
+      return `Refresh managed instructions block.`
     case 'remove':
       if (item.kind === 'skill' || item.kind === 'agent') {
-        return `Disabled centrally — will remove the managed link from ${item.harnessName}.`
+        return `Disabled centrally — unlink from ${item.harnessName}.`
       }
       if (item.kind === 'plugin') {
-        return `Disabled centrally — will remove the managed plugin copy from ${item.harnessName}.`
+        return `Disabled centrally — remove plugin copy from ${item.harnessName}.`
       }
       if (item.kind === 'mcp') {
-        return `Disabled centrally — will remove this server entry from ${item.harnessName}'s config.`
+        return `Disabled centrally — remove server entry from ${item.harnessName}.`
       }
-      return `Will remove the managed instructions block from this file.`
+      return `Remove managed instructions block.`
     case 'conflict':
       if (item.kind === 'instruction') {
-        return `The managed instructions block in ${item.harnessName} was edited locally — skipped to avoid overwriting your changes.`
+        return `Edited locally in ${item.harnessName} — skipped.`
       }
-      return `A duplicate ${item.kind} named "${item.assetId}" already exists in ${item.harnessName} (separate from central or edited locally) — skipped to avoid overwriting it.`
+      return `Local ${item.kind} "${item.assetId}" exists in ${item.harnessName} — skipped.`
     default:
       return item.reason
   }
@@ -107,6 +107,13 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
   const [filter, setFilter] = useState<PreviewFilter>('all')
   const [showUnchanged, setShowUnchanged] = useState(false)
   const [resolvingKey, setResolvingKey] = useState<string | null>(null)
+  const [confirmHovered, setConfirmHovered] = useState(false)
+
+  const lastPlanRef = useRef<SyncPlanPreview | null>(plan)
+  if (plan) {
+    lastPlanRef.current = plan
+  }
+  const activePlan = plan ?? lastPlanRef.current
 
   const handleResolve = async (
     conflictId: string,
@@ -120,22 +127,22 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
     }
   }
 
-  const actionable = plan.summary.toCreate + plan.summary.toUpdate
-  const skippedCount = plan.items.filter((i) => i.action === 'skip').length
-
   const toggleFilter = (next: PreviewFilter): void => {
     setFilter((prev) => (prev === next ? 'all' : next))
   }
 
-  const nonUnchangedItems = plan.items.filter((i) => i.action !== 'unchanged')
-  const unchangedItems = plan.items.filter((i) => i.action === 'unchanged')
+  const actionable = activePlan ? activePlan.summary.toCreate + activePlan.summary.toUpdate : 0
+  const skippedCount = activePlan ? activePlan.items.filter((i) => i.action === 'skip').length : 0
+  const nonUnchangedItems = activePlan ? activePlan.items.filter((i) => i.action !== 'unchanged') : []
+  const unchangedItems = activePlan ? activePlan.items.filter((i) => i.action === 'unchanged') : []
 
-  const filteredItems =
-    filter === 'all'
+  const filteredItems = !activePlan
+    ? []
+    : filter === 'all'
       ? nonUnchangedItems
       : filter === 'update'
-        ? plan.items.filter((i) => i.action === 'update' || i.action === 'remove')
-        : plan.items.filter((i) => i.action === filter)
+        ? activePlan.items.filter((i) => i.action === 'update' || i.action === 'remove')
+        : activePlan.items.filter((i) => i.action === filter)
 
   const renderItem = (item: SyncPlanItem): React.JSX.Element => {
     const isBusy = resolvingKey !== null && resolvingKey.startsWith(`${item.id}:`)
@@ -157,9 +164,11 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
               <span className="text-sm font-medium text-slate-100">{item.assetId}</span>
               <span className="text-xs text-slate-500">→ {item.harnessName}</span>
             </div>
-            <div className="text-[11px] font-mono text-slate-500 truncate mt-1" title={item.targetPath}>
-              {item.targetPath}
-            </div>
+            <Tooltip content={item.targetPath} side="top" className="max-w-full">
+              <div className="text-[11px] font-mono text-slate-500 truncate mt-1 max-w-full">
+                {item.targetPath}
+              </div>
+            </Tooltip>
             <div className="text-xs text-slate-400 mt-0.5">{getActionDescription(item)}</div>
           </div>
 
@@ -183,38 +192,48 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
         </div>
 
         {item.action === 'conflict' && (
-          <div className="pt-2 border-t border-amber-500/15 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
+          <div className="pt-2 border-t border-amber-500/15 flex flex-wrap items-center gap-1.5">
+            <IconButton
+              tooltip="Backup local file & replace with central"
+              variant="primary"
+              size="sm"
               disabled={isBusy}
               onClick={() => void handleResolve(item.id, 'backup-and-replace')}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer disabled:opacity-50"
             >
-              <ArchiveRestore className="w-3.5 h-3.5" />
-              {resolvingKey === `${item.id}:backup-and-replace`
-                ? 'Replacing...'
-                : 'Backup & Replace'}
-            </button>
+              {resolvingKey === `${item.id}:backup-and-replace` ? (
+                <RefreshCwIcon size={14} animate />
+              ) : (
+                <ArchiveRestoreIcon size={14} />
+              )}
+            </IconButton>
             {item.kind !== 'instruction' && item.kind !== 'plugin' && (
-              <button
-                type="button"
+              <IconButton
+                tooltip="Adopt local version into central store"
+                variant="subtle"
+                size="sm"
                 disabled={isBusy}
                 onClick={() => void handleResolve(item.id, 'adopt')}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition-colors cursor-pointer disabled:opacity-50"
               >
-                <Download className="w-3.5 h-3.5" />
-                {resolvingKey === `${item.id}:adopt` ? 'Adopting...' : 'Adopt into Central'}
-              </button>
+                {resolvingKey === `${item.id}:adopt` ? (
+                  <RefreshCwIcon size={14} animate />
+                ) : (
+                  <DownloadIcon size={14} />
+                )}
+              </IconButton>
             )}
-            <button
-              type="button"
+            <IconButton
+              tooltip="Keep local & skip"
+              variant="ghost"
+              size="sm"
               disabled={isBusy}
               onClick={() => void handleResolve(item.id, 'ignore')}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50"
             >
-              <EyeOff className="w-3.5 h-3.5" />
-              {resolvingKey === `${item.id}:ignore` ? 'Keeping...' : 'Keep Local'}
-            </button>
+              {resolvingKey === `${item.id}:ignore` ? (
+                <RefreshCwIcon size={14} animate />
+              ) : (
+                <EyeOffIcon size={14} />
+              )}
+            </IconButton>
           </div>
         )}
       </div>
@@ -222,183 +241,193 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-      <div className="w-full max-w-2xl rounded-2xl border border-slate-800 bg-[#111622] shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-[#0e121c]">
-          <div>
+    <AnimatedModal
+      open={plan !== null}
+      onClose={onClose}
+      maxWidthClass="max-w-2xl"
+      ariaLabel="Sync Preview"
+    >
+      {activePlan && (
+        <div className="rounded-2xl border border-slate-800 bg-[#111622] shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
+          <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-[#0e121c]">
             <h2 className="text-base font-semibold text-white">Sync Preview</h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Review what will be linked, updated, or removed in each harness. Click any status pill
-              to filter; conflicts are safely skipped.
-            </p>
+            <IconButton tooltip="Close" onClick={onClose}>
+              <XIcon size={16} />
+            </IconButton>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
 
-        {/* Clickable Filter Pills */}
-        <div className="px-6 py-3 border-b border-slate-800/80 bg-[#0b0e14]/70 flex flex-wrap items-center gap-2 text-xs">
-          <button
-            type="button"
-            onClick={() => toggleFilter('create')}
-            title="Items missing from a harness that will be linked or added when you apply"
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
-              filter === 'create'
-                ? 'bg-indigo-500/30 text-indigo-100 border-indigo-400 ring-1 ring-indigo-400/50'
-                : 'bg-indigo-500/15 text-indigo-300 border-indigo-500/25 hover:bg-indigo-500/25'
-            }`}
-          >
-            <PlusCircle className="w-3.5 h-3.5" />
-            {plan.summary.toCreate} to add
-          </button>
-          <button
-            type="button"
-            onClick={() => toggleFilter('update')}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
-              filter === 'update'
-                ? 'bg-sky-500/30 text-sky-100 border-sky-400 ring-1 ring-sky-400/50'
-                : 'bg-sky-500/15 text-sky-300 border-sky-500/25 hover:bg-sky-500/25'
-            }`}
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            {plan.summary.toUpdate} to update
-          </button>
-          <button
-            type="button"
-            onClick={() => toggleFilter('unchanged')}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
-              filter === 'unchanged'
-                ? 'bg-emerald-500/25 text-emerald-100 border-emerald-400 ring-1 ring-emerald-400/50'
-                : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20 hover:bg-emerald-500/20'
-            }`}
-          >
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            {plan.summary.unchanged} up to date
-          </button>
-          {plan.summary.conflicts > 0 && (
+          {/* Clickable Filter Pills */}
+          <div className="px-6 py-3 border-b border-slate-800/80 bg-[#0b0e14]/70 flex flex-wrap items-center gap-2 text-xs">
+            <Tooltip content="Missing from harness — will be linked or added" side="bottom">
+              <button
+                type="button"
+                onClick={() => toggleFilter('create')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
+                  filter === 'create'
+                    ? 'bg-indigo-500/30 text-indigo-100 border-indigo-400 ring-1 ring-indigo-400/50'
+                    : 'bg-indigo-500/15 text-indigo-300 border-indigo-500/25 hover:bg-indigo-500/25'
+                }`}
+              >
+                <PlusIcon size={13} />
+                {activePlan.summary.toCreate} to add
+              </button>
+            </Tooltip>
             <button
               type="button"
-              onClick={() => toggleFilter('conflict')}
+              onClick={() => toggleFilter('update')}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
-                filter === 'conflict'
-                  ? 'bg-amber-500/30 text-amber-100 border-amber-400 ring-1 ring-amber-400/50'
-                  : 'bg-amber-500/15 text-amber-300 border-amber-500/25 hover:bg-amber-500/25'
+                filter === 'update'
+                  ? 'bg-sky-500/30 text-sky-100 border-sky-400 ring-1 ring-sky-400/50'
+                  : 'bg-sky-500/15 text-sky-300 border-sky-500/25 hover:bg-sky-500/25'
               }`}
             >
-              <AlertTriangle className="w-3.5 h-3.5" />
-              {plan.summary.conflicts} conflict{plan.summary.conflicts === 1 ? '' : 's'}
+              <RefreshCwIcon size={13} />
+              {activePlan.summary.toUpdate} to update
             </button>
-          )}
-          {skippedCount > 0 && (
             <button
               type="button"
-              onClick={() => toggleFilter('skip')}
+              onClick={() => toggleFilter('unchanged')}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
-                filter === 'skip'
-                  ? 'bg-slate-700 text-white border-slate-400 ring-1 ring-slate-400/50'
-                  : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                filter === 'unchanged'
+                  ? 'bg-emerald-500/25 text-emerald-100 border-emerald-400 ring-1 ring-emerald-400/50'
+                  : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20 hover:bg-emerald-500/20'
               }`}
             >
-              {skippedCount} skipped
+              <CheckCircleIcon size={13} />
+              {activePlan.summary.unchanged} up to date
             </button>
-          )}
-          {filter !== 'all' && (
-            <button
-              type="button"
-              onClick={() => setFilter('all')}
-              className="ml-auto text-[11px] text-slate-400 hover:text-slate-200 underline cursor-pointer"
-            >
-              Clear filter
-            </button>
-          )}
-        </div>
-
-        {/* Items list */}
-        <div className="p-6 overflow-y-auto space-y-3 flex-1">
-          {plan.items.length === 0 ? (
-            <div className="text-center py-10 text-sm text-slate-400">
-              Nothing to sync yet. Enable at least one harness and add a skill, instruction, agent,
-              or MCP server.
-            </div>
-          ) : filter !== 'all' ? (
-            filteredItems.length === 0 ? (
-              <div className="text-center py-10 text-xs text-slate-400">
-                No items match this filter.
-              </div>
-            ) : (
-              <div className="space-y-2">{filteredItems.map(renderItem)}</div>
-            )
-          ) : (
-            <>
-              {nonUnchangedItems.length === 0 ? (
-                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-5 text-center space-y-1.5">
-                  <CheckCircle2 className="w-6 h-6 text-emerald-400 mx-auto" />
-                  <div className="text-sm font-medium text-emerald-100">
-                    Everything is up to date
-                  </div>
-                  <p className="text-xs text-emerald-200/75">
-                    All {unchangedItems.length} item{unchangedItems.length === 1 ? '' : 's'} across
-                    your active harnesses match your central configuration.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-2">{nonUnchangedItems.map(renderItem)}</div>
-              )}
-
-              {unchangedItems.length > 0 && (
-                <div className="pt-2 border-t border-slate-800/70">
-                  <button
-                    type="button"
-                    onClick={() => setShowUnchanged((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
-                  >
-                    {showUnchanged ? (
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    ) : (
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    )}
-                    <span>
-                      Up to date ({unchangedItems.length})
-                    </span>
-                  </button>
-                  {showUnchanged && (
-                    <div className="mt-2.5 space-y-2">{unchangedItems.map(renderItem)}</div>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-
-        <div className="px-6 py-4 border-t border-slate-800 bg-[#0e121c] flex items-center justify-end gap-2.5">
-          <button
-            onClick={onClose}
-            className="px-4 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={() => void onConfirm()}
-            disabled={applying || actionable === 0}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 disabled:opacity-40 text-white transition-colors cursor-pointer"
-          >
-            {applying ? (
-              <>
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                Applying...
-              </>
-            ) : actionable === 0 ? (
-              'Everything Up to Date'
-            ) : (
-              `Apply ${actionable} Change${actionable === 1 ? '' : 's'}`
+            {activePlan.summary.conflicts > 0 && (
+              <button
+                type="button"
+                onClick={() => toggleFilter('conflict')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
+                  filter === 'conflict'
+                    ? 'bg-amber-500/30 text-amber-100 border-amber-400 ring-1 ring-amber-400/50'
+                    : 'bg-amber-500/15 text-amber-300 border-amber-500/25 hover:bg-amber-500/25'
+                }`}
+              >
+                <AlertTriangleIcon size={13} />
+                {activePlan.summary.conflicts} conflict
+                {activePlan.summary.conflicts === 1 ? '' : 's'}
+              </button>
             )}
-          </button>
+            {skippedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => toggleFilter('skip')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
+                  filter === 'skip'
+                    ? 'bg-slate-700 text-white border-slate-400 ring-1 ring-slate-400/50'
+                    : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                }`}
+              >
+                {skippedCount} skipped
+              </button>
+            )}
+            {filter !== 'all' && (
+              <div className="ml-auto">
+                <IconButton tooltip="Clear filter" size="xs" onClick={() => setFilter('all')}>
+                  <XIcon size={13} />
+                </IconButton>
+              </div>
+            )}
+          </div>
+
+          {/* Items list */}
+          <div className="p-6 overflow-y-auto space-y-3 flex-1">
+            <AnimatePresence mode="wait">
+              <FadeSlide key={filter} direction="up" distance={4} duration={0.14}>
+                {activePlan.items.length === 0 ? (
+                  <div className="text-center py-10 text-sm text-slate-400">
+                    Nothing to sync yet.
+                  </div>
+                ) : filter !== 'all' ? (
+                  filteredItems.length === 0 ? (
+                    <div className="text-center py-10 text-xs text-slate-400">
+                      No matching items.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">{filteredItems.map(renderItem)}</div>
+                  )
+                ) : (
+                  <div className="space-y-3">
+                    {nonUnchangedItems.length === 0 ? (
+                      <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-5 text-center space-y-1.5">
+                        <CheckCircleIcon size={24} className="text-emerald-400 mx-auto" />
+                        <div className="text-sm font-medium text-emerald-100">
+                          Everything is up to date
+                        </div>
+                        <p className="text-xs text-emerald-200/75">
+                          {unchangedItems.length} item{unchangedItems.length === 1 ? '' : 's'} in
+                          sync
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">{nonUnchangedItems.map(renderItem)}</div>
+                    )}
+
+                    {unchangedItems.length > 0 && (
+                      <div className="pt-2 border-t border-slate-800/70">
+                        <button
+                          type="button"
+                          onClick={() => setShowUnchanged((prev) => !prev)}
+                          className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+                        >
+                          {showUnchanged ? (
+                            <ChevronDownIcon size={14} />
+                          ) : (
+                            <ChevronRightIcon size={14} />
+                          )}
+                          <span>Up to date ({unchangedItems.length})</span>
+                        </button>
+                        <Collapsible open={showUnchanged}>
+                          <div className="mt-2.5 space-y-2">{unchangedItems.map(renderItem)}</div>
+                        </Collapsible>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </FadeSlide>
+            </AnimatePresence>
+          </div>
+
+          <div className="px-6 py-4 border-t border-slate-800 bg-[#0e121c] flex items-center justify-end gap-2.5">
+            <IconButton tooltip="Cancel" variant="ghost" size="md" onClick={onClose}>
+              <XIcon size={15} />
+            </IconButton>
+            <IconHoverContext.Provider value={confirmHovered && !applying && actionable > 0}>
+              <motion.button
+                type="button"
+                onClick={() => void onConfirm()}
+                disabled={applying || actionable === 0}
+                whileHover={applying || actionable === 0 ? undefined : { scale: 1.02 }}
+                whileTap={applying || actionable === 0 ? undefined : { scale: 0.97 }}
+                transition={{ type: 'spring', stiffness: 460, damping: 28 }}
+                onMouseEnter={() => setConfirmHovered(true)}
+                onMouseLeave={() => setConfirmHovered(false)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 disabled:opacity-40 text-white transition-colors cursor-pointer disabled:cursor-not-allowed"
+              >
+                {applying ? (
+                  <>
+                    <RefreshCwIcon size={14} animate />
+                    Applying...
+                  </>
+                ) : actionable === 0 ? (
+                  <>
+                    <CheckCircleIcon size={14} />
+                    Up to Date
+                  </>
+                ) : (
+                  <>
+                    <RefreshCwIcon size={14} />
+                    Apply {actionable} Change{actionable === 1 ? '' : 's'}
+                  </>
+                )}
+              </motion.button>
+            </IconHoverContext.Provider>
+          </div>
         </div>
-      </div>
-    </div>
+      )}
+    </AnimatedModal>
   )
 }

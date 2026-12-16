@@ -1,7 +1,16 @@
-import React, { useMemo, useState } from 'react'
-import { Columns2, Edit3, Eye, Save, X } from 'lucide-react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { AnimatedModal, FadeSlide, IconButton } from './ui'
+import {
+  EyeIcon,
+  LayoutGridIcon,
+  PencilIcon,
+  RefreshCwIcon,
+  SaveIcon,
+  XIcon
+} from './icons/AnimatedIcons'
 
 interface MarkdownEditorModalProps {
+  open?: boolean
   title: string
   value: string
   saving: boolean
@@ -358,7 +367,7 @@ const MarkdownPreview: React.FC<{ content: string }> = ({ content }) => {
       {frontmatter && (
         <div className="rounded-lg border border-indigo-500/25 bg-indigo-950/20 overflow-hidden">
           <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-indigo-300 border-b border-indigo-500/20">
-            Frontmatter Metadata
+            Frontmatter
           </div>
           <pre className="p-3 text-[11px] font-mono text-indigo-100/90 overflow-x-auto leading-relaxed">
             {frontmatter}
@@ -366,7 +375,7 @@ const MarkdownPreview: React.FC<{ content: string }> = ({ content }) => {
         </div>
       )}
       {blocks.length === 0 && !frontmatter ? (
-        <div className="text-xs text-slate-500 italic">Nothing to preview yet.</div>
+        <div className="text-xs text-slate-500 italic">Nothing to preview.</div>
       ) : (
         blocks
       )}
@@ -375,6 +384,7 @@ const MarkdownPreview: React.FC<{ content: string }> = ({ content }) => {
 }
 
 export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
+  open = true,
   title,
   value,
   saving,
@@ -396,53 +406,78 @@ export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
     window.localStorage.setItem('hca:md-editor-mode', next)
   }
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-      <div className="w-full max-w-5xl h-[84vh] rounded-2xl border border-slate-800 bg-[#111622] shadow-2xl overflow-hidden flex flex-col">
-        <div className="px-5 py-3.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-[#0e121c]">
-          <h3 className="text-sm font-semibold text-white font-mono">{title}</h3>
+  useEffect(() => {
+    if (!open) return
+    const handleKeyDown = (e: KeyboardEvent): void => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        if (!saving) {
+          void onSave()
+        }
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [open, saving, onSave])
 
-          <div className="flex items-center gap-3">
+  return (
+    <AnimatedModal
+      open={open}
+      onClose={onClose}
+      maxWidthClass="max-w-5xl"
+      ariaLabel={title}
+    >
+      <div className="h-[84vh] rounded-2xl border border-slate-800 bg-[#111622] shadow-2xl overflow-hidden flex flex-col">
+        <div className="px-5 py-3.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-[#0e121c]">
+          <h3 className="text-sm font-semibold text-white font-mono truncate">{title}</h3>
+
+          <div className="flex items-center gap-2">
             {isMarkdown && (
               <div
                 role="group"
                 aria-label="Editor mode"
-                className="inline-flex items-center rounded-lg border border-slate-800 bg-[#0b0e14] p-0.5"
+                className="inline-flex items-center gap-0.5 rounded-lg border border-slate-800 bg-[#0b0e14] p-0.5"
               >
-                {(
-                  [
-                    ['edit', 'Edit', <Edit3 key="e" className="w-3.5 h-3.5" />],
-                    ['split', 'Split', <Columns2 key="s" className="w-3.5 h-3.5" />],
-                    ['preview', 'Preview', <Eye key="p" className="w-3.5 h-3.5" />]
-                  ] as const
-                ).map(([key, label, icon]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => handleModeChange(key)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                      mode === key
-                        ? 'bg-indigo-500/20 text-indigo-200 border border-indigo-500/30'
-                        : 'text-slate-400 hover:text-slate-200 border border-transparent'
-                    }`}
-                  >
-                    {icon}
-                    {label}
-                  </button>
-                ))}
+                <IconButton
+                  tooltip="Edit"
+                  tooltipSide="bottom"
+                  size="xs"
+                  active={mode === 'edit'}
+                  onClick={() => handleModeChange('edit')}
+                >
+                  <PencilIcon size={14} />
+                </IconButton>
+                <IconButton
+                  tooltip="Split"
+                  tooltipSide="bottom"
+                  size="xs"
+                  active={mode === 'split'}
+                  onClick={() => handleModeChange('split')}
+                >
+                  <LayoutGridIcon size={14} />
+                </IconButton>
+                <IconButton
+                  tooltip="Preview"
+                  tooltipSide="bottom"
+                  size="xs"
+                  active={mode === 'preview'}
+                  onClick={() => handleModeChange('preview')}
+                >
+                  <EyeIcon size={14} />
+                </IconButton>
               </div>
             )}
 
-            <button
-              onClick={onClose}
-              className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <IconButton tooltip="Close" tooltipSide="bottom" onClick={onClose}>
+              <XIcon size={16} />
+            </IconButton>
           </div>
         </div>
 
-        <div
+        <FadeSlide
+          key={effectiveMode}
+          direction="none"
+          duration={0.14}
           className={`p-5 flex-1 min-h-0 grid gap-4 ${
             effectiveMode === 'split' ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'
           }`}
@@ -452,31 +487,29 @@ export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
               value={value}
               onChange={(e) => onChange(e.target.value)}
               spellCheck={false}
-              className="w-full h-full resize-none rounded-lg bg-[#0b0e14] border border-slate-800 p-3.5 text-xs font-mono text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500"
+              className="w-full h-full resize-none rounded-lg bg-[#0b0e14] border border-slate-800 p-3.5 text-xs font-mono text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500 transition-colors"
             />
           )}
           {(effectiveMode === 'preview' || effectiveMode === 'split') && (
             <MarkdownPreview content={value} />
           )}
-        </div>
+        </FadeSlide>
 
-        <div className="px-5 py-3.5 border-t border-slate-800 bg-[#0e121c] flex justify-end gap-2">
-          <button
-            onClick={onClose}
-            className="px-3.5 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={() => void onSave()}
+        <div className="px-5 py-3 border-t border-slate-800 bg-[#0e121c] flex justify-end gap-2">
+          <IconButton tooltip="Cancel" variant="ghost" size="md" onClick={onClose}>
+            <XIcon size={15} />
+          </IconButton>
+          <IconButton
+            tooltip={saving ? 'Saving...' : `${saveLabel} (Ctrl+S)`}
+            variant="primary"
+            size="md"
             disabled={saving}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white cursor-pointer disabled:opacity-50"
+            onClick={() => void onSave()}
           >
-            <Save className="w-3.5 h-3.5" />
-            {saving ? 'Saving...' : saveLabel}
-          </button>
+            {saving ? <RefreshCwIcon size={15} animate /> : <SaveIcon size={15} />}
+          </IconButton>
         </div>
       </div>
-    </div>
+    </AnimatedModal>
   )
 }
