@@ -908,11 +908,19 @@ export function GroupedAssetSection<T>({
             startDrag({ kind: 'group', id: group.id }, e)
           }}
           onDragEnd={endDrag}
-          className="group/header flex items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-[#111622]/90 hover:border-slate-700/90 px-3 py-2 transition-colors"
+          onClick={() => {
+            if (!isRenaming) toggleCollapse(group.id)
+          }}
+          className={`group/header flex items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-[#111622]/90 hover:border-slate-700/90 px-3 py-2 transition-colors ${
+            isRenaming ? '' : 'cursor-pointer hover:bg-[#151b2a]'
+          }`}
         >
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <IconButton
-              onClick={() => toggleCollapse(group.id)}
+              onClick={(e) => {
+                e.stopPropagation()
+                toggleCollapse(group.id)
+              }}
               tooltip={isCollapsed ? 'Expand' : 'Collapse'}
               size="xs"
               className="p-0.5 shrink-0"
@@ -932,6 +940,7 @@ export function GroupedAssetSection<T>({
             )}
             {isRenaming ? (
               <form
+                onClick={(e) => e.stopPropagation()}
                 onSubmit={(e) => {
                   e.preventDefault()
                   void handleSubmitRename(group.id)
@@ -967,21 +976,20 @@ export function GroupedAssetSection<T>({
                 </IconButton>
               </form>
             ) : (
-              <button
-                type="button"
-                onClick={() => toggleCollapse(group.id)}
-                className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
-              >
+              <div className="flex items-center gap-2 min-w-0 text-left">
                 <span className="text-xs font-semibold text-white truncate">{group.name}</span>
                 <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400 shrink-0">
                   {totalCount}
                 </span>
-              </button>
+              </div>
             )}
           </div>
 
           {!isRenaming && (
-            <div className="flex items-center gap-0.5 shrink-0">
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="flex items-center gap-0.5 shrink-0"
+            >
               {(() => {
                 const copyPath = getGroupCopyPath?.(group, collectSubtreeItems(node)) ?? null
                 if (!copyPath) return null
