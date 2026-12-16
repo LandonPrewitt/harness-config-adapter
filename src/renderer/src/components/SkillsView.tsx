@@ -43,9 +43,7 @@ import {
 } from './GroupedAssetSection'
 import {
   buildCollapsedAllByKeyMap,
-  buildCollapsedAllInCollapsedMap,
   buildExpandedAllByKeyMap,
-  buildExpandedAllInCollapsedMap,
   hasAnyCollapsible
 } from '../utils/collapseState'
 
@@ -166,7 +164,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
   const [repoStage, setRepoStage] = useState<
     Record<string, 'idle' | 'checking' | 'up-to-date' | 'updates-available' | 'pulling'>
   >({})
-  const [collapsedRepos, setCollapsedRepos] = useState<Record<string, boolean>>({})
+  const [expandedRepos, setExpandedRepos] = useState<Record<string, boolean>>({})
   const [copiedSkillId, setCopiedSkillId] = useState<string | null>(null)
 
   const allSkillIds = allCentralSkills.map((s) => s.id)
@@ -183,7 +181,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
       collapseGroupsRef.current?.expandAll()
       setExpandedSkills(buildExpandedAllByKeyMap(allSkillIds))
     } else if (subTab === 'repos') {
-      setCollapsedRepos(buildExpandedAllInCollapsedMap())
+      setExpandedRepos(buildExpandedAllByKeyMap(repoSlugs))
     }
   }
 
@@ -192,7 +190,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
       collapseGroupsRef.current?.collapseAll()
       setExpandedSkills(buildCollapsedAllByKeyMap())
     } else if (subTab === 'repos') {
-      setCollapsedRepos(buildCollapsedAllInCollapsedMap(repoSlugs))
+      setExpandedRepos(buildCollapsedAllByKeyMap())
     }
   }
 
@@ -1053,7 +1051,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
             ) : (
               <div className="space-y-3">
                 {repos.map((repo) => {
-                  const isCollapsed = Boolean(collapsedRepos[repo.slug])
+                  const isCollapsed = !expandedRepos[repo.slug]
                   const enabledInRepo = repo.skills.filter((s) => s.enabled).length
                   const stage = repoStage[repo.slug] ?? 'idle'
                   const busy = stage === 'checking' || stage === 'pulling'
@@ -1083,7 +1081,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                         <button
                           type="button"
                           onClick={() =>
-                            setCollapsedRepos((prev) => ({ ...prev, [repo.slug]: !prev[repo.slug] }))
+                            setExpandedRepos((prev) => ({ ...prev, [repo.slug]: !prev[repo.slug] }))
                           }
                           className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
                         >

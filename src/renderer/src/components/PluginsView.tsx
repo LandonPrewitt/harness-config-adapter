@@ -35,9 +35,7 @@ import {
 } from './GroupedAssetSection'
 import {
   buildCollapsedAllByKeyMap,
-  buildCollapsedAllInCollapsedMap,
   buildExpandedAllByKeyMap,
-  buildExpandedAllInCollapsedMap,
   hasAnyCollapsible
 } from '../utils/collapseState'
 
@@ -222,7 +220,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
   const [repoStage, setRepoStage] = useState<
     Record<string, 'idle' | 'checking' | 'up-to-date' | 'updates-available' | 'pulling'>
   >({})
-  const [collapsedRepos, setCollapsedRepos] = useState<Record<string, boolean>>({})
+  const [expandedRepos, setExpandedRepos] = useState<Record<string, boolean>>({})
   const [expandedPlugins, setExpandedPlugins] = useState<Record<string, boolean>>({})
   const [fixingPluginId, setFixingPluginId] = useState<string | null>(null)
 
@@ -262,7 +260,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
       collapseGroupsRef.current?.expandAll()
       setExpandedPlugins(buildExpandedAllByKeyMap(allPluginIds))
     } else if (subTab === 'repos') {
-      setCollapsedRepos(buildExpandedAllInCollapsedMap())
+      setExpandedRepos(buildExpandedAllByKeyMap(repoSlugs))
     }
   }
 
@@ -271,7 +269,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
       collapseGroupsRef.current?.collapseAll()
       setExpandedPlugins(buildCollapsedAllByKeyMap())
     } else if (subTab === 'repos') {
-      setCollapsedRepos(buildCollapsedAllInCollapsedMap(repoSlugs))
+      setExpandedRepos(buildCollapsedAllByKeyMap())
     }
   }
 
@@ -813,7 +811,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
             ) : (
               <div className="space-y-3">
                 {pluginRepos.map((repo) => {
-                  const isCollapsed = Boolean(collapsedRepos[repo.slug])
+                  const isCollapsed = !expandedRepos[repo.slug]
                   const enabledInRepo = repo.plugins.filter((p) => p.enabled).length
                   const stage = repoStage[repo.slug] ?? 'idle'
                   const busy = stage === 'checking' || stage === 'pulling'
@@ -844,7 +842,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                         <button
                           type="button"
                           onClick={() =>
-                            setCollapsedRepos((prev) => ({
+                            setExpandedRepos((prev) => ({
                               ...prev,
                               [repo.slug]: !prev[repo.slug]
                             }))
