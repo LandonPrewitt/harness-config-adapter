@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import path from 'node:path'
 import {
   addCustomHarnessSetting,
+  autoAssignRepoAssetSetting,
   loadSettings,
   removeCustomHarnessSetting,
   saveSectionGroupsSetting,
@@ -9,6 +10,7 @@ import {
   setAutoSyncOnToggleSetting,
   setDiscoveredIgnoredSetting,
   setHarnessEnabledSetting,
+  unassignRepoAssetSetting,
   updateCentralRootSetting
 } from './settingsStore'
 import {
@@ -339,7 +341,24 @@ function registerIpcHandlers(): void {
     'repos:setSkillEnabled',
     async (_e, slug: string, relativePath: string, skillName: string, enabled: boolean) => {
       const settings = await loadSettings()
-      return setRepoSkillEnabled(settings.centralRoot, slug, relativePath, skillName, enabled)
+      const skills = await setRepoSkillEnabled(
+        settings.centralRoot,
+        slug,
+        relativePath,
+        skillName,
+        enabled
+      )
+      if (enabled) {
+        await autoAssignRepoAssetSetting(
+          'skills',
+          slug,
+          skillName,
+          skills.map((s) => s.skillName)
+        )
+      } else {
+        await unassignRepoAssetSetting('skills', skillName)
+      }
+      return skills
     }
   )
 
@@ -373,7 +392,24 @@ function registerIpcHandlers(): void {
     'pluginRepos:setPluginEnabled',
     async (_e, slug: string, relativePath: string, pluginName: string, enabled: boolean) => {
       const settings = await loadSettings()
-      return setRepoPluginEnabled(settings.centralRoot, slug, relativePath, pluginName, enabled)
+      const plugins = await setRepoPluginEnabled(
+        settings.centralRoot,
+        slug,
+        relativePath,
+        pluginName,
+        enabled
+      )
+      if (enabled) {
+        await autoAssignRepoAssetSetting(
+          'plugins',
+          slug,
+          pluginName,
+          plugins.map((p) => p.pluginName)
+        )
+      } else {
+        await unassignRepoAssetSetting('plugins', pluginName)
+      }
+      return plugins
     }
   )
 

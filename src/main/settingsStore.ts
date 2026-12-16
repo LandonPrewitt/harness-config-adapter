@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { app } from 'electron'
 import { getDefaultCentralRoot } from './sources/localAssets'
+import { autoAssignRepoAssetToGroup, unassignAssetFromGroups } from '../core/groups/autoGroup'
 import type {
   AppSettings,
   AssetGroupSection,
@@ -111,6 +112,43 @@ export async function saveSectionGroupsSetting(
             ? config.assignments
             : {}
       }
+    }
+  })
+}
+
+export async function autoAssignRepoAssetSetting(
+  section: AssetGroupSection,
+  repoSlug: string,
+  assetId: string,
+  siblingAssetIds: readonly string[] = []
+): Promise<AppSettings> {
+  const current = await loadSettings()
+  const nextSection = autoAssignRepoAssetToGroup(
+    current.assetGroups?.[section],
+    repoSlug,
+    assetId,
+    siblingAssetIds
+  )
+  return saveSettings({
+    ...current,
+    assetGroups: {
+      ...(current.assetGroups ?? {}),
+      [section]: nextSection
+    }
+  })
+}
+
+export async function unassignRepoAssetSetting(
+  section: AssetGroupSection,
+  assetId: string
+): Promise<AppSettings> {
+  const current = await loadSettings()
+  const nextSection = unassignAssetFromGroups(current.assetGroups?.[section], assetId)
+  return saveSettings({
+    ...current,
+    assetGroups: {
+      ...(current.assetGroups ?? {}),
+      [section]: nextSection
     }
   })
 }

@@ -824,9 +824,11 @@ export default function App(): React.JSX.Element {
               try {
                 const res = await window.api.pullRepo(slug)
                 await refresh()
+                if (res.updated) scheduleAutoSync()
                 notify('success', `${slug}: ${res.updated ? 'Updated!' : 'Already up to date.'}`)
               } catch (err: unknown) {
                 notify('error', err instanceof Error ? err.message : 'Git pull failed')
+                throw err
               }
             }}
             onToggleRepoSkill={async (slug, rel, name, enabled) => {
@@ -944,6 +946,8 @@ export default function App(): React.JSX.Element {
             discoveredPlugins={discoveredPlugins}
             conflicts={conflicts.filter((c) => c.kind === 'plugin')}
             onOpenConflicts={() => setTab('conflicts')}
+            groupsConfig={settings.assetGroups?.plugins ?? EMPTY_SECTION_GROUPS}
+            onChangeGroups={(next) => handleSaveSectionGroups('plugins', next)}
             density={viewDensity}
             onDensityChange={handleDensityChange}
             onTogglePluginEnabled={async (pluginId, enabled) => {
@@ -1000,6 +1004,7 @@ export default function App(): React.JSX.Element {
                 notify('success', `${slug}: ${res.updated ? 'Updated!' : 'Already up to date.'}`)
               } catch (err: unknown) {
                 notify('error', err instanceof Error ? err.message : 'Git pull failed')
+                throw err
               }
             }}
             onToggleRepoPlugin={async (slug, rel, name, enabled) => {

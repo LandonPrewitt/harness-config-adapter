@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import {
   AlertTriangle,
   Check,
@@ -8,6 +8,7 @@ import {
   EyeOff,
   FolderGit2,
   FolderOpen,
+  FolderPlus,
   Plus,
   Puzzle,
   RefreshCw,
@@ -22,10 +23,12 @@ import type {
   ConflictItem,
   DiscoveredHarnessAsset,
   PluginFormat,
-  RepoUpdateCheckResult
+  RepoUpdateCheckResult,
+  SectionGroupsConfig
 } from '@shared/ipc'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
 import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
+import { GroupedAssetSection } from './GroupedAssetSection'
 
 interface PluginsViewProps {
   centralPlugins: CentralPluginSummary[]
@@ -34,6 +37,8 @@ interface PluginsViewProps {
   discoveredPlugins: DiscoveredHarnessAsset[]
   conflicts: ConflictItem[]
   onOpenConflicts: () => void
+  groupsConfig: SectionGroupsConfig
+  onChangeGroups: (next: SectionGroupsConfig) => Promise<void>
   onFixPluginConfig: (pluginId: string) => Promise<void>
   density: ViewDensity
   onDensityChange: (next: ViewDensity) => void
@@ -183,6 +188,8 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
   discoveredPlugins,
   conflicts,
   onOpenConflicts,
+  groupsConfig,
+  onChangeGroups,
   onFixPluginConfig,
   density,
   onDensityChange,
@@ -197,6 +204,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
   onSetIgnored
 }) => {
   const [subTab, setSubTab] = useState<'central' | 'repos' | 'discovered'>('central')
+  const createGroupRef = useRef<(() => void) | null>(null)
   const [repoUrl, setRepoUrl] = useState('')
   const [cloning, setCloning] = useState(false)
   const [repoStage, setRepoStage] = useState<
@@ -292,6 +300,16 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
             Claude Code, Antigravity, Gemini CLI, OpenCode, and more.
           </p>
         </div>
+        {subTab === 'central' && (
+          <button
+            type="button"
+            onClick={() => createGroupRef.current?.()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer"
+          >
+            <FolderPlus className="w-3.5 h-3.5 text-indigo-400" />
+            New Group
+          </button>
+        )}
       </div>
 
       {/* Sub-tabs */}
@@ -352,151 +370,148 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                 a plugin folder into <span className="font-mono text-slate-300">~/.agents/plugins/</span>.
               </p>
             </div>
-          ) : density === 'compact' ? (
-            <div className="rounded-xl border border-slate-800 bg-[#0e121c] divide-y divide-slate-800/70 overflow-hidden">
-              {allCentralPlugins.map((plugin) => {
+          ) : (
+            <GroupedAssetSection
+              section="plugins"
+              items={allCentralPlugins}
+              getItemId={(plugin) => plugin.id}
+              config={groupsConfig}
+              density={density}
+              normalLayout="grid"
+              onChangeConfig={onChangeGroups}
+              createTriggerRef={createGroupRef}
+              renderItem={(plugin, { moveControl, dragProps }) => {
                 const pluginConflicts = conflictsByPluginId.get(plugin.id.toLowerCase()) ?? []
                 const needsConfig = (plugin.harnessStates ?? []).filter(
                   (h) => h.status === 'needs-setup' || h.status === 'outdated'
                 )
                 const isExpanded = Boolean(expandedPlugins[plugin.id])
-                return (
-                  <div
-                    key={plugin.id}
-                    className={plugin.enabled ? '' : 'opacity-65 hover:opacity-95'}
-                  >
+                if (density === 'compact') {
+                  return (
                     <div
-                      onClick={(e) => {
-                        if ((e.target as HTMLElement).closest('button')) return
-                        togglePluginExpanded(plugin.id)
-                      }}
-                      className="px-3.5 py-2 flex items-center justify-between gap-3 hover:bg-slate-900/40 transition-colors cursor-pointer"
+                      {...dragProps}
+                      className={plugin.enabled ? '' : 'opacity-65 hover:opacity-95'}
                     >
-                      <div className="flex items-center gap-2 min-w-0 flex-1">
-                        {isExpanded ? (
-                          <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        ) : (
-                          <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                        )}
-                        <Puzzle className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                      <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
-                        {plugin.displayName}
-                      </span>
-                      <span
-                        className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${formatBadgeTone(plugin.format)}`}
+                      <div
+                        onClick={(e) => {
+                          if ((e.target as HTMLElement).closest('button')) return
+                          togglePluginExpanded(plugin.id)
+                        }}
+                        className="px-3.5 py-2 flex items-center justify-between gap-3 hover:bg-slate-900/40 transition-colors cursor-pointer"
                       >
-                        {plugin.format}
-                      </span>
-                      <span
-                        className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${
-                          !plugin.enabled
-                            ? 'bg-slate-800 text-slate-400'
-                            : plugin.origin === 'repo'
-                              ? 'bg-sky-500/15 text-sky-300 border border-sky-500/25'
-                              : 'bg-slate-800 text-slate-300'
-                        }`}
-                      >
-                        {!plugin.enabled
-                          ? 'disabled'
-                          : plugin.origin === 'repo'
-                            ? plugin.repoSlug
-                            : 'local'}
-                      </span>
-                      <div className="hidden md:flex items-center gap-1 shrink-0">
-                        {renderComponentBadges(plugin)}
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          {isExpanded ? (
+                            <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                          )}
+                          <Puzzle className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                          <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
+                            {plugin.displayName}
+                          </span>
+                          <span
+                            className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${formatBadgeTone(plugin.format)}`}
+                          >
+                            {plugin.format}
+                          </span>
+                          <span
+                            className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${
+                              !plugin.enabled
+                                ? 'bg-slate-800 text-slate-400'
+                                : plugin.origin === 'repo'
+                                  ? 'bg-sky-500/15 text-sky-300 border border-sky-500/25'
+                                  : 'bg-slate-800 text-slate-300'
+                            }`}
+                          >
+                            {!plugin.enabled
+                              ? 'disabled'
+                              : plugin.origin === 'repo'
+                                ? plugin.repoSlug
+                                : 'local'}
+                          </span>
+                          <div className="hidden md:flex items-center gap-1 shrink-0">
+                            {renderComponentBadges(plugin)}
+                          </div>
+                          {pluginConflicts.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={onOpenConflicts}
+                              title={`Conflict in ${pluginConflicts.map((c) => c.harnessName).join(', ')}`}
+                              className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 shrink-0 cursor-pointer"
+                            >
+                              <AlertTriangle className="w-2.5 h-2.5" />
+                              {pluginConflicts.length === 1
+                                ? `Conflict (${pluginConflicts[0].harnessName})`
+                                : `${pluginConflicts.length} conflicts`}
+                            </button>
+                          )}
+                          {plugin.enabled && needsConfig.length > 0 && (
+                            <button
+                              type="button"
+                              disabled={fixingPluginId === plugin.id}
+                              onClick={() => void handleFixPlugin(plugin.id)}
+                              title={needsConfig.map((h) => `${h.harnessName}: ${h.reason}`).join('\n')}
+                              className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-200 border border-indigo-400/40 shrink-0 cursor-pointer disabled:opacity-50"
+                            >
+                              <Wrench className="w-2.5 h-2.5" />
+                              {fixingPluginId === plugin.id
+                                ? 'Configuring...'
+                                : needsConfig.length === 1
+                                  ? `Fix ${needsConfig[0].harnessName}`
+                                  : `Fix ${needsConfig.length} harnesses`}
+                            </button>
+                          )}
+                          {plugin.description && (
+                            <span className="text-[11px] text-slate-500 truncate min-w-0 flex-1 hidden lg:inline">
+                              — {plugin.description}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {moveControl}
+                          <button
+                            onClick={() => void onOpenPath(plugin.pluginPath)}
+                            title="Open plugin folder"
+                            className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+                          >
+                            <FolderOpen className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => void onDeletePlugin(plugin.id)}
+                            title={
+                              plugin.origin === 'repo'
+                                ? 'Unlink from central plugins'
+                                : 'Delete plugin'
+                            }
+                            className="p-1 rounded hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={plugin.enabled}
+                            onClick={() => void onTogglePluginEnabled(plugin.id, !plugin.enabled)}
+                            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ml-1 ${
+                              plugin.enabled ? 'bg-indigo-500' : 'bg-slate-700'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                                plugin.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                              }`}
+                            />
+                          </button>
+                        </div>
                       </div>
-                      {pluginConflicts.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={onOpenConflicts}
-                          title={`Conflict in ${pluginConflicts.map((c) => c.harnessName).join(', ')}`}
-                          className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 shrink-0 cursor-pointer"
-                        >
-                          <AlertTriangle className="w-2.5 h-2.5" />
-                          {pluginConflicts.length === 1
-                            ? `Conflict (${pluginConflicts[0].harnessName})`
-                            : `${pluginConflicts.length} conflicts`}
-                        </button>
-                      )}
-                      {plugin.enabled && needsConfig.length > 0 && (
-                        <button
-                          type="button"
-                          disabled={fixingPluginId === plugin.id}
-                          onClick={() => void handleFixPlugin(plugin.id)}
-                          title={needsConfig.map((h) => `${h.harnessName}: ${h.reason}`).join('\n')}
-                          className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-200 border border-indigo-400/40 shrink-0 cursor-pointer disabled:opacity-50"
-                        >
-                          <Wrench className="w-2.5 h-2.5" />
-                          {fixingPluginId === plugin.id
-                            ? 'Configuring...'
-                            : needsConfig.length === 1
-                              ? `Fix ${needsConfig[0].harnessName}`
-                              : `Fix ${needsConfig.length} harnesses`}
-                        </button>
-                      )}
-                      {plugin.description && (
-                        <span className="text-[11px] text-slate-500 truncate min-w-0 flex-1 hidden lg:inline">
-                          — {plugin.description}
-                        </span>
-                      )}
+                      {isExpanded && renderBundledContentsPanel(plugin)}
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        onClick={() => void onOpenPath(plugin.pluginPath)}
-                        title="Open plugin folder"
-                        className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
-                      >
-                        <FolderOpen className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => void onDeletePlugin(plugin.id)}
-                        title={
-                          plugin.origin === 'repo'
-                            ? 'Unlink from central plugins'
-                            : 'Delete plugin'
-                        }
-                        className="p-1 rounded hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={plugin.enabled}
-                        onClick={() => void onTogglePluginEnabled(plugin.id, !plugin.enabled)}
-                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ml-1 ${
-                          plugin.enabled ? 'bg-indigo-500' : 'bg-slate-700'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                            plugin.enabled ? 'translate-x-4.5' : 'translate-x-1'
-                          }`}
-                        />
-                      </button>
-                    </div>
-                    </div>
-                    {isExpanded && renderBundledContentsPanel(plugin)}
-                  </div>
-                )
-              })}
-            </div>
-          ) : (
-            <div
-              className={
-                density === 'expanded'
-                  ? 'space-y-3.5'
-                  : 'grid grid-cols-1 md:grid-cols-2 gap-3.5'
-              }
-            >
-              {allCentralPlugins.map((plugin) => {
-                const pluginConflicts = conflictsByPluginId.get(plugin.id.toLowerCase()) ?? []
-                const needsConfig = (plugin.harnessStates ?? []).filter(
-                  (h) => h.status === 'needs-setup' || h.status === 'outdated'
-                )
+                  )
+                }
+
                 return (
                   <div
-                    key={plugin.id}
+                    {...dragProps}
                     className={`rounded-xl border ${
                       density === 'expanded' ? 'p-5' : 'p-4'
                     } flex flex-col justify-between gap-3 transition-all ${
@@ -662,6 +677,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                         {plugin.id}
                       </span>
                       <div className="flex items-center gap-1.5">
+                        {moveControl}
                         <button
                           onClick={() => void onOpenPath(plugin.pluginPath)}
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
@@ -684,8 +700,8 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                     </div>
                   </div>
                 )
-              })}
-            </div>
+              }}
+            />
           )}
         </div>
       ) : subTab === 'repos' ? (

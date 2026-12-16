@@ -52,7 +52,7 @@ export interface CustomHarnessDefinition {
   pluginFormat?: PluginFormatKind
 }
 
-export type AssetGroupSection = 'skills' | 'instructions' | 'agents' | 'mcps'
+export type AssetGroupSection = 'skills' | 'instructions' | 'agents' | 'mcps' | 'plugins'
 
 export interface AssetGroup {
   id: string

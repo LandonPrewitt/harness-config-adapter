@@ -3,11 +3,15 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  checkRepositoryUpdates,
+  cloneRepository,
   deriveRepoSlug,
   discoverSkillsInRepo,
+  fetchAndPullRepository,
   parseSkillFrontmatter,
   setRepoSkillEnabled
 } from '../../src/main/sources/gitSources'
+import { runGitCommand } from '../../src/main/sources/gitUpdate'
 import {
   createLocalSkill,
   deleteCanonicalMcp,
@@ -86,6 +90,54 @@ description: "Reviews PRs for security and clarity"
     const afterDisable = await setRepoSkillEnabled(root, 'sample-repo', 'skills/pr-helper', 'pr-helper', false)
     expect(afterDisable[0].enabled).toBe(false)
     expect(await listCentralSkills(root)).toHaveLength(0)
+  })
+
+  it('checks and pulls updates on a depth-1 shallow clone even after multiple upstream commits', async () => {
+    const tmp = await makeTempDir()
+    const bareDir = path.join(tmp, 'remote.git')
+    const workDir = path.join(tmp, 'work')
+    const centralRoot = path.join(tmp, 'central')
+    await ensureCentralRoot(centralRoot)
+
+    await runGitCommand(['init', '--bare', bareDir])
+    await runGitCommand(['clone', bareDir, workDir])
+    await runGitCommand(['config', 'user.email', 'test@example.com'], workDir)
+    await runGitCommand(['config', 'user.name', 'Test User'], workDir)
+
+    const skillFile = path.join(workDir, 'skills', 'demo', 'SKILL.md')
+    await fs.mkdir(path.dirname(skillFile), { recursive: true })
+    await fs.writeFile(skillFile, '---\nname: demo\ndescription: v1\n---\n\nBody v1\n', 'utf8')
+    await runGitCommand(['add', '.'], workDir)
+    await runGitCommand(['commit', '-m', 'initial'], workDir)
+    await runGitCommand(['push', '-u', 'origin', 'HEAD'], workDir)
+
+    // Use file:// URL so git creates a genuine --depth 1 shallow clone
+    const fileUrl = `file:///${bareDir.replace(/\\/g, '/')}`
+    const cloned = await cloneRepository(centralRoot, fileUrl, 'demo-repo')
+    expect(cloned.skills[0].description).toBe('v1')
+
+    // Push 3 more commits so a depth-1 fetch has no shared ancestor with the old shallow commit
+    for (const version of ['v2', 'v3', 'v4']) {
+      await fs.writeFile(
+        skillFile,
+        `---\nname: demo\ndescription: ${version}\n---\n\nBody ${version}\n`,
+        'utf8'
+      )
+      await runGitCommand(['add', '.'], workDir)
+      await runGitCommand(['commit', '-m', `update ${version}`], workDir)
+    }
+    await runGitCommand(['push', 'origin', 'HEAD'], workDir)
+
+    const check = await checkRepositoryUpdates(centralRoot, 'demo-repo')
+    expect(check.hasUpdates).toBe(true)
+
+    const pull = await fetchAndPullRepository(centralRoot, 'demo-repo')
+    expect(pull.updated).toBe(true)
+    expect(pull.currentSha).toBe(check.remoteSha)
+    expect(pull.skills[0].description).toBe('v4')
+
+    const checkAfter = await checkRepositoryUpdates(centralRoot, 'demo-repo')
+    expect(checkAfter.hasUpdates).toBe(false)
   })
 })
 

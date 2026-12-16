@@ -3,6 +3,7 @@ import { promisify } from 'node:util'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { deriveRepoSlug, parseSkillFrontmatter, type RepoUpdateCheckResult } from './gitSources'
+import { checkShallowRepoUpdates, pullShallowRepo } from './gitUpdate'
 import { ensureCentralRoot } from './localAssets'
 
 const execFileAsync = promisify(execFile)
@@ -626,15 +627,12 @@ export async function checkPluginRepoUpdates(
     throw new Error(`Plugin repository "${slug}" was not found.`)
   }
 
-  const currentSha = await runGit(['rev-parse', 'HEAD'], repoPath).catch(() => '')
-  await runGit(['fetch', '--depth', '1', 'origin'], repoPath)
-  const remoteSha = await runGit(['rev-parse', 'FETCH_HEAD'], repoPath).catch(() => currentSha)
-
+  const check = await checkShallowRepoUpdates(repoPath)
   return {
     slug,
-    currentSha,
-    remoteSha,
-    hasUpdates: Boolean(remoteSha && currentSha && remoteSha !== currentSha)
+    currentSha: check.currentSha,
+    remoteSha: check.remoteSha,
+    hasUpdates: check.hasUpdates
   }
 }
 
@@ -647,18 +645,15 @@ export async function pullPluginRepo(
     throw new Error(`Plugin repository "${slug}" was not found.`)
   }
 
-  const previousSha = await runGit(['rev-parse', 'HEAD'], repoPath).catch(() => '')
-  await runGit(['fetch', '--depth', '1', 'origin'], repoPath)
-  const pullOutput = await runGit(['pull', '--ff-only'], repoPath)
-  const currentSha = await runGit(['rev-parse', 'HEAD'], repoPath).catch(() => '')
+  const result = await pullShallowRepo(repoPath)
   const plugins = await discoverPluginsInRepo(centralRoot, repoPath, slug)
 
   return {
     slug,
-    previousSha,
-    currentSha,
-    updated: previousSha !== currentSha,
-    summary: pullOutput || (previousSha === currentSha ? 'Already up to date.' : 'Updated.'),
+    previousSha: result.previousSha,
+    currentSha: result.currentSha,
+    updated: result.updated,
+    summary: result.summary,
     plugins
   }
 }

@@ -13,6 +13,10 @@ import {
   renameGroup
 } from '../../src/renderer/src/utils/assetGroups'
 import type { SectionGroupsConfig } from '../../src/shared/ipc'
+import {
+  autoAssignRepoAssetToGroup,
+  unassignAssetFromGroups
+} from '../../src/core/groups/autoGroup'
 
 describe('assetGroups utilities', () => {
   it('creates root and nested groups immutably and ignores blank names', () => {
@@ -224,5 +228,47 @@ describe('assetGroups utilities', () => {
 
     // No-op when all items are already in target group
     expect(assignAssetsToGroup(moved, ['skill-a', 'skill-b'], 'g2')).toBe(moved)
+  })
+
+  it('auto-groups repo assets under a repo group and reuses renamed sibling groups', () => {
+    // 1. First item from a cloned repo creates a group named after the repo slug
+    const afterFirst = autoAssignRepoAssetToGroup(
+      undefined,
+      'microsoft-playwright-cli',
+      'playwright-cli',
+      ['playwright-cli', 'dev']
+    )
+    expect(afterFirst.groups).toHaveLength(1)
+    expect(afterFirst.groups[0].name).toBe('microsoft-playwright-cli')
+    const repoGroupId = afterFirst.groups[0].id
+    expect(afterFirst.assignments['playwright-cli']).toBe(repoGroupId)
+
+    // 2. Second item from the same repo joins the existing group
+    const afterSecond = autoAssignRepoAssetToGroup(
+      afterFirst,
+      'microsoft-playwright-cli',
+      'dev',
+      ['playwright-cli', 'dev']
+    )
+    expect(afterSecond.groups).toHaveLength(1)
+    expect(afterSecond.assignments['dev']).toBe(repoGroupId)
+
+    // 3. If user renames the group, a new sibling item from the same repo still joins it
+    const renamed = renameGroup(afterSecond, repoGroupId, 'playwright')
+    const afterThird = autoAssignRepoAssetToGroup(
+      renamed,
+      'microsoft-playwright-cli',
+      'trace-viewer',
+      ['playwright-cli', 'dev', 'trace-viewer']
+    )
+    expect(afterThird.groups).toHaveLength(1)
+    expect(afterThird.groups[0].name).toBe('playwright')
+    expect(afterThird.assignments['trace-viewer']).toBe(repoGroupId)
+
+    // 4. Unassigning removes only the asset's assignment while keeping the group
+    const afterRemove = unassignAssetFromGroups(afterThird, 'dev')
+    expect(afterRemove.groups).toHaveLength(1)
+    expect(afterRemove.assignments['dev']).toBeUndefined()
+    expect(afterRemove.assignments['playwright-cli']).toBe(repoGroupId)
   })
 })
