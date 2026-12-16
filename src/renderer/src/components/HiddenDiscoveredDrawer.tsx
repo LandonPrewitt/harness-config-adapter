@@ -1,15 +1,23 @@
 import React, { useState } from 'react'
-import { ChevronDown, ChevronRight, Eye, FolderInput, FolderOpen, Package } from 'lucide-react'
+import { motion } from 'motion/react'
 import type { DiscoveredHarnessAsset, TransferMode } from '@shared/ipc'
+import {
+  ChevronRightIcon,
+  EyeIcon,
+  FolderInputIcon,
+  FolderOpenIcon,
+  PackageIcon
+} from './icons/AnimatedIcons'
+import { Collapsible, IconButton } from './ui/MotionPrimitives'
+import { Tooltip } from './ui/Tooltip'
 
 export const BuiltInBadge: React.FC<{ harnessName: string }> = ({ harnessName }) => (
-  <span
-    title={`Bundled default from ${harnessName} — recommended to keep local to its harness`}
-    className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/35 shrink-0"
-  >
-    <Package className="w-3 h-3" />
-    Harness Default · {harnessName}
-  </span>
+  <Tooltip content={`Bundled with ${harnessName} — kept local by default`}>
+    <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/35 shrink-0">
+      <PackageIcon size={11} />
+      {harnessName}
+    </span>
+  </Tooltip>
 )
 
 interface HiddenDiscoveredDrawerProps {
@@ -36,13 +44,13 @@ export const HiddenDiscoveredDrawer: React.FC<HiddenDiscoveredDrawerProps> = ({
   const renderRow = (asset: DiscoveredHarnessAsset): React.JSX.Element => (
     <div
       key={asset.id}
-      className={`rounded-xl border px-3.5 py-3 flex flex-wrap items-center justify-between gap-3 transition-opacity ${
+      className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 transition-all duration-200 ${
         asset.isBuiltIn
           ? 'border-amber-500/25 border-l-2 border-l-amber-400/70 bg-amber-950/15'
           : 'border-slate-800/70 bg-[#0b0e14]/80 opacity-85 hover:opacity-100'
       }`}
     >
-      <div className="min-w-0 flex-1 space-y-1">
+      <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-xs font-semibold text-slate-100">{asset.displayName}</span>
           {asset.isBuiltIn ? (
@@ -58,27 +66,25 @@ export const HiddenDiscoveredDrawer: React.FC<HiddenDiscoveredDrawerProps> = ({
             </span>
           )}
         </div>
-        <div className="text-[11px] text-slate-400">{asset.description}</div>
-        {asset.isBuiltIn && (
-          <div className="text-[11px] text-amber-300/80">
-            Bundled with {asset.harnessName} — recommended to keep local rather than syncing to other harnesses.
-          </div>
+        {asset.description && (
+          <div className="text-[11px] text-slate-400 truncate">{asset.description}</div>
         )}
         <div className="text-[11px] font-mono text-slate-500 truncate">{asset.sourcePath}</div>
       </div>
 
-      <div className="flex items-center gap-1.5 shrink-0">
+      <div className="flex items-center gap-1 shrink-0">
         {onOpenPath && (
-          <button
+          <IconButton
             onClick={() => void onOpenPath(asset.sourcePath)}
-            title="Open in Explorer"
-            className="p-1.5 rounded-lg bg-slate-800/70 hover:bg-slate-700 text-slate-400 hover:text-slate-200 cursor-pointer"
+            tooltip="Open in Explorer"
+            variant="subtle"
+            size="sm"
           >
-            <FolderOpen className="w-3.5 h-3.5" />
-          </button>
+            <FolderOpenIcon size={14} />
+          </IconButton>
         )}
         {asset.ignored && (
-          <button
+          <IconButton
             disabled={busyId === asset.id}
             onClick={async () => {
               setBusyId(asset.id)
@@ -88,14 +94,15 @@ export const HiddenDiscoveredDrawer: React.FC<HiddenDiscoveredDrawerProps> = ({
                 setBusyId(null)
               }
             }}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer disabled:opacity-50"
+            tooltip="Restore"
+            variant="subtle"
+            size="sm"
           >
-            <Eye className="w-3 h-3" />
-            Restore
-          </button>
+            <EyeIcon size={14} />
+          </IconButton>
         )}
         {asset.canImport && onImport && (
-          <button
+          <IconButton
             disabled={busyId === asset.id}
             onClick={async () => {
               setBusyId(asset.id)
@@ -105,12 +112,12 @@ export const HiddenDiscoveredDrawer: React.FC<HiddenDiscoveredDrawerProps> = ({
                 setBusyId(null)
               }
             }}
-            title="Transfer into central folder anyway"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-indigo-500/25 text-slate-300 hover:text-indigo-200 border border-slate-700 cursor-pointer disabled:opacity-50"
+            tooltip="Transfer into central folder"
+            variant="primary"
+            size="sm"
           >
-            <FolderInput className="w-3 h-3" />
-            Transfer Anyway
-          </button>
+            <FolderInputIcon size={14} />
+          </IconButton>
         )}
       </div>
     </div>
@@ -121,25 +128,32 @@ export const HiddenDiscoveredDrawer: React.FC<HiddenDiscoveredDrawerProps> = ({
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
+        aria-expanded={open}
         className="inline-flex items-center gap-2 text-xs text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
       >
-        {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-        <span>Hidden & Harness Defaults ({items.length})</span>
+        <motion.span
+          animate={{ rotate: open ? 90 : 0 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          className="inline-flex"
+        >
+          <ChevronRightIcon size={14} />
+        </motion.span>
+        <span>Hidden &amp; Defaults ({items.length})</span>
         {builtIns.length > 0 && (
           <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-            <Package className="w-2.5 h-2.5" />
-            {builtIns.length} bundled
+            <PackageIcon size={10} />
+            {builtIns.length}
           </span>
         )}
       </button>
 
-      {open && (
+      <Collapsible open={open}>
         <div className="mt-3 space-y-4">
           {builtIns.length > 0 && (
             <div className="space-y-2">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300/90">
-                <Package className="w-3.5 h-3.5" />
-                Bundled Harness Defaults ({builtIns.length})
+                <PackageIcon size={13} />
+                Bundled ({builtIns.length})
               </div>
               <div className="space-y-2">{builtIns.map(renderRow)}</div>
             </div>
@@ -148,13 +162,13 @@ export const HiddenDiscoveredDrawer: React.FC<HiddenDiscoveredDrawerProps> = ({
           {userIgnored.length > 0 && (
             <div className="space-y-2">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Ignored by You ({userIgnored.length})
+                Ignored ({userIgnored.length})
               </div>
               <div className="space-y-2">{userIgnored.map(renderRow)}</div>
             </div>
           )}
         </div>
-      )}
+      </Collapsible>
     </div>
   )
 }

@@ -1,18 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { AnimatePresence, motion } from 'motion/react'
 import {
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  Folder,
-  FolderInput,
-  FolderOpen,
-  FolderPlus,
-  Pencil,
-  Trash2,
-  X
-} from 'lucide-react'
+  CheckIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  FolderIcon,
+  FolderInputIcon,
+  FolderOpenIcon,
+  FolderPlusIcon,
+  IconHoverContext,
+  PencilIcon,
+  TrashIcon,
+  XIcon
+} from './icons/AnimatedIcons'
+import { Collapsible, FadeSlide, IconButton } from './ui/MotionPrimitives'
+import { Tooltip } from './ui/Tooltip'
 import type { AssetGroup, AssetGroupSection, SectionGroupsConfig } from '@shared/ipc'
 import type { ViewDensity } from './ViewDensityToggle'
 import {
@@ -146,6 +149,7 @@ const MoveToGroupButton: React.FC<MoveToGroupButtonProps> = ({
   title = 'Move to group'
 }) => {
   const [open, setOpen] = useState(false)
+  const [hovered, setHovered] = useState(false)
   const [pos, setPos] = useState<{ top: number; left: number; openUp: boolean } | null>(null)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
@@ -206,84 +210,106 @@ const MoveToGroupButton: React.FC<MoveToGroupButtonProps> = ({
 
   return (
     <>
-      <button
-        ref={buttonRef}
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation()
-          setOpen((prev) => !prev)
-        }}
-        title={title}
-        className={
-          label
-            ? `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                open
-                  ? 'bg-indigo-500 text-white'
-                  : 'bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-500/35'
-              }`
-            : `p-1 rounded transition-colors cursor-pointer ${
-                open
-                  ? 'bg-indigo-500/20 text-indigo-300'
-                  : 'text-slate-400 hover:text-indigo-300 hover:bg-slate-800'
-              }`
-        }
-      >
-        <FolderInput className="w-3.5 h-3.5" />
-        {label && <span>{label}</span>}
-      </button>
-      {open &&
-        pos &&
-        createPortal(
-          <div
-            ref={menuRef}
-            style={{
-              position: 'fixed',
-              top: pos.top,
-              left: pos.left,
-              width: 230,
-              transform: pos.openUp ? 'translateY(-100%)' : undefined
+      <Tooltip content={open ? undefined : title}>
+        <IconHoverContext.Provider value={hovered}>
+          <motion.button
+            ref={buttonRef}
+            type="button"
+            aria-label={title}
+            aria-expanded={open}
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.93 }}
+            onMouseEnter={() => setHovered(true)}
+            onMouseLeave={() => setHovered(false)}
+            onClick={(e) => {
+              e.stopPropagation()
+              setOpen((prev) => !prev)
             }}
-            className="z-50 rounded-xl border border-slate-700/90 bg-[#111622] shadow-2xl py-1.5 max-h-72 overflow-y-auto"
+            className={
+              label
+                ? `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                    open
+                      ? 'bg-indigo-500 text-white'
+                      : 'bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-500/35'
+                  }`
+                : `p-1 rounded-md transition-colors cursor-pointer ${
+                    open
+                      ? 'bg-indigo-500/20 text-indigo-300'
+                      : 'text-slate-400 hover:text-indigo-300 hover:bg-slate-800'
+                  }`
+            }
           >
-            <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              Move to group
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                onSelect(null)
-                setOpen(false)
-              }}
-              className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-800/80 transition-colors cursor-pointer"
-            >
-              <span className="truncate">Ungrouped (Root)</span>
-              {currentGroupId === null && (
-                <Check className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-              )}
-            </button>
-            <div className="my-1 border-t border-slate-800" />
-            {options.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                title={opt.pathLabel}
-                onClick={() => {
-                  onSelect(opt.id)
-                  setOpen(false)
+            <FolderInputIcon size={14} />
+            {label && <span>{label}</span>}
+          </motion.button>
+        </IconHoverContext.Provider>
+      </Tooltip>
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {open && pos && (
+              <motion.div
+                ref={menuRef}
+                initial={{ opacity: 0, scale: 0.95, y: pos.openUp ? 6 : -6 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: pos.openUp ? 4 : -4 }}
+                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                style={{
+                  position: 'fixed',
+                  top: pos.top,
+                  left: pos.left,
+                  width: 230,
+                  transformOrigin: pos.openUp ? 'bottom right' : 'top right',
+                  ...(pos.openUp ? { translateY: '-100%' } : {})
                 }}
-                style={{ paddingLeft: `${10 + opt.depth * 14}px` }}
-                className="w-full flex items-center justify-between gap-2 pr-2.5 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-800/80 transition-colors cursor-pointer"
+                className="z-[9990] rounded-xl border border-slate-700/90 bg-[#111622]/98 backdrop-blur-md shadow-2xl py-1.5 max-h-72 overflow-y-auto"
               >
-                <span className="flex items-center gap-1.5 min-w-0">
-                  <Folder className="w-3 h-3 text-indigo-400/80 shrink-0" />
-                  <span className="truncate">{opt.name}</span>
-                </span>
-                {currentGroupId === opt.id && (
-                  <Check className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                )}
-              </button>
-            ))}
-          </div>,
+                <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  Move to group
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelect(null)
+                    setOpen(false)
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-800/80 transition-colors cursor-pointer"
+                >
+                  <span className="truncate">Ungrouped</span>
+                  {currentGroupId === null && (
+                    <CheckIcon size={14} className="text-indigo-400 shrink-0" />
+                  )}
+                </button>
+                <div className="my-1 border-t border-slate-800" />
+                {options.map((opt) => (
+                  <Tooltip
+                    key={opt.id}
+                    content={opt.pathLabel !== opt.name ? opt.pathLabel : undefined}
+                    side="left"
+                    className="w-full"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelect(opt.id)
+                        setOpen(false)
+                      }}
+                      style={{ paddingLeft: `${10 + opt.depth * 14}px` }}
+                      className="w-full flex items-center justify-between gap-2 pr-2.5 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-800/80 transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        <FolderIcon size={12} className="text-indigo-400/80 shrink-0" />
+                        <span className="truncate">{opt.name}</span>
+                      </span>
+                      {currentGroupId === opt.id && (
+                        <CheckIcon size={14} className="text-indigo-400 shrink-0" />
+                      )}
+                    </button>
+                  </Tooltip>
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>,
           document.body
         )}
     </>
@@ -804,44 +830,48 @@ export function GroupedAssetSection<T>({
   }
 
   const renderCreateForm = (placeholder: string): React.ReactNode => (
-    <form
-      onSubmit={(e) => void handleSubmitCreate(e)}
-      className="flex items-center gap-2 rounded-xl border border-indigo-500/40 bg-[#111622] px-3 py-2"
-    >
-      <FolderPlus className="w-4 h-4 text-indigo-400 shrink-0" />
-      <input
-        autoFocus
-        type="text"
-        value={draftGroupName}
-        onChange={(e) => setDraftGroupName(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
+    <FadeSlide direction="down" distance={6} duration={0.18}>
+      <form
+        onSubmit={(e) => void handleSubmitCreate(e)}
+        className="flex items-center gap-2 rounded-xl border border-indigo-500/40 bg-[#111622] px-3 py-2"
+      >
+        <FolderPlusIcon size={16} className="text-indigo-400 shrink-0" />
+        <input
+          autoFocus
+          type="text"
+          value={draftGroupName}
+          onChange={(e) => setDraftGroupName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              setCreatingParentId(undefined)
+              setDraftGroupName('')
+            }
+          }}
+          placeholder={placeholder}
+          className="flex-1 min-w-0 bg-transparent text-xs text-white placeholder:text-slate-500 focus:outline-none"
+        />
+        <IconButton
+          type="submit"
+          disabled={!draftGroupName.trim()}
+          tooltip="Create group"
+          variant="primary"
+          size="xs"
+        >
+          <CheckIcon size={14} />
+        </IconButton>
+        <IconButton
+          onClick={() => {
             setCreatingParentId(undefined)
             setDraftGroupName('')
-          }
-        }}
-        placeholder={placeholder}
-        className="flex-1 min-w-0 bg-transparent text-xs text-white placeholder:text-slate-500 focus:outline-none"
-      />
-      <button
-        type="submit"
-        disabled={!draftGroupName.trim()}
-        className="px-2.5 py-1 rounded-md text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 disabled:opacity-40 text-white transition-colors cursor-pointer"
-      >
-        Create
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          setCreatingParentId(undefined)
-          setDraftGroupName('')
-        }}
-        className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-        title="Cancel"
-      >
-        <X className="w-3.5 h-3.5" />
-      </button>
-    </form>
+          }}
+          tooltip="Cancel"
+          variant="ghost"
+          size="xs"
+        >
+          <XIcon size={14} />
+        </IconButton>
+      </form>
+    </FadeSlide>
   )
 
   const renderGroupNode = (node: GroupTreeNode): React.ReactNode => {
@@ -853,8 +883,8 @@ export function GroupedAssetSection<T>({
     const isRenaming = renamingGroupId === group.id
     const isCreatingChild = creatingParentId === group.id
     const deleteTooltip = group.parentId
-      ? 'Delete group (items and subgroups move up to parent group)'
-      : 'Delete group (items and subgroups move up to root)'
+      ? 'Delete group (items move to parent)'
+      : 'Delete group (items move to root)'
 
     return (
       <div
@@ -866,7 +896,7 @@ export function GroupedAssetSection<T>({
           }
         }}
         onDrop={(e) => void handleDropOnTarget(group.id, e)}
-        className={`rounded-xl transition-all ${
+        className={`rounded-xl transition-all duration-200 ${
           isDropTarget ? 'ring-2 ring-indigo-500/60 bg-indigo-500/10' : ''
         }`}
       >
@@ -881,22 +911,24 @@ export function GroupedAssetSection<T>({
           className="group/header flex items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-[#111622]/90 hover:border-slate-700/90 px-3 py-2 transition-colors"
         >
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            <button
-              type="button"
+            <IconButton
               onClick={() => toggleCollapse(group.id)}
-              className="p-0.5 rounded text-slate-400 hover:text-white cursor-pointer shrink-0"
-              title={isCollapsed ? 'Expand group' : 'Collapse group'}
+              tooltip={isCollapsed ? 'Expand' : 'Collapse'}
+              size="xs"
+              className="p-0.5 shrink-0"
             >
-              {isCollapsed ? (
-                <ChevronRight className="w-4 h-4" />
-              ) : (
-                <ChevronDown className="w-4 h-4" />
-              )}
-            </button>
+              <motion.span
+                animate={{ rotate: isCollapsed ? 0 : 90 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                className="inline-flex"
+              >
+                <ChevronRightIcon size={15} />
+              </motion.span>
+            </IconButton>
             {isCollapsed ? (
-              <Folder className="w-4 h-4 text-indigo-400 shrink-0" />
+              <FolderIcon size={16} className="text-indigo-400 shrink-0" />
             ) : (
-              <FolderOpen className="w-4 h-4 text-indigo-400 shrink-0" />
+              <FolderOpenIcon size={16} className="text-indigo-400 shrink-0" />
             )}
             {isRenaming ? (
               <form
@@ -904,7 +936,7 @@ export function GroupedAssetSection<T>({
                   e.preventDefault()
                   void handleSubmitRename(group.id)
                 }}
-                className="flex items-center gap-1.5 flex-1 min-w-0"
+                className="flex items-center gap-1 flex-1 min-w-0"
               >
                 <input
                   autoFocus
@@ -919,24 +951,20 @@ export function GroupedAssetSection<T>({
                   }}
                   className="flex-1 min-w-0 rounded bg-[#0b0e14] border border-indigo-500/60 px-2 py-0.5 text-xs text-white focus:outline-none"
                 />
-                <button
-                  type="submit"
-                  className="p-1 rounded text-emerald-300 hover:bg-emerald-500/15 cursor-pointer"
-                  title="Save name"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
+                <IconButton type="submit" tooltip="Save" variant="success" size="xs">
+                  <CheckIcon size={14} />
+                </IconButton>
+                <IconButton
                   onClick={() => {
                     setRenamingGroupId(null)
                     setRenameValue('')
                   }}
-                  className="p-1 rounded text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-                  title="Cancel"
+                  tooltip="Cancel"
+                  variant="ghost"
+                  size="xs"
                 >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+                  <XIcon size={14} />
+                </IconButton>
               </form>
             ) : (
               <button
@@ -953,79 +981,79 @@ export function GroupedAssetSection<T>({
           </div>
 
           {!isRenaming && (
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex items-center gap-0.5 shrink-0">
               {(() => {
                 const copyPath = getGroupCopyPath?.(group, collectSubtreeItems(node)) ?? null
                 if (!copyPath) return null
                 const isCopied = copiedGroupId === group.id
                 return (
-                  <button
-                    type="button"
+                  <IconButton
                     onClick={() => void handleCopyGroupPath(group.id, copyPath)}
-                    title={isCopied ? 'Copied path!' : `Copy path: ${copyPath}`}
-                    className={`p-1 rounded transition-colors cursor-pointer ${
-                      isCopied
-                        ? 'text-emerald-300 bg-emerald-500/15'
-                        : 'text-slate-400 hover:text-white hover:bg-slate-800'
-                    }`}
+                    tooltip={isCopied ? 'Copied!' : `Copy path: ${copyPath}`}
+                    variant={isCopied ? 'success' : 'ghost'}
+                    active={isCopied}
+                    size="xs"
                   >
-                    {isCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  </button>
+                    {isCopied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+                  </IconButton>
                 )
               })()}
-              <button
-                type="button"
+              <IconButton
                 onClick={() => {
                   expandGroup(group.id)
                   setRenamingGroupId(null)
                   setDraftGroupName('')
                   setCreatingParentId(group.id)
                 }}
-                title="New subgroup"
-                className="p-1 rounded text-slate-400 hover:text-indigo-300 hover:bg-slate-800 cursor-pointer"
+                tooltip="New subgroup"
+                variant="ghost"
+                size="xs"
+                className="hover:text-indigo-300"
               >
-                <FolderPlus className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
+                <FolderPlusIcon size={14} />
+              </IconButton>
+              <IconButton
                 onClick={() => {
                   setCreatingParentId(undefined)
                   setRenamingGroupId(group.id)
                   setRenameValue(group.name)
                 }}
-                title="Rename group"
-                className="p-1 rounded text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                tooltip="Rename"
+                variant="ghost"
+                size="xs"
               >
-                <Pencil className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
+                <PencilIcon size={14} />
+              </IconButton>
+              <IconButton
                 onClick={() => void handleDeleteGroup(group.id)}
-                title={deleteTooltip}
-                className="p-1 rounded text-slate-400 hover:text-rose-300 hover:bg-rose-500/15 cursor-pointer"
+                tooltip={deleteTooltip}
+                variant="danger"
+                size="xs"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
+                <TrashIcon size={14} />
+              </IconButton>
             </div>
           )}
         </div>
 
         {/* Group Body */}
-        {!isCollapsed && (
+        <Collapsible open={!isCollapsed}>
           <div className="border-l border-slate-800/80 ml-3 pl-3 mt-2 space-y-2.5">
-            {isCreatingChild && renderCreateForm(`New subgroup inside "${group.name}"...`)}
+            <AnimatePresence>
+              {isCreatingChild && renderCreateForm(`New subgroup in "${group.name}"…`)}
+            </AnimatePresence>
 
             {node.children.map((child) => renderGroupNode(child))}
 
             {directItems.length > 0 && renderItemList(directItems)}
 
             {node.children.length === 0 && directItems.length === 0 && !isCreatingChild && (
-              <div className="rounded-lg border border-dashed border-slate-800/80 bg-[#0e121c]/40 px-3 py-2.5 text-[11px] text-slate-500">
-                Empty group — drag items here or use the move button on any item.
+              <div className="rounded-lg border border-dashed border-slate-800/80 bg-[#0e121c]/40 px-3 py-2 text-[11px] text-slate-500">
+                Empty group
               </div>
             )}
           </div>
-        )}
+        </Collapsible>
       </div>
     )
   }
@@ -1039,7 +1067,9 @@ export function GroupedAssetSection<T>({
 
   return (
     <div ref={rootRef} className="space-y-3.5">
-      {creatingParentId === null && renderCreateForm('New group name...')}
+      <AnimatePresence>
+        {creatingParentId === null && renderCreateForm('New group name…')}
+      </AnimatePresence>
 
       {tree.length > 0 && (
         <div className="space-y-3">{tree.map((node) => renderGroupNode(node))}</div>
@@ -1054,7 +1084,7 @@ export function GroupedAssetSection<T>({
             }
           }}
           onDrop={(e) => void handleDropOnTarget('root', e)}
-          className={`space-y-2 rounded-xl transition-all ${
+          className={`space-y-2 rounded-xl transition-all duration-200 ${
             dropTarget === 'root' ? 'ring-2 ring-indigo-500/60 bg-indigo-500/10 p-2' : ''
           }`}
         >
@@ -1067,9 +1097,7 @@ export function GroupedAssetSection<T>({
                 {ungroupedItems.length}
               </span>
               {activeDrag && (
-                <span className="text-[11px] text-indigo-300/80">
-                  — Drop here to move to root
-                </span>
+                <span className="text-[11px] text-indigo-300/80">Drop to ungroup</span>
               )}
             </div>
           )}
@@ -1077,7 +1105,7 @@ export function GroupedAssetSection<T>({
             renderItemList(ungroupedItems)
           ) : (
             <div className="rounded-xl border border-dashed border-slate-800 bg-[#0e121c]/40 px-4 py-3 text-center text-xs text-slate-500">
-              Drop here to move to root
+              Drop to ungroup
             </div>
           )}
         </div>

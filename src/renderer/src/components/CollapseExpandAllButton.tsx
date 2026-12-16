@@ -1,5 +1,6 @@
 import React from 'react'
-import { ChevronsDownUp, ChevronsUpDown } from 'lucide-react'
+import { ChevronsDownUpIcon, ChevronsUpDownIcon } from './icons/AnimatedIcons'
+import { IconButton } from './ui/MotionPrimitives'
 
 interface CollapseExpandAllButtonProps {
   onExpandAll: () => void
@@ -16,24 +17,22 @@ export const CollapseExpandAllButton: React.FC<CollapseExpandAllButtonProps> = (
       aria-label="Expand or collapse all"
       className="inline-flex items-center gap-0.5 rounded-lg border border-slate-800 bg-[#0b0e14] p-0.5 shrink-0"
     >
-      <button
-        type="button"
+      <IconButton
         onClick={onExpandAll}
-        title="Expand All"
-        aria-label="Expand All"
-        className="inline-flex items-center justify-center px-2 py-1.5 rounded-md border border-transparent text-slate-400 hover:text-indigo-200 hover:bg-indigo-500/15 hover:border-indigo-500/30 transition-colors cursor-pointer"
+        tooltip="Expand all"
+        size="xs"
+        className="px-2 py-1.5 hover:text-indigo-200 hover:bg-indigo-500/15 hover:border-indigo-500/30"
       >
-        <ChevronsUpDown className="w-3.5 h-3.5" />
-      </button>
-      <button
-        type="button"
+        <ChevronsUpDownIcon size={14} />
+      </IconButton>
+      <IconButton
         onClick={onCollapseAll}
-        title="Collapse All"
-        aria-label="Collapse All"
-        className="inline-flex items-center justify-center px-2 py-1.5 rounded-md border border-transparent text-slate-400 hover:text-indigo-200 hover:bg-indigo-500/15 hover:border-indigo-500/30 transition-colors cursor-pointer"
+        tooltip="Collapse all"
+        size="xs"
+        className="px-2 py-1.5 hover:text-indigo-200 hover:bg-indigo-500/15 hover:border-indigo-500/30"
       >
-        <ChevronsDownUp className="w-3.5 h-3.5" />
-      </button>
+        <ChevronsDownUpIcon size={14} />
+      </IconButton>
     </div>
   )
 }
