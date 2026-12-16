@@ -2,13 +2,18 @@ import { app, BrowserWindow } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import type { AppUpdateState } from '../shared/ipc'
 
+const UNPACKAGED_UPDATE_MESSAGE =
+  process.platform === 'win32'
+    ? 'Auto-updates are available when running the packaged Windows installer (.exe).'
+    : process.platform === 'darwin'
+      ? 'Auto-updates are available when running a signed, packaged macOS app.'
+      : 'Auto-updates are available when running a packaged release build.'
+
 let state: AppUpdateState = {
   status: app.isPackaged ? 'idle' : 'unsupported',
   currentVersion: app.getVersion(),
   isPackaged: app.isPackaged,
-  message: app.isPackaged
-    ? undefined
-    : 'Auto-updates are available when running the packaged Windows installer (.exe).'
+  message: app.isPackaged ? undefined : UNPACKAGED_UPDATE_MESSAGE
 }
 
 let initialized = false
@@ -118,7 +123,7 @@ export async function checkForAppUpdates(): Promise<AppUpdateState> {
   if (!app.isPackaged) {
     return setState({
       status: 'unsupported',
-      message: 'Auto-updates are available when running the packaged Windows installer (.exe).'
+      message: UNPACKAGED_UPDATE_MESSAGE
     })
   }
   try {

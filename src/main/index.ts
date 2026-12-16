@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
+import fs from 'node:fs'
 import path from 'node:path'
 import {
   addCustomHarnessSetting,
@@ -99,6 +100,7 @@ function createWindow(): void {
     backgroundColor: '#0b0e14',
     icon: path.join(__dirname, '../../assets/icon.png'),
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    trafficLightPosition: process.platform === 'darwin' ? { x: 14, y: 14 } : undefined,
     title: 'Harness Config Adapter',
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
@@ -453,6 +455,25 @@ function registerIpcHandlers(): void {
 }
 
 app.whenReady().then(() => {
+  if (process.platform === 'darwin') {
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate([
+        { role: 'appMenu' },
+        { role: 'editMenu' },
+        { role: 'viewMenu' },
+        { role: 'windowMenu' }
+      ])
+    )
+    try {
+      const iconPath = path.join(__dirname, '../../assets/icon.png')
+      if (fs.existsSync(iconPath)) {
+        app.dock?.setIcon(iconPath)
+      }
+    } catch {
+      // Ignore missing or unreadable dock icon in dev builds
+    }
+  }
+
   registerIpcHandlers()
   createWindow()
   initAppUpdater()

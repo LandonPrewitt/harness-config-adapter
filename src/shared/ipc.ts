@@ -210,6 +210,8 @@ export interface SyncApplyResult {
 }
 
 export interface AdapterApi {
+  platform: NodeJS.Platform
+
   // Settings & onboarding
   getSettings: () => Promise<AppSettings>
   updateCentralRoot: (newRoot: string | null) => Promise<AppSettings>

@@ -517,9 +517,13 @@ export default function App(): React.JSX.Element {
     (a) => a.canImport && !a.ignored && !a.isBuiltIn
   ).length
 
+  const isMac = window.api.platform === 'darwin'
+
   if (loading || !settings || !scan) {
     return (
-      <div className="h-screen w-screen bg-[#0b0e14] flex items-center justify-center text-slate-400 gap-2.5 text-sm">
+      <div
+        className={`h-screen w-screen bg-[#0b0e14] flex items-center justify-center text-slate-400 gap-2.5 text-sm${isMac ? ' app-drag' : ''}`}
+      >
         <RefreshCwIcon size={16} animate className="text-indigo-400" />
         Scanning...
       </div>
@@ -586,50 +590,55 @@ export default function App(): React.JSX.Element {
   return (
     <div className="h-screen w-screen flex bg-[#0b0e14] text-slate-100 overflow-hidden">
       {/* Sidebar */}
-      <aside className="w-60 shrink-0 border-r border-slate-800/80 bg-[#0d111a] flex flex-col justify-between p-4">
-        <div className="space-y-6">
-          {/* Brand */}
-          <div className="flex items-center justify-between gap-2 px-2 pt-1">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20 shrink-0">
-                <LayersIcon size={16} />
-              </div>
-              <div className="min-w-0">
-                <div className="text-sm font-semibold text-white leading-tight truncate">
-                  Harness Adapter
+      <aside
+        className={`w-60 shrink-0 border-r border-slate-800/80 bg-[#0d111a] flex flex-col justify-between ${isMac ? 'px-4 pb-4 pt-0' : 'p-4'}`}
+      >
+        <div>
+          {isMac && <div className="h-10 -mx-4 shrink-0 app-drag" />}
+          <div className="space-y-6">
+            {/* Brand */}
+            <div className="flex items-center justify-between gap-2 px-2 pt-1">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20 shrink-0">
+                  <LayersIcon size={16} />
                 </div>
-                <div className="text-[11px] text-slate-500">Config Hub</div>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-white leading-tight truncate">
+                    Harness Adapter
+                  </div>
+                  <div className="text-[11px] text-slate-500">Config Hub</div>
+                </div>
               </div>
+              <IconButton
+                tooltip="Refresh from disk"
+                tooltipSide="right"
+                disabled={refreshing}
+                onClick={() => void handleManualRefresh()}
+                className={isMac ? 'shrink-0 app-no-drag' : 'shrink-0'}
+              >
+                <RefreshCwIcon
+                  size={14}
+                  animate={refreshing}
+                  className={refreshing ? 'text-indigo-300' : ''}
+                />
+              </IconButton>
             </div>
-            <IconButton
-              tooltip="Refresh from disk"
-              tooltipSide="right"
-              disabled={refreshing}
-              onClick={() => void handleManualRefresh()}
-              className="shrink-0"
-            >
-              <RefreshCwIcon
-                size={14}
-                animate={refreshing}
-                className={refreshing ? 'text-indigo-300' : ''}
-              />
-            </IconButton>
-          </div>
 
-          {/* Nav */}
-          <nav className="space-y-1">
-            {navItems.map((item) => (
-              <SidebarNavItem
-                key={item.key}
-                label={item.label}
-                icon={item.icon}
-                active={tab === item.key}
-                badge={item.badge}
-                badgeTone={item.badgeTone}
-                onClick={() => setTab(item.key)}
-              />
-            ))}
-          </nav>
+            {/* Nav */}
+            <nav className="space-y-1">
+              {navItems.map((item) => (
+                <SidebarNavItem
+                  key={item.key}
+                  label={item.label}
+                  icon={item.icon}
+                  active={tab === item.key}
+                  badge={item.badge}
+                  badgeTone={item.badgeTone}
+                  onClick={() => setTab(item.key)}
+                />
+              ))}
+            </nav>
+          </div>
         </div>
 
         {/* Bottom Sync CTA Card */}
@@ -687,7 +696,13 @@ export default function App(): React.JSX.Element {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-y-auto p-7">
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        {isMac && <div className="h-7 shrink-0 app-drag" />}
+        <main
+          className={
+            isMac ? 'flex-1 overflow-y-auto px-7 pb-7 pt-2' : 'flex-1 overflow-y-auto p-7'
+          }
+        >
         <AnimatePresence>
           {syncWarnings.length > 0 && (
             <motion.div
@@ -1257,7 +1272,8 @@ export default function App(): React.JSX.Element {
           />
         )}
         </FadeSlide>
-      </main>
+        </main>
+      </div>
 
       {/* Modals */}
       <OnboardingModal

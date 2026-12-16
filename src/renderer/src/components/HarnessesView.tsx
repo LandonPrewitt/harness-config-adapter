@@ -70,6 +70,8 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
   const [customMcpFormat, setCustomMcpFormat] = useState<McpFormatKind>('mcpServers-json')
   const [customInstructionsPath, setCustomInstructionsPath] = useState('')
   const [customAgentsPath, setCustomAgentsPath] = useState('')
+  const placeholderBase =
+    window.api.platform === 'win32' ? 'C:\\Users\\you\\.my-agent\\' : '/Users/you/.my-agent/'
 
   const enabledCount = harnesses.filter((h) => h.enabled).length
   const statusCounts = {
@@ -445,7 +447,7 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
                   required
                   value={customSkillsPath}
                   onChange={(e) => setCustomSkillsPath(e.target.value)}
-                  placeholder="C:\Users\you\.my-agent\skills"
+                  placeholder={`${placeholderBase}skills`}
                   className="flex-1 rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
                 />
                 <IconButton
@@ -468,7 +470,7 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
               <input
                 value={customInstructionsPath}
                 onChange={(e) => setCustomInstructionsPath(e.target.value)}
-                placeholder="C:\Users\you\.my-agent\AGENTS.md"
+                placeholder={`${placeholderBase}AGENTS.md`}
                 className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
               />
             </div>
@@ -479,7 +481,7 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
               <input
                 value={customAgentsPath}
                 onChange={(e) => setCustomAgentsPath(e.target.value)}
-                placeholder="C:\Users\you\.my-agent\agents"
+                placeholder={`${placeholderBase}agents`}
                 className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
               />
             </div>
@@ -490,7 +492,7 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
               <input
                 value={customMcpPath}
                 onChange={(e) => setCustomMcpPath(e.target.value)}
-                placeholder="C:\Users\you\.my-agent\mcp.json"
+                placeholder={`${placeholderBase}mcp.json`}
                 className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
               />
             </div>

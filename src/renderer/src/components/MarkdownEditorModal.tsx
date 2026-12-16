@@ -1271,7 +1271,11 @@ export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
             <XIcon size={15} />
           </IconButton>
           <IconButton
-            tooltip={saving ? 'Saving...' : `${saveLabel} (Ctrl+S)`}
+            tooltip={
+              saving
+                ? 'Saving...'
+                : `${saveLabel} (${window.api.platform === 'darwin' ? '⌘S' : 'Ctrl+S'})`
+            }
             variant="primary"
             size="md"
             disabled={saving}

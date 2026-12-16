@@ -11,6 +11,8 @@ import type {
 } from '../shared/ipc'
 
 const api: AdapterApi = {
+  platform: process.platform,
+
   getSettings: () => ipcRenderer.invoke('settings:get'),
   updateCentralRoot: (newRoot: string | null) =>
     ipcRenderer.invoke('settings:updateCentralRoot', newRoot),

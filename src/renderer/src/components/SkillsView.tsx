@@ -545,7 +545,13 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                       <IconButton
                         size="md"
                         variant="subtle"
-                        tooltip="Open in Explorer"
+                        tooltip={
+                          window.api.platform === 'darwin'
+                            ? 'Open in Finder'
+                            : window.api.platform === 'win32'
+                              ? 'Open in Explorer'
+                              : 'Open folder'
+                        }
                         onClick={() => void onOpenPath(asset.sourcePath)}
                       >
                         <FolderOpenIcon size={15} />

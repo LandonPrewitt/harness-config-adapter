@@ -76,7 +76,13 @@ export const HiddenDiscoveredDrawer: React.FC<HiddenDiscoveredDrawerProps> = ({
         {onOpenPath && (
           <IconButton
             onClick={() => void onOpenPath(asset.sourcePath)}
-            tooltip="Open in Explorer"
+            tooltip={
+              window.api.platform === 'darwin'
+                ? 'Open in Finder'
+                : window.api.platform === 'win32'
+                  ? 'Open in Explorer'
+                  : 'Open folder'
+            }
             variant="subtle"
             size="sm"
           >
