@@ -477,7 +477,7 @@ export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
         <FadeSlide
           key={effectiveMode}
           direction="none"
-          duration={0.14}
+          duration={0.11}
           className={`p-5 flex-1 min-h-0 grid gap-4 ${
             effectiveMode === 'split' ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'
           }`}

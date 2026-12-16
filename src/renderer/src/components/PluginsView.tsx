@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { motion } from 'motion/react'
 import {
   AlertTriangleIcon,
   CheckIcon,
@@ -396,9 +396,8 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
         </div>
       </div>
 
-      <AnimatePresence mode="wait">
-        {subTab === 'central' ? (
-          <FadeSlide key="central" duration={0.18} className="space-y-4">
+      {subTab === 'central' ? (
+        <FadeSlide key="central" direction="up" distance={4} duration={0.11} className="space-y-4">
             {allCentralPlugins.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2.5">
                 <PuzzleIcon size={32} className="text-slate-600 mx-auto" />
@@ -781,7 +780,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
             )}
           </FadeSlide>
         ) : subTab === 'repos' ? (
-          <FadeSlide key="repos" duration={0.18} className="space-y-4">
+          <FadeSlide key="repos" direction="up" distance={4} duration={0.11} className="space-y-4">
             {/* Clone bar */}
             <form
               onSubmit={(e) => void handleClone(e)}
@@ -977,7 +976,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
             )}
           </FadeSlide>
         ) : (
-          <FadeSlide key="discovered" duration={0.18} className="space-y-4">
+          <FadeSlide key="discovered" direction="up" distance={4} duration={0.11} className="space-y-4">
             {visibleDiscovered.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
                 <PuzzleIcon size={32} className="text-slate-600 mx-auto" />
@@ -1086,7 +1085,6 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
             />
           </FadeSlide>
         )}
-      </AnimatePresence>
     </div>
   )
 }

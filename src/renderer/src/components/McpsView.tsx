@@ -492,9 +492,8 @@ export const McpsView: React.FC<McpsViewProps> = ({
               </div>
             </div>
 
-            <AnimatePresence mode="wait">
-              {transport === 'stdio' ? (
-                <FadeSlide key="stdio" duration={0.16} distance={4} className="space-y-4">
+            {transport === 'stdio' ? (
+              <FadeSlide key="stdio" direction="up" distance={4} duration={0.11} className="space-y-4">
                   <div>
                     <label className="block text-xs font-medium text-slate-300 mb-1.5">Command</label>
                     <input
@@ -518,7 +517,7 @@ export const McpsView: React.FC<McpsViewProps> = ({
                   </div>
                 </FadeSlide>
               ) : (
-                <FadeSlide key="remote" duration={0.16} distance={4}>
+                <FadeSlide key="remote" direction="up" distance={4} duration={0.11}>
                   <div>
                     <label className="block text-xs font-medium text-slate-300 mb-1.5">Server URL</label>
                     <input
@@ -532,7 +531,6 @@ export const McpsView: React.FC<McpsViewProps> = ({
                   </div>
                 </FadeSlide>
               )}
-            </AnimatePresence>
 
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1.5">

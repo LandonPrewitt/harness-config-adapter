@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { motion } from 'motion/react'
 import {
   CheckCircleIcon,
   FolderOpenIcon,
@@ -180,9 +180,8 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
       </div>
 
       {/* Harness list / grid */}
-      <AnimatePresence mode="wait">
-        {density === 'compact' ? (
-          <FadeSlide key="compact" duration={0.18}>
+      {density === 'compact' ? (
+        <FadeSlide key="compact" direction="up" distance={4} duration={0.11}>
             <div className="rounded-xl border border-slate-800/90 bg-[#0e121c] divide-y divide-slate-800/70 overflow-hidden">
               {filtered.map((h) => (
                 <div
@@ -258,7 +257,7 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
             </div>
           </FadeSlide>
         ) : (
-          <FadeSlide key={density} duration={0.18}>
+          <FadeSlide key={density} direction="up" distance={4} duration={0.11}>
             <div className={density === 'expanded' ? 'space-y-3' : 'grid grid-cols-1 lg:grid-cols-2 gap-3'}>
               {filtered.map((h) => (
                 <div
@@ -376,7 +375,6 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
             </div>
           </FadeSlide>
         )}
-      </AnimatePresence>
 
       {/* Add Custom Harness Modal */}
       <AnimatedModal

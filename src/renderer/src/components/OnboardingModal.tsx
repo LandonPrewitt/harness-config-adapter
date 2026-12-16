@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { motion } from 'motion/react'
 import type { AppSettings, DiscoveredHarnessAsset, HarnessStatus, TransferMode } from '@shared/ipc'
 import { AnimatedModal, FadeSlide, IconButton } from './ui'
 import {
@@ -123,9 +123,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
         {/* Body */}
         <div className="p-6 min-h-[320px] flex flex-col justify-between">
-          <AnimatePresence mode="wait">
-            {step === 0 && (
-              <FadeSlide key="step-0" direction="up" distance={8} duration={0.18} className="space-y-4">
+          {step === 0 && (
+            <FadeSlide key="step-0" direction="up" distance={4} duration={0.11} className="space-y-4">
                 <h3 className="text-lg font-semibold text-white">Central Source Directory</h3>
 
                 <div className="rounded-xl border border-slate-800 bg-[#0b0e14] p-4 space-y-3">
@@ -165,7 +164,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             )}
 
             {step === 1 && (
-              <FadeSlide key="step-1" direction="up" distance={8} duration={0.18} className="space-y-4">
+              <FadeSlide key="step-1" direction="up" distance={4} duration={0.11} className="space-y-4">
                 <div className="flex items-center justify-between gap-4">
                   <h3 className="text-lg font-semibold text-white">
                     {detected.length > 0
@@ -230,7 +229,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             )}
 
             {step === 2 && (
-              <FadeSlide key="step-2" direction="up" distance={8} duration={0.18} className="space-y-4">
+              <FadeSlide key="step-2" direction="up" distance={4} duration={0.11} className="space-y-4">
                 <h3 className="text-lg font-semibold text-white">Ready to Sync</h3>
 
                 {importable.length > 0 && (
@@ -329,7 +328,6 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </div>
               </FadeSlide>
             )}
-          </AnimatePresence>
 
           {/* Footer */}
           <div className="pt-6 mt-4 border-t border-slate-800/80 flex items-center justify-between">

@@ -112,7 +112,7 @@ export const FadeSlide: React.FC<FadeSlideProps> = ({
   className = '',
   direction = 'up',
   distance = 8,
-  duration = 0.2
+  duration = 0.14
 }) => {
   const initialOffset =
     direction === 'up'

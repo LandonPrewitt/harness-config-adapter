@@ -103,7 +103,7 @@ const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
         {active && (
           <motion.span
             layoutId="sidebar-active-pill"
-            transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+            transition={{ type: 'spring', stiffness: 550, damping: 38, mass: 0.7 }}
             className="absolute inset-0 rounded-lg bg-indigo-500/15 border border-indigo-500/25"
           />
         )}
@@ -713,8 +713,7 @@ export default function App(): React.JSX.Element {
           )}
         </AnimatePresence>
 
-        <AnimatePresence mode="wait">
-          <FadeSlide key={tab} direction="up" distance={6} duration={0.18}>
+        <FadeSlide key={tab} direction="up" distance={4} duration={0.11}>
             {tab === 'overview' && (
               <div className="space-y-6 max-w-5xl">
                 <div className="flex flex-wrap items-center justify-between gap-4">
@@ -1248,8 +1247,7 @@ export default function App(): React.JSX.Element {
             onOpenOnboarding={() => setForceOnboarding(true)}
           />
         )}
-          </FadeSlide>
-        </AnimatePresence>
+        </FadeSlide>
       </main>
 
       {/* Modals */}

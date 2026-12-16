@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { motion } from 'motion/react'
 import type {
   CentralSkillSummary,
   ClonedSourceRepo,
@@ -465,9 +465,8 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
         </div>
       </div>
 
-      <AnimatePresence mode="wait">
-        {subTab === 'discovered' ? (
-          <FadeSlide key="tab-discovered" direction="up" distance={6} duration={0.18} className="space-y-4">
+      {subTab === 'discovered' ? (
+        <FadeSlide key="tab-discovered" direction="up" distance={4} duration={0.11} className="space-y-4">
             {discoveredSkillsAndPlugins.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
                 <SparklesIcon size={28} className="text-slate-600 mx-auto" />
@@ -606,7 +605,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
             />
           </FadeSlide>
         ) : subTab === 'skills' ? (
-          <FadeSlide key="tab-skills" direction="up" distance={6} duration={0.18} className="space-y-4">
+          <FadeSlide key="tab-skills" direction="up" distance={4} duration={0.11} className="space-y-4">
             <GroupedAssetSection
               section="skills"
               items={allCentralSkills}
@@ -1021,7 +1020,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
             )}
           </FadeSlide>
         ) : (
-          <FadeSlide key="tab-repos" direction="up" distance={6} duration={0.18} className="space-y-4">
+          <FadeSlide key="tab-repos" direction="up" distance={4} duration={0.11} className="space-y-4">
             {/* Clone bar */}
             <form
               onSubmit={(e) => void handleClone(e)}
@@ -1201,7 +1200,6 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
             )}
           </FadeSlide>
         )}
-      </AnimatePresence>
 
       {/* Create Local Skill Modal */}
       <AnimatedModal

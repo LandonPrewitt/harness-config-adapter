@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { motion } from 'motion/react'
 import type { ConflictResolutionAction, SyncPlanItem, SyncPlanPreview } from '@shared/ipc'
 import { AnimatedModal, Collapsible, FadeSlide, IconButton, Tooltip } from './ui'
 import {
@@ -335,8 +335,7 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
 
           {/* Items list */}
           <div className="p-6 overflow-y-auto space-y-3 flex-1">
-            <AnimatePresence mode="wait">
-              <FadeSlide key={filter} direction="up" distance={4} duration={0.14}>
+            <FadeSlide key={filter} direction="up" distance={4} duration={0.11}>
                 {activePlan.items.length === 0 ? (
                   <div className="text-center py-10 text-sm text-slate-400">
                     Nothing to sync yet.
@@ -387,8 +386,7 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
                     )}
                   </div>
                 )}
-              </FadeSlide>
-            </AnimatePresence>
+            </FadeSlide>
           </div>
 
           <div className="px-6 py-4 border-t border-slate-800 bg-[#0e121c] flex items-center justify-end gap-2.5">
