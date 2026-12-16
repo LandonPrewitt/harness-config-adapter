@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type {
   AdapterApi,
+  AppUpdateState,
   AssetGroupSection,
   CanonicalMcpEntry,
   ConflictResolutionAction,
@@ -73,7 +74,21 @@ const api: AdapterApi = {
   pullRepo: (slug: string) => ipcRenderer.invoke('repos:pull', slug),
   setRepoSkillEnabled: (slug, relativePath, skillName, enabled) =>
     ipcRenderer.invoke('repos:setSkillEnabled', slug, relativePath, skillName, enabled),
-  removeRepo: (slug: string) => ipcRenderer.invoke('repos:remove', slug)
+  removeRepo: (slug: string) => ipcRenderer.invoke('repos:remove', slug),
+
+  getUpdateState: () => ipcRenderer.invoke('update:getState'),
+  checkForAppUpdates: () => ipcRenderer.invoke('update:check'),
+  downloadAppUpdate: () => ipcRenderer.invoke('update:download'),
+  installAppUpdate: () => ipcRenderer.invoke('update:install'),
+  onUpdateStateChanged: (callback: (state: AppUpdateState) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: AppUpdateState): void => {
+      callback(state)
+    }
+    ipcRenderer.on('update:state', listener)
+    return () => {
+      ipcRenderer.removeListener('update:state', listener)
+    }
+  }
 }
 
 contextBridge.exposeInMainWorld('api', api)

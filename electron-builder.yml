@@ -1,0 +1,28 @@
+appId: com.landonprewitt.harness-config-adapter
+productName: Harness Config Adapter
+directories:
+  output: release
+files:
+  - out/**/*
+  - assets/**/*
+  - package.json
+asar: true
+win:
+  icon: assets/icon.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Harness Config Adapter
+publish:
+  provider: github
+  owner: LandonPrewitt
+  repo: harness-config-adapter

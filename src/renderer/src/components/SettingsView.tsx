@@ -1,6 +1,17 @@
 import React, { useState } from 'react'
-import { AlertCircle, ChevronDown, ChevronRight, ExternalLink, FolderOpen, RotateCcw, Sparkles } from 'lucide-react'
-import type { AppSettings } from '@shared/ipc'
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  ExternalLink,
+  FolderOpen,
+  RefreshCw,
+  RotateCcw,
+  Sparkles
+} from 'lucide-react'
+import type { AppSettings, AppUpdateState } from '@shared/ipc'
 
 const COMPATIBILITY_LEDGER: Array<{
   harness: string
@@ -25,6 +36,10 @@ const COMPATIBILITY_LEDGER: Array<{
 
 interface SettingsViewProps {
   settings: AppSettings
+  updateState: AppUpdateState | null
+  onCheckUpdates: () => Promise<void>
+  onDownloadUpdate: () => Promise<void>
+  onInstallUpdate: () => Promise<void>
   onPickCentralRoot: () => Promise<void>
   onResetCentralRoot: () => Promise<void>
   onOpenCentralRoot: () => Promise<void>
@@ -34,6 +49,10 @@ interface SettingsViewProps {
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
+  updateState,
+  onCheckUpdates,
+  onDownloadUpdate,
+  onInstallUpdate,
   onPickCentralRoot,
   onResetCentralRoot,
   onOpenCentralRoot,
@@ -49,6 +68,94 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           Configure your centralized storage root and onboarding preferences.
         </p>
       </div>
+
+      {/* App Updates */}
+      {updateState && (
+        <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-5 space-y-3.5">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 className="text-sm font-semibold text-white">App Updates</h2>
+              <p className="text-xs text-slate-400 mt-1">
+                Checks GitHub Releases and updates your packaged Windows app automatically.
+              </p>
+            </div>
+            <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 shrink-0">
+              v{updateState.currentVersion}
+              {updateState.isPackaged ? '' : ' · dev'}
+            </span>
+          </div>
+
+          {updateState.message && (
+            <div
+              className={`rounded-lg border px-3 py-2 text-xs flex items-center gap-2 ${
+                updateState.status === 'error'
+                  ? 'border-rose-500/30 bg-rose-950/20 text-rose-200'
+                  : updateState.status === 'available' || updateState.status === 'downloaded'
+                    ? 'border-indigo-500/30 bg-indigo-950/25 text-indigo-200'
+                    : updateState.status === 'not-available'
+                      ? 'border-emerald-500/25 bg-emerald-950/20 text-emerald-200'
+                      : 'border-slate-800 bg-[#0b0e14] text-slate-300'
+              }`}
+            >
+              {updateState.status === 'not-available' && (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              )}
+              {updateState.status === 'error' && (
+                <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+              )}
+              <span>{updateState.message}</span>
+            </div>
+          )}
+
+          {updateState.status === 'downloading' && (
+            <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div
+                className="h-full bg-indigo-500 transition-all duration-200"
+                style={{ width: `${updateState.downloadPercent ?? 0}%` }}
+              />
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            {updateState.status === 'available' ? (
+              <button
+                onClick={() => void onDownloadUpdate()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download v{updateState.availableVersion}
+              </button>
+            ) : updateState.status === 'downloaded' ? (
+              <button
+                onClick={() => void onInstallUpdate()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white transition-colors cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Restart &amp; Install v{updateState.availableVersion}
+              </button>
+            ) : (
+              <button
+                disabled={
+                  !updateState.isPackaged ||
+                  updateState.status === 'checking' ||
+                  updateState.status === 'downloading'
+                }
+                onClick={() => void onCheckUpdates()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-slate-200 transition-colors cursor-pointer"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${updateState.status === 'checking' ? 'animate-spin' : ''}`}
+                />
+                {updateState.status === 'checking'
+                  ? 'Checking...'
+                  : updateState.status === 'downloading'
+                    ? `Downloading (${updateState.downloadPercent ?? 0}%)...`
+                    : 'Check for Updates'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Central Directory */}
       <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-5 space-y-4">

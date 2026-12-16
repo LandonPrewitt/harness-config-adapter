@@ -57,6 +57,13 @@ import {
   saveSkillMarkdown,
   setSkillEnabled
 } from './sources/localAssets'
+import {
+  checkForAppUpdates,
+  downloadAppUpdate,
+  getAppUpdateState,
+  initAppUpdater,
+  installAppUpdate
+} from './updater'
 import type {
   AssetGroupSection,
   CanonicalMcpEntry,
@@ -318,11 +325,20 @@ function registerIpcHandlers(): void {
     const settings = await loadSettings()
     return removeRepository(settings.centralRoot, slug)
   })
+
+  // In-app auto-updater
+  ipcMain.handle('update:getState', () => getAppUpdateState())
+  ipcMain.handle('update:check', async () => checkForAppUpdates())
+  ipcMain.handle('update:download', async () => downloadAppUpdate())
+  ipcMain.handle('update:install', () => {
+    installAppUpdate()
+  })
 }
 
 app.whenReady().then(() => {
   registerIpcHandlers()
   createWindow()
+  initAppUpdater()
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

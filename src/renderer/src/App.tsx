@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import type {
   AppSettings,
+  AppUpdateState,
   AssetGroupSection,
   CanonicalMcpEntry,
   ConflictResolutionAction,
@@ -59,7 +60,15 @@ export default function App(): React.JSX.Element {
     window.localStorage.setItem('hca:view-density', next)
   }, [])
   const [forceOnboarding, setForceOnboarding] = useState(false)
+  const [updateState, setUpdateState] = useState<AppUpdateState | null>(null)
   const [toast, setToast] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
+
+  useEffect(() => {
+    void window.api.getUpdateState().then(setUpdateState).catch(() => {})
+    return window.api.onUpdateStateChanged((next) => {
+      setUpdateState(next)
+    })
+  }, [])
 
   const syncGenRef = useRef(0)
   const syncRunningRef = useRef(false)
@@ -915,6 +924,16 @@ export default function App(): React.JSX.Element {
         {tab === 'settings' && (
           <SettingsView
             settings={settings}
+            updateState={updateState}
+            onCheckUpdates={async () => {
+              const next = await window.api.checkForAppUpdates()
+              setUpdateState(next)
+            }}
+            onDownloadUpdate={async () => {
+              const next = await window.api.downloadAppUpdate()
+              setUpdateState(next)
+            }}
+            onInstallUpdate={() => window.api.installAppUpdate()}
             onPickCentralRoot={handlePickCentralRoot}
             onResetCentralRoot={handleResetCentralRoot}
             onOpenCentralRoot={() => window.api.openPathInExplorer(settings.centralRoot)}

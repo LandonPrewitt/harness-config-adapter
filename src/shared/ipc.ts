@@ -252,4 +252,31 @@ export interface AdapterApi {
     enabled: boolean
   ) => Promise<DiscoveredRepoSkill[]>
   removeRepo: (slug: string) => Promise<void>
+
+  // In-app auto-updater
+  getUpdateState: () => Promise<AppUpdateState>
+  checkForAppUpdates: () => Promise<AppUpdateState>
+  downloadAppUpdate: () => Promise<AppUpdateState>
+  installAppUpdate: () => Promise<void>
+  onUpdateStateChanged: (callback: (state: AppUpdateState) => void) => () => void
+}
+
+export type AppUpdateStatus =
+  | 'idle'
+  | 'unsupported'
+  | 'checking'
+  | 'available'
+  | 'not-available'
+  | 'downloading'
+  | 'downloaded'
+  | 'error'
+
+export interface AppUpdateState {
+  status: AppUpdateStatus
+  currentVersion: string
+  availableVersion?: string
+  releaseNotes?: string
+  downloadPercent?: number
+  message?: string
+  isPackaged: boolean
 }

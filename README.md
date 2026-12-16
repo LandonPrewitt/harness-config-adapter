@@ -6,6 +6,20 @@ A sleek, cross-platform desktop app (macOS, Windows, Linux) for managing your gl
 
 ---
 
+## Install on Windows
+
+1. Open the [**GitHub Releases**](https://github.com/LandonPrewitt/harness-config-adapter/releases) page and download the latest Windows installer (`Harness Config Adapter Setup <version>.exe`) — or the standalone portable `.exe` if you prefer not to install.
+2. Run the `.exe` installer. *(If Windows SmartScreen shows a warning on an unsigned community build, click **More info → Run anyway**.)*
+3. Launch **Harness Config Adapter** from the Start Menu or Desktop shortcut.
+
+### Updating the App
+- Open **Settings → App Updates** and click **Check for Updates**.
+- When a new GitHub Release is published, click **Download**, then **Restart & Install** — no need to rebuild or re-download manually.
+
+*(macOS `.dmg` and Linux `.AppImage`/`.deb` releases will follow this same GitHub Releases + auto-update pattern.)*
+
+---
+
 ## Quick Onboarding
 
 ### Starting from Scratch (No Existing Configs)
@@ -50,6 +64,21 @@ npm run dev
 ```
 
 > **Note (npm install scripts):** If your npm configuration blocks postinstall scripts for `electron`, run `npm install-scripts approve electron` before launching `npm run dev`.
+
+### Building & Publishing a Windows `.exe`
+
+- **Build locally (creates installer & portable `.exe` in `release/`):**
+  ```bash
+  npm run package:win
+  ```
+- **Publish an auto-updating GitHub Release (via GitHub Actions):**
+  1. Bump `"version"` in `package.json` (e.g. `0.2.0`) and commit.
+  2. Tag and push:
+     ```bash
+     git tag v0.2.0
+     git push origin v0.2.0
+     ```
+  3. The `.github/workflows/release.yml` workflow builds, tests, packages the Windows `.exe` + `latest.yml` metadata, and publishes the release automatically.
 
 ---
 
