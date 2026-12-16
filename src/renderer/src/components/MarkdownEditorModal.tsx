@@ -11,6 +11,7 @@ import {
   PencilIcon,
   RefreshCwIcon,
   SaveIcon,
+  WandIcon,
   XIcon
 } from './icons/AnimatedIcons'
 import {
@@ -19,6 +20,15 @@ import {
   tokenizeYaml,
   type YamlToken
 } from '../utils/yamlHighlight'
+import {
+  JSON_TOKEN_CLASS,
+  isJsonFileName,
+  isJsoncFileName,
+  tokenizeJson,
+  validateAndFormatJson,
+  type JsonToken,
+  type JsonValidationResult
+} from '../utils/jsonHighlight'
 
 interface MarkdownEditorModalProps {
   open?: boolean
@@ -28,6 +38,7 @@ interface MarkdownEditorModalProps {
   saveLabel?: string
   isMarkdown?: boolean
   isYaml?: boolean
+  isJson?: boolean
   onChange: (next: string) => void
   onSave: () => Promise<void>
   onClose: () => void
@@ -248,6 +259,265 @@ const YamlPreview: React.FC<YamlPreviewProps> = ({ content, errorLine }) => {
                   </span>
                   <span className="whitespace-pre pr-12">
                     <YamlTokenLine tokens={lineTokens} />
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const JsonTokenLine: React.FC<{ tokens: JsonToken[] }> = ({ tokens }) => {
+  if (tokens.length === 0) {
+    return <>&#8203;</>
+  }
+  return (
+    <>
+      {tokens.map((token, idx) =>
+        token.type === 'whitespace' ? (
+          <React.Fragment key={idx}>{token.text}</React.Fragment>
+        ) : (
+          <span key={idx} className={JSON_TOKEN_CLASS[token.type]}>
+            {token.text}
+          </span>
+        )
+      )}
+    </>
+  )
+}
+
+const JsonHighlightedLines: React.FC<{ content: string }> = ({ content }) => {
+  const tokenized = useMemo(() => tokenizeJson(content), [content])
+  return (
+    <>
+      {tokenized.map((lineTokens, idx) => (
+        <div key={idx} className="min-h-[1.625em]">
+          <JsonTokenLine tokens={lineTokens} />
+        </div>
+      ))}
+    </>
+  )
+}
+
+interface JsonCodeEditorProps {
+  value: string
+  errorLine: number | null
+  onChange: (next: string) => void
+}
+
+const JsonCodeEditor: React.FC<JsonCodeEditorProps> = ({ value, errorLine, onChange }) => {
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const preRef = useRef<HTMLPreElement | null>(null)
+  const gutterRef = useRef<HTMLDivElement | null>(null)
+
+  const tokenizedLines = useMemo(() => tokenizeJson(value), [value])
+  const lineCount = tokenizedLines.length
+
+  const syncScroll = (target: HTMLTextAreaElement): void => {
+    if (preRef.current) {
+      preRef.current.scrollTop = target.scrollTop
+      preRef.current.scrollLeft = target.scrollLeft
+    }
+    if (gutterRef.current) {
+      gutterRef.current.scrollTop = target.scrollTop
+    }
+  }
+
+  const setCursor = (pos: number, endPos = pos): void => {
+    window.requestAnimationFrame(() => {
+      if (textareaRef.current) {
+        textareaRef.current.selectionStart = pos
+        textareaRef.current.selectionEnd = endPos
+      }
+    })
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
+    const el = e.currentTarget
+    const start = el.selectionStart
+    const end = el.selectionEnd
+
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      if (e.shiftKey) {
+        const lineStart = value.lastIndexOf('\n', start - 1) + 1
+        let removeCount = 0
+        if (value.startsWith('  ', lineStart)) {
+          removeCount = 2
+        } else if (value[lineStart] === ' ' || value[lineStart] === '\t') {
+          removeCount = 1
+        }
+        if (removeCount > 0) {
+          const nextValue = value.slice(0, lineStart) + value.slice(lineStart + removeCount)
+          const nextStart = Math.max(lineStart, start - removeCount)
+          const nextEnd = Math.max(lineStart, end - removeCount)
+          onChange(nextValue)
+          setCursor(nextStart, nextEnd)
+        }
+      } else {
+        const nextValue = value.slice(0, start) + '  ' + value.slice(end)
+        onChange(nextValue)
+        setCursor(start + 2)
+      }
+      return
+    }
+
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      const lineStart = value.lastIndexOf('\n', start - 1) + 1
+      const currentLineBeforeCursor = value.slice(lineStart, start)
+      const indentMatch = currentLineBeforeCursor.match(/^[ \t]*/)
+      const baseIndent = indentMatch ? indentMatch[0] : ''
+      const trimmedBefore = currentLineBeforeCursor.trimEnd()
+      const lastCharBefore = trimmedBefore[trimmedBefore.length - 1]
+      const nextCharAfter = value[end]
+
+      const opensBlock = lastCharBefore === '{' || lastCharBefore === '['
+      const closesMatchingBlock =
+        (lastCharBefore === '{' && nextCharAfter === '}') ||
+        (lastCharBefore === '[' && nextCharAfter === ']')
+
+      if (opensBlock && closesMatchingBlock) {
+        const insertion = `\n${baseIndent}  \n${baseIndent}`
+        const nextValue = value.slice(0, start) + insertion + value.slice(end)
+        onChange(nextValue)
+        setCursor(start + 1 + baseIndent.length + 2)
+      } else if (opensBlock) {
+        const insertion = `\n${baseIndent}  `
+        const nextValue = value.slice(0, start) + insertion + value.slice(end)
+        onChange(nextValue)
+        setCursor(start + insertion.length)
+      } else {
+        const insertion = `\n${baseIndent}`
+        const nextValue = value.slice(0, start) + insertion + value.slice(end)
+        onChange(nextValue)
+        setCursor(start + insertion.length)
+      }
+    }
+  }
+
+  return (
+    <div className="relative flex h-full min-h-0 rounded-lg bg-[#0b0e14] border border-slate-800 focus-within:border-indigo-500 transition-colors overflow-hidden">
+      <div
+        ref={gutterRef}
+        aria-hidden="true"
+        className="select-none overflow-hidden bg-[#090c12] border-r border-slate-800/80 py-3.5 text-right font-mono text-xs leading-[1.625] text-slate-600 shrink-0 min-w-[2.75rem]"
+      >
+        <div className="pb-12">
+          {Array.from({ length: lineCount }, (_, idx) => {
+            const lineNum = idx + 1
+            const isError = errorLine === lineNum
+            return (
+              <div
+                key={lineNum}
+                className={`px-2.5 min-h-[1.625em] ${
+                  isError ? 'bg-rose-500/15 text-rose-400 font-semibold' : ''
+                }`}
+              >
+                {lineNum}
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
+      <div className="relative flex-1 min-w-0 h-full overflow-hidden">
+        <pre
+          ref={preRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre p-3.5 font-mono text-xs leading-[1.625]"
+        >
+          <div className="pb-12 pr-12">
+            {tokenizedLines.map((lineTokens, idx) => {
+              const isError = errorLine === idx + 1
+              return (
+                <div
+                  key={idx}
+                  className={`min-h-[1.625em] ${isError ? 'bg-rose-500/10 -mx-3.5 px-3.5' : ''}`}
+                >
+                  <JsonTokenLine tokens={lineTokens} />
+                </div>
+              )
+            })}
+          </div>
+        </pre>
+
+        <textarea
+          ref={textareaRef}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onScroll={(e) => syncScroll(e.currentTarget)}
+          onKeyDown={handleKeyDown}
+          wrap="off"
+          spellCheck={false}
+          aria-label="JSON editor"
+          className="relative z-10 h-full w-full resize-none overflow-auto whitespace-pre bg-transparent p-3.5 font-mono text-xs leading-[1.625] text-transparent caret-indigo-400 selection:bg-indigo-500/30 focus:outline-none"
+        />
+      </div>
+    </div>
+  )
+}
+
+interface JsonPreviewProps {
+  content: string
+  validation: JsonValidationResult
+}
+
+const JsonPreview: React.FC<JsonPreviewProps> = ({ content, validation }) => {
+  const [copied, setCopied] = useState(false)
+  const displayContent =
+    validation.valid && validation.pretty !== undefined ? validation.pretty : content
+  const highlightErrorLine = validation.valid ? null : (validation.errorLine ?? null)
+  const tokenizedLines = useMemo(() => tokenizeJson(displayContent), [displayContent])
+
+  const handleCopy = (): void => {
+    void navigator.clipboard.writeText(displayContent).then(() => {
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1600)
+    })
+  }
+
+  return (
+    <div className="relative flex flex-col h-full min-h-0 rounded-lg bg-[#0b0e14] border border-slate-800 overflow-hidden">
+      <div className="absolute top-2.5 right-2.5 z-10">
+        <IconButton
+          tooltip={copied ? 'Copied' : 'Copy JSON'}
+          tooltipSide="left"
+          size="xs"
+          variant="subtle"
+          onClick={handleCopy}
+        >
+          {copied ? <CheckIcon size={13} className="text-emerald-400" /> : <CopyIcon size={13} />}
+        </IconButton>
+      </div>
+
+      {!displayContent.trim() ? (
+        <div className="p-4 text-xs text-slate-500 italic">Nothing to preview.</div>
+      ) : (
+        <div className="flex-1 overflow-auto py-3 font-mono text-xs leading-[1.625]">
+          <div className="min-w-max">
+            {tokenizedLines.map((lineTokens, idx) => {
+              const lineNum = idx + 1
+              const isError = highlightErrorLine === lineNum
+              return (
+                <div
+                  key={lineNum}
+                  className={`flex items-start transition-colors ${
+                    isError ? 'bg-rose-500/10' : 'hover:bg-slate-800/35'
+                  }`}
+                >
+                  <span
+                    className={`select-none shrink-0 w-11 pr-3 text-right ${
+                      isError ? 'text-rose-400 font-semibold' : 'text-slate-600'
+                    }`}
+                  >
+                    {lineNum}
+                  </span>
+                  <span className="whitespace-pre pr-12">
+                    <JsonTokenLine tokens={lineTokens} />
                   </span>
                 </div>
               )
@@ -506,6 +776,7 @@ const MarkdownPreview: React.FC<{ content: string }> = ({ content }) => {
         }
         i++ // closing fence
         const isYamlCodeBlock = /^ya?ml$/i.test(lang)
+        const isJsonCodeBlock = /^jsonc?$/i.test(lang)
         const codeContent = codeLines.join('\n')
         out.push(
           <div key={key++} className="rounded-lg border border-slate-800 bg-[#080b10] overflow-hidden">
@@ -518,6 +789,8 @@ const MarkdownPreview: React.FC<{ content: string }> = ({ content }) => {
               <code>
                 {isYamlCodeBlock ? (
                   <YamlHighlightedLines content={codeContent} />
+                ) : isJsonCodeBlock ? (
+                  <JsonHighlightedLines content={codeContent} />
                 ) : (
                   codeContent
                 )}
@@ -635,13 +908,20 @@ export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
   saveLabel = 'Save Changes',
   isMarkdown = true,
   isYaml,
+  isJson,
   onChange,
   onSave,
   onClose
 }) => {
-  const effectiveIsYaml = isYaml ?? (!isMarkdown && isYamlFileName(title))
-  const hasModeSwitcher = isMarkdown || effectiveIsYaml
-  const modeStorageKey = effectiveIsYaml ? 'hca:yaml-editor-mode' : 'hca:md-editor-mode'
+  const effectiveIsYaml = isYaml ?? (!isMarkdown && !isJson && isYamlFileName(title))
+  const effectiveIsJson = isJson ?? (!isMarkdown && !effectiveIsYaml && isJsonFileName(title))
+  const effectiveIsJsonc = effectiveIsJson && isJsoncFileName(title)
+  const hasModeSwitcher = isMarkdown || effectiveIsYaml || effectiveIsJson
+  const modeStorageKey = effectiveIsYaml
+    ? 'hca:yaml-editor-mode'
+    : effectiveIsJson
+      ? 'hca:json-editor-mode'
+      : 'hca:md-editor-mode'
 
   const [mode, setMode] = useState<EditorMode>(() => {
     if (!hasModeSwitcher) return 'edit'
@@ -656,9 +936,21 @@ export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
     return validateYaml(value)
   }, [effectiveIsYaml, value])
 
+  const jsonValidation = useMemo<JsonValidationResult | null>(() => {
+    if (!effectiveIsJson) return null
+    return validateAndFormatJson(value, effectiveIsJsonc)
+  }, [effectiveIsJson, effectiveIsJsonc, value])
+
   const handleModeChange = (next: EditorMode): void => {
     setMode(next)
     window.localStorage.setItem(modeStorageKey, next)
+  }
+
+  const handleFormatJson = (): void => {
+    if (!jsonValidation?.valid || jsonValidation.pretty === undefined) return
+    if (jsonValidation.pretty !== value) {
+      onChange(jsonValidation.pretty)
+    }
   }
 
   useEffect(() => {
@@ -681,6 +973,15 @@ export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
       : yamlValidation.errorLine
         ? `Line ${yamlValidation.errorLine}: ${yamlValidation.errorMessage}`
         : yamlValidation.errorMessage || 'Invalid YAML'
+    : null
+
+  const jsonLabel = effectiveIsJsonc ? 'JSONC' : 'JSON'
+  const jsonStatusTooltip = jsonValidation
+    ? jsonValidation.valid
+      ? `Valid ${jsonLabel}`
+      : jsonValidation.errorLine
+        ? `Line ${jsonValidation.errorLine}: ${jsonValidation.errorMessage}`
+        : jsonValidation.errorMessage || `Invalid ${jsonLabel}`
     : null
 
   return (
@@ -719,9 +1020,45 @@ export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
                 )}
               </>
             )}
+            {effectiveIsJson && (
+              <>
+                <span className="shrink-0 rounded-md border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-mono font-semibold uppercase tracking-wider text-amber-300">
+                  {jsonLabel}
+                </span>
+                {jsonValidation && (
+                  <Tooltip content={jsonStatusTooltip} side="bottom">
+                    <span
+                      className={`inline-flex items-center justify-center rounded-md p-0.5 ${
+                        jsonValidation.valid
+                          ? 'text-emerald-400'
+                          : 'text-amber-400 bg-amber-500/10'
+                      }`}
+                      aria-label={jsonValidation.valid ? `Valid ${jsonLabel}` : `Invalid ${jsonLabel}`}
+                    >
+                      {jsonValidation.valid ? (
+                        <CheckCircleIcon size={14} />
+                      ) : (
+                        <AlertTriangleIcon size={14} />
+                      )}
+                    </span>
+                  </Tooltip>
+                )}
+              </>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
+            {effectiveIsJson && jsonValidation?.valid && (
+              <IconButton
+                tooltip={`Format ${jsonLabel} (pretty-print)`}
+                tooltipSide="bottom"
+                size="xs"
+                variant="subtle"
+                onClick={handleFormatJson}
+              >
+                <WandIcon size={14} />
+              </IconButton>
+            )}
             {hasModeSwitcher && (
               <div
                 role="group"
@@ -779,6 +1116,12 @@ export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
                 errorLine={yamlValidation?.errorLine ?? null}
                 onChange={onChange}
               />
+            ) : effectiveIsJson ? (
+              <JsonCodeEditor
+                value={value}
+                errorLine={jsonValidation?.errorLine ?? null}
+                onChange={onChange}
+              />
             ) : (
               <textarea
                 value={value}
@@ -790,6 +1133,8 @@ export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
           {(effectiveMode === 'preview' || effectiveMode === 'split') &&
             (effectiveIsYaml ? (
               <YamlPreview content={value} errorLine={yamlValidation?.errorLine ?? null} />
+            ) : effectiveIsJson && jsonValidation ? (
+              <JsonPreview content={value} validation={jsonValidation} />
             ) : (
               <MarkdownPreview content={value} />
             ))}
