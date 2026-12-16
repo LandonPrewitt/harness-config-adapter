@@ -4,11 +4,17 @@ import type {
   AppSettings, ConflictResolutionAction, SyncApplyResult, SyncPlanPreview
 } from '../../shared/ipc'
 import { linkSkill, resolveSkill } from '../linking'
-import { removeDisabled } from '../linking/disabled'
+import { removeDisabled, removeManagedEntry } from '../linking/disabled'
 import { digest } from '../state/store'
 import { inspect, type Work } from './inspect'
 import { commitBlock } from './instructions'
 import { commitMcp } from './mcp'
+import {
+  commitOpenCodeConfigPlugin,
+  commitPlugin,
+  getOpenCodePackageName,
+  removeOpenCodeConfigPlugin
+} from './plugins'
 
 // The desktop app has one active preview. Never accept a path or plan body from IPC.
 let preview: { id: string; settings: string; signatures: Map<string, string> } | undefined
@@ -60,13 +66,48 @@ async function commit(root: string, row: Work, managed?: string,
     return { fingerprint: await commitMcp(root, harness, entry, fingerprint,
       resolution && { backup: resolution.backup, adopt: resolution.action === 'adopt' }) }
   }
+  if (item.kind === 'plugin') {
+    if (item.action === 'remove' && managed) {
+      if (managed.startsWith('opencode-pkg:')) {
+        await removeOpenCodeConfigPlugin(item.targetPath, managed)
+        return { fingerprint: 'missing' }
+      }
+      await removeDisabled(root, item.assetId, item.targetPath, managed, 'plugins', true)
+      return { fingerprint: 'missing' }
+    }
+    if (harness.pluginFormat === 'opencode' && harness.mcpConfigPath && item.targetPath === harness.mcpConfigPath) {
+      const pkgName = await getOpenCodePackageName(item.sourcePath!)
+      if (!pkgName) throw new Error('OpenCode plugin package.json is missing a valid package name.')
+      return commitOpenCodeConfigPlugin(pkgName, item.targetPath)
+    }
+    return commitPlugin(
+      item.sourcePath!,
+      item.assetId,
+      item.targetPath,
+      harness.pluginFormat ?? 'generic',
+      managed,
+      resolution
+    )
+  }
   if (item.kind !== 'skill' && item.kind !== 'agent') throw new Error('Unsupported sync operation')
+  const copyMode = item.kind === 'skill' && Boolean(harness.copySkills)
   if (item.action === 'remove' && managed) {
-    await removeDisabled(root, item.assetId, item.targetPath, managed, item.kind === 'agent' ? 'agents' : 'skills')
+    if (row.bundledPluginRemoval) {
+      await removeManagedEntry(item.targetPath, managed, copyMode)
+      return { fingerprint: 'missing' }
+    }
+    await removeDisabled(
+      root,
+      item.assetId,
+      item.targetPath,
+      managed,
+      item.kind === 'agent' ? 'agents' : 'skills',
+      copyMode
+    )
     return { fingerprint: 'missing' }
   }
-  if (resolution) return resolveSkill(item.sourcePath!, item.targetPath, resolution.backup, resolution.action)
-  return linkSkill(item.sourcePath!, item.targetPath, managed)
+  if (resolution) return resolveSkill(item.sourcePath!, item.targetPath, resolution.backup, resolution.action, copyMode)
+  return linkSkill(item.sourcePath!, item.targetPath, managed, copyMode)
 }
 
 export function runApplySync(settings: AppSettings, planId: string): Promise<SyncApplyResult> {

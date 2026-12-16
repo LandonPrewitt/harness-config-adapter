@@ -76,6 +76,18 @@ const api: AdapterApi = {
     ipcRenderer.invoke('repos:setSkillEnabled', slug, relativePath, skillName, enabled),
   removeRepo: (slug: string) => ipcRenderer.invoke('repos:remove', slug),
 
+  listPluginRepos: () => ipcRenderer.invoke('pluginRepos:list'),
+  clonePluginRepo: (repoUrl: string, customSlug?: string) =>
+    ipcRenderer.invoke('pluginRepos:clone', repoUrl, customSlug),
+  checkPluginRepoUpdates: (slug: string) => ipcRenderer.invoke('pluginRepos:checkUpdates', slug),
+  pullPluginRepo: (slug: string) => ipcRenderer.invoke('pluginRepos:pull', slug),
+  setRepoPluginEnabled: (slug, relativePath, pluginName, enabled) =>
+    ipcRenderer.invoke('pluginRepos:setPluginEnabled', slug, relativePath, pluginName, enabled),
+  removePluginRepo: (slug: string) => ipcRenderer.invoke('pluginRepos:remove', slug),
+  setPluginEnabled: (pluginId: string, enabled: boolean) =>
+    ipcRenderer.invoke('plugins:setEnabled', pluginId, enabled),
+  deletePlugin: (pluginId: string) => ipcRenderer.invoke('plugins:delete', pluginId),
+
   getUpdateState: () => ipcRenderer.invoke('update:getState'),
   checkForAppUpdates: () => ipcRenderer.invoke('update:check'),
   downloadAppUpdate: () => ipcRenderer.invoke('update:download'),

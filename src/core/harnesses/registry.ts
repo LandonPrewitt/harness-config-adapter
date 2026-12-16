@@ -1,12 +1,14 @@
 import path from 'node:path'
-import type { HarnessCategory, McpFormatKind } from '../../shared/ipc'
+import type { HarnessCategory, McpFormatKind, PluginFormatKind } from '../../shared/ipc'
 
 interface BuiltInHarnessSpec {
   id: string
   name: string
   category: HarnessCategory
   usesNativeAgentsDir: boolean
+  copySkills?: boolean
   mcpFormat: McpFormatKind
+  pluginFormat?: PluginFormatKind
   resolvePaths: (home: string, platform: NodeJS.Platform) => {
     detectDirs: string[]
     skillsPath: string
@@ -32,6 +34,7 @@ export const BUILT_IN_HARNESSES: BuiltInHarnessSpec[] = [
     category: 'cli',
     usesNativeAgentsDir: false,
     mcpFormat: 'mcpServers-json',
+    pluginFormat: 'claude-code',
     resolvePaths: (home) => ({
       detectDirs: [path.join(home, '.claude'), path.join(home, '.claude.json')],
       skillsPath: path.join(home, '.claude', 'skills'),
@@ -47,6 +50,7 @@ export const BUILT_IN_HARNESSES: BuiltInHarnessSpec[] = [
     category: 'cli',
     usesNativeAgentsDir: true,
     mcpFormat: 'codex-toml',
+    pluginFormat: 'codex',
     resolvePaths: (home) => ({
       detectDirs: [path.join(home, '.codex')],
       skillsPath: path.join(home, '.codex', 'skills'),
@@ -61,13 +65,19 @@ export const BUILT_IN_HARNESSES: BuiltInHarnessSpec[] = [
     name: 'Google Antigravity',
     category: 'cli',
     usesNativeAgentsDir: true,
+    copySkills: true,
     mcpFormat: 'mcpServers-json',
+    pluginFormat: 'antigravity',
     resolvePaths: (home) => ({
-      detectDirs: [path.join(home, '.gemini', 'antigravity')],
-      skillsPath: path.join(home, '.gemini', 'antigravity', 'skills'),
-      agentsPath: path.join(home, '.gemini', 'antigravity', 'agents'),
-      pluginsPath: path.join(home, '.gemini', 'antigravity', 'plugins'),
-      mcpConfigPath: path.join(home, '.gemini', 'antigravity', 'mcp_config.json')
+      detectDirs: [
+        path.join(home, '.gemini', 'config'),
+        path.join(home, '.gemini', 'antigravity')
+      ],
+      skillsPath: path.join(home, '.gemini', 'config', 'skills'),
+      instructionsPath: path.join(home, '.gemini', 'config', 'GEMINI.md'),
+      agentsPath: path.join(home, '.gemini', 'config', 'agents'),
+      pluginsPath: path.join(home, '.gemini', 'config', 'plugins'),
+      mcpConfigPath: path.join(home, '.gemini', 'config', 'mcp_config.json')
     })
   },
   {
@@ -75,13 +85,15 @@ export const BUILT_IN_HARNESSES: BuiltInHarnessSpec[] = [
     name: 'Gemini CLI',
     category: 'cli',
     usesNativeAgentsDir: true,
+    copySkills: true,
     mcpFormat: 'mcpServers-json',
+    pluginFormat: 'gemini-cli',
     resolvePaths: (home) => ({
       detectDirs: [path.join(home, '.gemini')],
       skillsPath: path.join(home, '.gemini', 'skills'),
       instructionsPath: path.join(home, '.gemini', 'GEMINI.md'),
       agentsPath: path.join(home, '.gemini', 'agents'),
-      pluginsPath: path.join(home, '.gemini', 'plugins'),
+      pluginsPath: path.join(home, '.gemini', 'extensions'),
       mcpConfigPath: path.join(home, '.gemini', 'settings.json')
     })
   },
@@ -91,6 +103,7 @@ export const BUILT_IN_HARNESSES: BuiltInHarnessSpec[] = [
     category: 'cli',
     usesNativeAgentsDir: true,
     mcpFormat: 'opencode-mcp-json',
+    pluginFormat: 'opencode',
     resolvePaths: (home) => ({
       detectDirs: [path.join(home, '.config', 'opencode')],
       skillsPath: path.join(home, '.config', 'opencode', 'skills'),
@@ -183,6 +196,7 @@ export const BUILT_IN_HARNESSES: BuiltInHarnessSpec[] = [
     category: 'ide',
     usesNativeAgentsDir: true,
     mcpFormat: 'mcpServers-json',
+    pluginFormat: 'generic',
     resolvePaths: (home) => ({
       detectDirs: [path.join(home, '.cursor')],
       skillsPath: path.join(home, '.cursor', 'skills'),

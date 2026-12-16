@@ -5,6 +5,13 @@ import type {
   RepoUpdateCheckResult
 } from '../main/sources/gitSources'
 import type { CanonicalMcpEntry, CentralSkillSummary } from '../main/sources/localAssets'
+import type {
+  CentralPluginSummary,
+  ClonedPluginRepo,
+  DiscoveredRepoPlugin,
+  PluginFormat,
+  PluginRepoPullResult
+} from '../main/sources/pluginsStore'
 
 export type {
   ClonedSourceRepo,
@@ -12,8 +19,15 @@ export type {
   RepoPullResult,
   RepoUpdateCheckResult,
   CanonicalMcpEntry,
-  CentralSkillSummary
+  CentralSkillSummary,
+  CentralPluginSummary,
+  ClonedPluginRepo,
+  DiscoveredRepoPlugin,
+  PluginFormat,
+  PluginRepoPullResult
 }
+
+export type PluginFormatKind = PluginFormat | 'none'
 
 export type HarnessCategory = 'cli' | 'ide' | 'extension' | 'custom'
 export type McpFormatKind =
@@ -35,6 +49,7 @@ export interface CustomHarnessDefinition {
   instructionsPath?: string
   agentsPath?: string
   pluginsPath?: string
+  pluginFormat?: PluginFormatKind
 }
 
 export type AssetGroupSection = 'skills' | 'instructions' | 'agents' | 'mcps'
@@ -74,7 +89,9 @@ export interface HarnessStatus {
   instructionsPath?: string
   agentsPath?: string
   pluginsPath?: string
+  pluginFormat?: PluginFormatKind
   usesNativeAgentsDir: boolean
+  copySkills?: boolean
   existingSkillCount: number
   existingMcpCount: number
   syncedSkillCount: number
@@ -82,7 +99,7 @@ export interface HarnessStatus {
   isCustom?: boolean
 }
 
-export type SyncItemKind = 'skill' | 'mcp' | 'instruction' | 'agent'
+export type SyncItemKind = 'skill' | 'mcp' | 'instruction' | 'agent' | 'plugin'
 export type DiscoveredAssetKind = 'skill' | 'mcp' | 'instruction' | 'agent' | 'plugin'
 export type SyncItemAction = 'create' | 'update' | 'unchanged' | 'conflict' | 'remove' | 'skip'
 export type ConflictResolutionAction = 'backup-and-replace' | 'adopt' | 'ignore'
@@ -157,6 +174,9 @@ export interface ScanResult {
   agents?: AgentFileSummary[]
   mcps: CanonicalMcpEntry[]
   repos: ClonedSourceRepo[]
+  plugins?: CentralPluginSummary[]
+  disabledPlugins?: CentralPluginSummary[]
+  pluginRepos?: ClonedPluginRepo[]
   conflicts: ConflictItem[]
   discoveredAssets?: DiscoveredHarnessAsset[]
   scannedAt: string
@@ -252,6 +272,21 @@ export interface AdapterApi {
     enabled: boolean
   ) => Promise<DiscoveredRepoSkill[]>
   removeRepo: (slug: string) => Promise<void>
+
+  // Central plugins & Git .plugin-sources/ repo manager
+  listPluginRepos: () => Promise<ClonedPluginRepo[]>
+  clonePluginRepo: (repoUrl: string, customSlug?: string) => Promise<ClonedPluginRepo>
+  checkPluginRepoUpdates: (slug: string) => Promise<RepoUpdateCheckResult>
+  pullPluginRepo: (slug: string) => Promise<PluginRepoPullResult>
+  setRepoPluginEnabled: (
+    slug: string,
+    relativePath: string,
+    pluginName: string,
+    enabled: boolean
+  ) => Promise<DiscoveredRepoPlugin[]>
+  removePluginRepo: (slug: string) => Promise<void>
+  setPluginEnabled: (pluginId: string, enabled: boolean) => Promise<void>
+  deletePlugin: (pluginId: string) => Promise<void>
 
   // In-app auto-updater
   getUpdateState: () => Promise<AppUpdateState>

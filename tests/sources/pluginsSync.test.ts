@@ -1,0 +1,315 @@
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  BUILT_IN_HARNESSES,
+  runApplySync,
+  runPlanSync,
+  runResolveConflict,
+  runScan
+} from '../../src/core'
+import { discoverExternalAssets } from '../../src/main/sources/discoveredAssets'
+import { ensureCentralRoot } from '../../src/main/sources/localAssets'
+import {
+  clonePluginRepo,
+  listCentralPlugins,
+  setCentralPluginEnabled,
+  setRepoPluginEnabled
+} from '../../src/main/sources/pluginsStore'
+import type { AppSettings } from '../../src/shared/ipc'
+
+const execFileAsync = promisify(execFile)
+const tempDirs: string[] = []
+
+async function makeTempDir(): Promise<string> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hca-plugins-sync-test-'))
+  tempDirs.push(dir)
+  return dir
+}
+
+async function runGit(args: string[], cwd: string): Promise<void> {
+  await execFileAsync('git', args, { cwd, windowsHide: true })
+}
+
+async function createClaudePluginFixtureRepo(rootDir: string): Promise<string> {
+  const repoDir = path.join(rootDir, 'fixture-plugin-repo')
+  const pluginDir = path.join(repoDir, 'plugins', 'super-helper')
+  await fs.mkdir(path.join(pluginDir, '.claude-plugin'), { recursive: true })
+  await fs.mkdir(path.join(pluginDir, 'hooks'), { recursive: true })
+  await fs.mkdir(path.join(pluginDir, 'skills', 'review-skill'), { recursive: true })
+  await fs.mkdir(path.join(pluginDir, 'agents'), { recursive: true })
+  await fs.mkdir(path.join(pluginDir, 'rules'), { recursive: true })
+
+  await fs.writeFile(
+    path.join(pluginDir, '.claude-plugin', 'plugin.json'),
+    JSON.stringify(
+      {
+        name: 'super-helper',
+        description: 'Cross-harness helper plugin',
+        version: '1.2.3'
+      },
+      null,
+      2
+    ),
+    'utf8'
+  )
+  await fs.writeFile(
+    path.join(pluginDir, '.mcp.json'),
+    JSON.stringify(
+      {
+        mcpServers: {
+          docs: { command: 'npx', args: ['-y', '@example/docs-mcp'] }
+        }
+      },
+      null,
+      2
+    ),
+    'utf8'
+  )
+  await fs.writeFile(
+    path.join(pluginDir, 'hooks', 'hooks.json'),
+    JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', command: 'echo ok' }] } }, null, 2),
+    'utf8'
+  )
+  await fs.writeFile(
+    path.join(pluginDir, 'skills', 'review-skill', 'SKILL.md'),
+    '---\nname: review-skill\ndescription: Reviews code\n---\n\n# Review\n',
+    'utf8'
+  )
+  await fs.writeFile(
+    path.join(pluginDir, 'agents', 'triage.md'),
+    '---\nname: triage\ndescription: Triage agent\n---\n\n# Triage\n',
+    'utf8'
+  )
+  await fs.writeFile(
+    path.join(pluginDir, 'rules', 'AGENTS.md'),
+    '# Plugin Rules\nAlways check edge cases.\n',
+    'utf8'
+  )
+
+  await runGit(['init', '-b', 'main'], repoDir)
+  await runGit(['config', 'user.email', 'test@example.com'], repoDir)
+  await runGit(['config', 'user.name', 'Test User'], repoDir)
+  await runGit(['add', '.'], repoDir)
+  await runGit(['commit', '-m', 'Initial plugin fixture'], repoDir)
+  return repoDir
+}
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+})
+
+describe('central plugins discovery, adaptation, sync, and disable removal', () => {
+  it('discovers a Claude Code plugin from a git repo, adapts and syncs across harnesses, skips declarative bundles for OpenCode, and cleans up on disable', async () => {
+    const tmp = await makeTempDir()
+    const centralRoot = path.join(tmp, '.agents')
+    await ensureCentralRoot(centralRoot)
+
+    const fixtureRepo = await createClaudePluginFixtureRepo(tmp)
+    const cloned = await clonePluginRepo(centralRoot, fixtureRepo, 'fixture-plugins')
+
+    expect(cloned.plugins).toHaveLength(1)
+    const discovered = cloned.plugins[0]
+    expect(discovered.pluginName).toBe('super-helper')
+    expect(discovered.format).toBe('claude-code')
+    expect(discovered.version).toBe('1.2.3')
+    expect(discovered.hasSkills).toBe(true)
+    expect(discovered.skillCount).toBe(1)
+    expect(discovered.hasAgents).toBe(true)
+    expect(discovered.agentCount).toBe(1)
+    expect(discovered.hasHooks).toBe(true)
+    expect(discovered.hasMcp).toBe(true)
+    expect(discovered.hasRules).toBe(true)
+    expect(discovered.enabled).toBe(false)
+
+    // Enable plugin into ~/.agents/plugins/super-helper
+    const updatedList = await setRepoPluginEnabled(
+      centralRoot,
+      'fixture-plugins',
+      discovered.relativePath,
+      discovered.pluginName,
+      true
+    )
+    expect(updatedList[0].enabled).toBe(true)
+
+    const centralPlugins = await listCentralPlugins(centralRoot)
+    expect(centralPlugins).toHaveLength(1)
+    expect(centralPlugins[0].origin).toBe('repo')
+    expect(centralPlugins[0].repoSlug).toBe('fixture-plugins')
+
+    // Set up 4 isolated harness targets (Antigravity, Claude Code, Gemini CLI, OpenCode)
+    const agyPlugins = path.join(tmp, 'antigravity', 'plugins')
+    const claudePlugins = path.join(tmp, 'claude', 'plugins')
+    const geminiPlugins = path.join(tmp, 'gemini', 'extensions')
+    const opencodePlugins = path.join(tmp, 'opencode', 'plugins')
+
+    const disabledBuiltIns = Object.fromEntries(BUILT_IN_HARNESSES.map((h) => [h.id, false]))
+    const settings: AppSettings = {
+      centralRoot,
+      isCustomCentralRoot: true,
+      onboardingCompleted: true,
+      enabledHarnesses: {
+        ...disabledBuiltIns,
+        'test-antigravity': true,
+        'test-claude': true,
+        'test-gemini': true,
+        'test-opencode': true
+      },
+      customHarnesses: [
+        {
+          id: 'test-antigravity',
+          name: 'Test Antigravity',
+          skillsPath: path.join(tmp, 'antigravity', 'skills'),
+          pluginsPath: agyPlugins,
+          pluginFormat: 'antigravity'
+        },
+        {
+          id: 'test-claude',
+          name: 'Test Claude Code',
+          skillsPath: path.join(tmp, 'claude', 'skills'),
+          pluginsPath: claudePlugins,
+          pluginFormat: 'claude-code'
+        },
+        {
+          id: 'test-gemini',
+          name: 'Test Gemini CLI',
+          skillsPath: path.join(tmp, 'gemini', 'skills'),
+          pluginsPath: geminiPlugins,
+          pluginFormat: 'gemini-cli'
+        },
+        {
+          id: 'test-opencode',
+          name: 'Test OpenCode',
+          skillsPath: path.join(tmp, 'opencode', 'skills'),
+          pluginsPath: opencodePlugins,
+          pluginFormat: 'opencode'
+        }
+      ]
+    }
+
+    const plan1 = await runPlanSync(settings)
+    const pluginItems = plan1.items.filter((i) => i.kind === 'plugin' && i.assetId === 'super-helper')
+    expect(pluginItems.find((i) => i.harnessId === 'test-antigravity')?.action).toBe('create')
+    expect(pluginItems.find((i) => i.harnessId === 'test-claude')?.action).toBe('create')
+    expect(pluginItems.find((i) => i.harnessId === 'test-gemini')?.action).toBe('create')
+
+    const opencodeItem = pluginItems.find((i) => i.harnessId === 'test-opencode')
+    expect(opencodeItem?.action).toBe('skip')
+    expect(opencodeItem?.reason).toBe(
+      'OpenCode uses JS/TS code plugins; declarative bundles cannot be adapted automatically.'
+    )
+
+    const apply1 = await runApplySync(settings, plan1.planId)
+    expect(apply1.errors).toEqual([])
+    expect(apply1.applied).toBe(3)
+
+    // Verify Antigravity adapted output
+    const agyRoot = path.join(agyPlugins, 'super-helper')
+    const agyManifest = JSON.parse(await fs.readFile(path.join(agyRoot, 'plugin.json'), 'utf8'))
+    expect(agyManifest).toEqual({
+      name: 'super-helper',
+      description: 'Cross-harness helper plugin',
+      version: '1.2.3'
+    })
+    const agyMcp = JSON.parse(await fs.readFile(path.join(agyRoot, 'mcp_config.json'), 'utf8'))
+    expect(agyMcp.mcpServers.docs.command).toBe('npx')
+    const agyHooks = JSON.parse(await fs.readFile(path.join(agyRoot, 'hooks.json'), 'utf8'))
+    expect(agyHooks.hooks.PreToolUse).toHaveLength(1)
+    expect(await fs.readFile(path.join(agyRoot, 'rules', 'AGENTS.md'), 'utf8')).toContain(
+      'Always check edge cases.'
+    )
+    expect(
+      await fs.readFile(path.join(agyRoot, 'skills', 'review-skill', 'SKILL.md'), 'utf8')
+    ).toContain('Reviews code')
+    // Ensure it is a real copied directory, not a symlink
+    expect((await fs.lstat(agyRoot)).isSymbolicLink()).toBe(false)
+
+    // Verify Claude Code adapted output
+    const claudeRoot = path.join(claudePlugins, 'super-helper')
+    const claudeManifest = JSON.parse(
+      await fs.readFile(path.join(claudeRoot, '.claude-plugin', 'plugin.json'), 'utf8')
+    )
+    expect(claudeManifest.name).toBe('super-helper')
+    const claudeMcp = JSON.parse(await fs.readFile(path.join(claudeRoot, '.mcp.json'), 'utf8'))
+    expect(claudeMcp.mcpServers.docs.command).toBe('npx')
+    expect(
+      await fs.readFile(path.join(claudeRoot, 'hooks', 'hooks.json'), 'utf8')
+    ).toContain('PreToolUse')
+    expect(await fs.readFile(path.join(claudeRoot, 'agents', 'triage.md'), 'utf8')).toContain(
+      'Triage'
+    )
+
+    // Verify Gemini CLI adapted output
+    const geminiRoot = path.join(geminiPlugins, 'super-helper')
+    const geminiManifest = JSON.parse(
+      await fs.readFile(path.join(geminiRoot, 'gemini-extension.json'), 'utf8')
+    )
+    expect(geminiManifest.name).toBe('super-helper')
+    expect(geminiManifest.version).toBe('1.2.3')
+    expect(geminiManifest.mcpServers.docs.command).toBe('npx')
+    expect(await fs.readFile(path.join(geminiRoot, 'GEMINI.md'), 'utf8')).toContain(
+      'Always check edge cases.'
+    )
+    expect(
+      await fs.readFile(path.join(geminiRoot, 'skills', 'review-skill', 'SKILL.md'), 'utf8')
+    ).toContain('Reviews code')
+
+    // Re-planning should show all 3 as unchanged
+    const plan2 = await runPlanSync(settings)
+    expect(
+      plan2.items.find((i) => i.harnessId === 'test-antigravity' && i.kind === 'plugin')?.action
+    ).toBe('unchanged')
+    expect(
+      plan2.items.find((i) => i.harnessId === 'test-claude' && i.kind === 'plugin')?.action
+    ).toBe('unchanged')
+    expect(
+      plan2.items.find((i) => i.harnessId === 'test-gemini' && i.kind === 'plugin')?.action
+    ).toBe('unchanged')
+
+    // Discovered external assets must skip managed plugin copies
+    const scanAfterSync = await runScan(settings)
+    const external = await discoverExternalAssets(scanAfterSync)
+    expect(
+      external.filter((a) => a.kind === 'plugin' && a.harnessId.startsWith('test-'))
+    ).toEqual([])
+
+    // Local modification in Claude Code should be detected as a conflict (never silently overwritten)
+    await fs.writeFile(path.join(claudeRoot, 'local-note.txt'), 'my local edit', 'utf8')
+    const planConflict = await runPlanSync(settings)
+    const claudeConflict = planConflict.conflicts.find(
+      (c) => c.harnessId === 'test-claude' && c.kind === 'plugin' && c.assetId === 'super-helper'
+    )
+    expect(claudeConflict).toBeDefined()
+
+    // Resolving with backup-and-replace restores the managed copy and saves a backup
+    const resolved = await runResolveConflict(settings, claudeConflict!.id, 'backup-and-replace')
+    expect(resolved.ok).toBe(true)
+    expect(resolved.backupPath).toBeTruthy()
+    expect(await fs.readFile(path.join(resolved.backupPath!, 'local-note.txt'), 'utf8')).toBe(
+      'my local edit'
+    )
+
+    // Disable centrally -> planned for removal & cleaned up across all 3 harnesses
+    await setCentralPluginEnabled(centralRoot, 'super-helper', false)
+    const planDisable = await runPlanSync(settings)
+    const removals = planDisable.items.filter(
+      (i) => i.kind === 'plugin' && i.assetId === 'super-helper' && i.action === 'remove'
+    )
+    expect(removals).toHaveLength(3)
+
+    const applyDisable = await runApplySync(settings, planDisable.planId)
+    expect(applyDisable.errors).toEqual([])
+    expect(applyDisable.applied).toBe(3)
+
+    for (const target of [agyRoot, claudeRoot, geminiRoot]) {
+      const exists = await fs.lstat(target).then(() => true, () => false)
+      expect(exists).toBe(false)
+    }
+  })
+})

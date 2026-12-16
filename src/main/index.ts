@@ -58,6 +58,17 @@ import {
   setSkillEnabled
 } from './sources/localAssets'
 import {
+  checkPluginRepoUpdates,
+  clonePluginRepo,
+  deleteCentralPlugin,
+  listDisabledPlugins,
+  listPluginRepos,
+  pullPluginRepo,
+  removePluginRepo,
+  setCentralPluginEnabled,
+  setRepoPluginEnabled
+} from './sources/pluginsStore'
+import {
   checkForAppUpdates,
   downloadAppUpdate,
   getAppUpdateState,
@@ -161,13 +172,24 @@ function registerIpcHandlers(): void {
   ipcMain.handle('sync:scan', async () => {
     const settings = await loadSettings()
     const scan = await runScan(settings)
-    const [discoveredAssets, disabledSkills, instructions, agents] = await Promise.all([
-      discoverExternalAssets(scan, settings.ignoredDiscoveredIds ?? []),
-      listDisabledSkills(settings.centralRoot),
-      listInstructions(settings.centralRoot),
-      listAgents(settings.centralRoot)
-    ])
-    return { ...scan, discoveredAssets, disabledSkills, instructions, agents }
+    const [discoveredAssets, disabledSkills, instructions, agents, disabledPlugins, pluginRepos] =
+      await Promise.all([
+        discoverExternalAssets(scan, settings.ignoredDiscoveredIds ?? []),
+        listDisabledSkills(settings.centralRoot),
+        listInstructions(settings.centralRoot),
+        listAgents(settings.centralRoot),
+        listDisabledPlugins(settings.centralRoot),
+        listPluginRepos(settings.centralRoot)
+      ])
+    return {
+      ...scan,
+      discoveredAssets,
+      disabledSkills,
+      instructions,
+      agents,
+      disabledPlugins,
+      pluginRepos
+    }
   })
 
   ipcMain.handle('sync:plan', async () => {
@@ -324,6 +346,50 @@ function registerIpcHandlers(): void {
   ipcMain.handle('repos:remove', async (_e, slug: string) => {
     const settings = await loadSettings()
     return removeRepository(settings.centralRoot, slug)
+  })
+
+  // Central plugins & Git .plugin-sources/ repo manager
+  ipcMain.handle('pluginRepos:list', async () => {
+    const settings = await loadSettings()
+    return listPluginRepos(settings.centralRoot)
+  })
+
+  ipcMain.handle('pluginRepos:clone', async (_e, repoUrl: string, customSlug?: string) => {
+    const settings = await loadSettings()
+    return clonePluginRepo(settings.centralRoot, repoUrl, customSlug)
+  })
+
+  ipcMain.handle('pluginRepos:checkUpdates', async (_e, slug: string) => {
+    const settings = await loadSettings()
+    return checkPluginRepoUpdates(settings.centralRoot, slug)
+  })
+
+  ipcMain.handle('pluginRepos:pull', async (_e, slug: string) => {
+    const settings = await loadSettings()
+    return pullPluginRepo(settings.centralRoot, slug)
+  })
+
+  ipcMain.handle(
+    'pluginRepos:setPluginEnabled',
+    async (_e, slug: string, relativePath: string, pluginName: string, enabled: boolean) => {
+      const settings = await loadSettings()
+      return setRepoPluginEnabled(settings.centralRoot, slug, relativePath, pluginName, enabled)
+    }
+  )
+
+  ipcMain.handle('pluginRepos:remove', async (_e, slug: string) => {
+    const settings = await loadSettings()
+    return removePluginRepo(settings.centralRoot, slug)
+  })
+
+  ipcMain.handle('plugins:setEnabled', async (_e, pluginId: string, enabled: boolean) => {
+    const settings = await loadSettings()
+    return setCentralPluginEnabled(settings.centralRoot, pluginId, enabled)
+  })
+
+  ipcMain.handle('plugins:delete', async (_e, pluginId: string) => {
+    const settings = await loadSettings()
+    return deleteCentralPlugin(settings.centralRoot, pluginId)
   })
 
   // In-app auto-updater

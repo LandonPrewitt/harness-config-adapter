@@ -82,6 +82,8 @@ export async function discoverExternalAssets(
 
   const centralSkillsReal = await safeRealpath(path.join(scan.centralRoot, 'skills'))
   const centralSourcesReal = await safeRealpath(path.join(scan.centralRoot, '.sources'))
+  const centralPluginsReal = await safeRealpath(path.join(scan.centralRoot, 'plugins'))
+  const centralPluginSourcesReal = await safeRealpath(path.join(scan.centralRoot, '.plugin-sources'))
   const centralSkillIds = new Set(scan.skills.map((s) => s.id.toLowerCase()))
   const centralMcpIds = new Set(scan.mcps.map((m) => m.id))
   const centralInstructionFiles = new Set<string>()
@@ -124,9 +126,11 @@ export async function discoverExternalAssets(
           const targetReal = await safeRealpath(fullPath)
           if (
             isInsideDir(targetReal, centralSkillsReal) ||
-            isInsideDir(targetReal, centralSourcesReal)
+            isInsideDir(targetReal, centralSourcesReal) ||
+            isInsideDir(targetReal, centralPluginsReal) ||
+            isInsideDir(targetReal, centralPluginSourcesReal)
           ) {
-            // Already linked to central store (either local skill or .sources repo skill)
+            // Already linked to central store (local skill, .sources repo skill, or bundled plugin skill)
             continue
           }
         } else if (!stat.isDirectory() && !entry.name.toLowerCase().endsWith('.md')) {
@@ -369,7 +373,17 @@ export async function discoverExternalAssets(
     for (const { name: extraFolder, folderPath } of pluginDirs) {
       const folderEntries = await fs.readdir(folderPath, { withFileTypes: true }).catch(() => null)
       if (!folderEntries) continue
-      const visible = folderEntries.filter((e) => !e.name.startsWith('.'))
+      const visible = []
+      for (const e of folderEntries) {
+        if (e.name.startsWith('.')) continue
+        const entryPath = path.join(folderPath, e.name)
+        const stateId = digest([harness.id, 'plugin', e.name, entryPath])
+        const managedFp = state.entries[stateId]?.managed
+        if (managedFp && (await fingerprint(entryPath).catch(() => '')) === managedFp) {
+          continue
+        }
+        visible.push(e)
+      }
       if (visible.length === 0) continue
 
       const id = makeAssetId([harness.id, 'plugin', extraFolder, folderPath])

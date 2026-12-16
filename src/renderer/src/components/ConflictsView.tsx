@@ -54,7 +54,11 @@ export const ConflictsView: React.FC<ConflictsViewProps> = ({ conflicts, onResol
                       {conflict.kind}
                     </span>
                   </div>
-                  <div className="text-xs text-amber-200/80">{conflict.reason}</div>
+                  <div className="text-xs text-amber-200/90">
+                    {conflict.kind === 'instruction'
+                      ? `The managed instructions block in ${conflict.harnessName} was edited locally — skipped to avoid overwriting your changes.`
+                      : `A duplicate ${conflict.kind} named "${conflict.assetId}" already exists in ${conflict.harnessName} (separate from central or edited locally) — skipped to avoid overwriting it.`}
+                  </div>
                   <div className="text-[11px] font-mono text-slate-500 truncate">
                     {conflict.targetPath}
                   </div>
@@ -62,7 +66,7 @@ export const ConflictsView: React.FC<ConflictsViewProps> = ({ conflicts, onResol
               </div>
 
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                {conflict.kind !== 'instruction' && (
+                {conflict.kind !== 'instruction' && conflict.kind !== 'plugin' && (
                   <button
                     disabled={busyId === conflict.id}
                     onClick={() => void handleAction(conflict.id, 'adopt')}

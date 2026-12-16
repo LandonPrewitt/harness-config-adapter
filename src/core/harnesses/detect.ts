@@ -5,12 +5,19 @@ import type { AppSettings, HarnessStatus } from '../../shared/ipc'
 import { BUILT_IN_HARNESSES } from './registry'
 
 export function detectHarnesses(settings: AppSettings): Promise<HarnessStatus[]> {
-  const builtIns = BUILT_IN_HARNESSES.map(({ resolvePaths, ...spec }) => ({
-    ...spec, ...resolvePaths(os.homedir(), process.platform), isCustom: false
-  }))
+  const builtIns = BUILT_IN_HARNESSES.map(({ resolvePaths, ...spec }) => {
+    const resolved = resolvePaths(os.homedir(), process.platform)
+    return {
+      ...spec,
+      ...resolved,
+      pluginFormat: spec.pluginFormat ?? (resolved.pluginsPath ? ('generic' as const) : ('none' as const)),
+      isCustom: false
+    }
+  })
   const customs = settings.customHarnesses.map(def => ({
     ...def, category: 'custom' as const, isCustom: true, usesNativeAgentsDir: false,
     mcpFormat: def.mcpFormat ?? (def.mcpConfigPath ? 'mcpServers-json' : 'none'),
+    pluginFormat: def.pluginFormat ?? (def.pluginsPath ? ('generic' as const) : ('none' as const)),
     detectDirs: [] as string[],
     mcpConfigCandidates: undefined as string[] | undefined
   }))

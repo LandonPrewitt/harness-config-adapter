@@ -6,17 +6,23 @@ A sleek, cross-platform desktop app (macOS, Windows, Linux) for managing your gl
 
 ---
 
-## Install on Windows
+## Install on Windows (Build Your Own `.exe`)
 
-1. Open the [**GitHub Releases**](https://github.com/LandonPrewitt/harness-config-adapter/releases) page and download the latest Windows installer (`Harness Config Adapter Setup <version>.exe`) — or the standalone portable `.exe` if you prefer not to install.
-2. Run the `.exe` installer. *(If Windows SmartScreen shows a warning on an unsigned community build, click **More info → Run anyway**.)*
-3. Launch **Harness Config Adapter** from the Start Menu or Desktop shortcut.
+Prerequisites: [Node.js 20+](https://nodejs.org/) and [Git](https://git-scm.com/).
 
-### Updating the App
-- Open **Settings → App Updates** and click **Check for Updates**.
-- When a new GitHub Release is published, click **Download**, then **Restart & Install** — no need to rebuild or re-download manually.
+1. Clone the repo and package a Windows `.exe`:
+   ```bash
+   git clone https://github.com/LandonPrewitt/harness-config-adapter.git && cd harness-config-adapter && npm install && npm run package:win
+   ```
+   *(PowerShell 5.1 alternative:)*
+   ```powershell
+   git clone https://github.com/LandonPrewitt/harness-config-adapter.git; cd harness-config-adapter; npm.cmd install; npm.cmd run package:win
+   ```
+2. Open the generated `release/` folder:
+   - **Installer:** Run `Harness Config Adapter Setup <version>.exe` to install with Desktop and Start Menu shortcuts.
+   - **Portable:** Copy `Harness Config Adapter <version>.exe` anywhere you like and create a shortcut to it (right-click → **Create shortcut** or **Pin to Start / Taskbar**).
 
-*(macOS `.dmg` and Linux `.AppImage`/`.deb` releases will follow this same GitHub Releases + auto-update pattern.)*
+*(macOS and Linux packaging instructions will follow this same local-build pattern.)*
 
 ---
 

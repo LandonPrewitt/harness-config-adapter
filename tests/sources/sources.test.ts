@@ -130,4 +130,19 @@ describe('localAssets store', () => {
     const afterDelete = await deleteCanonicalMcp(root, 'github')
     expect(afterDelete).toHaveLength(0)
   })
+
+  it('parses multi-line YAML descriptions including folded scalars and newline-started values', () => {
+    const folded = parseSkillFrontmatter(
+      '---\nname: youtube-brief\ndescription: >-\n  Acquire a YouTube video title\n  and produce a concise brief.\n---\n# Body',
+      'youtube-brief'
+    )
+    expect(folded.displayName).toBe('youtube-brief')
+    expect(folded.description).toBe('Acquire a YouTube video title and produce a concise brief.')
+
+    const newlineStarted = parseSkillFrontmatter(
+      '---\nname: multi-line\ndescription:\n  Starts on the next line\n  and continues here.\n---\n',
+      'multi-line'
+    )
+    expect(newlineStarted.description).toBe('Starts on the next line and continues here.')
+  })
 })

@@ -36,10 +36,13 @@ export async function ensureCentralRoot(centralRoot: string): Promise<void> {
   await fs.mkdir(path.join(centralRoot, 'skills'), { recursive: true })
   await fs.mkdir(path.join(centralRoot, 'instructions'), { recursive: true })
   await fs.mkdir(path.join(centralRoot, 'agents'), { recursive: true })
+  await fs.mkdir(path.join(centralRoot, 'plugins'), { recursive: true })
   await fs.mkdir(path.join(centralRoot, '.disabled', 'skills'), { recursive: true })
   await fs.mkdir(path.join(centralRoot, '.disabled', 'instructions'), { recursive: true })
   await fs.mkdir(path.join(centralRoot, '.disabled', 'agents'), { recursive: true })
+  await fs.mkdir(path.join(centralRoot, '.disabled', 'plugins'), { recursive: true })
   await fs.mkdir(path.join(centralRoot, '.sources'), { recursive: true })
+  await fs.mkdir(path.join(centralRoot, '.plugin-sources'), { recursive: true })
   await fs.mkdir(path.join(centralRoot, '.backups'), { recursive: true })
 
   const mcpsPath = path.join(centralRoot, 'mcps.json')

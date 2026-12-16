@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { parse as parseYaml } from 'yaml'
 
 const execFileAsync = promisify(execFile)
 
@@ -70,19 +71,53 @@ export function parseSkillFrontmatter(markdown: string, fallbackName: string): {
   displayName: string
   description: string
 } {
-  const match = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---/)
+  const match = markdown.match(/^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/)
   if (!match) {
     return { displayName: fallbackName, description: '' }
   }
   const block = match[1]
-  const nameMatch = block.match(/^name:\s*(.+)$/m)
-  const descMatch = block.match(/^description:\s*(.+)$/m)
-  const clean = (val?: string): string =>
-    val ? val.trim().replace(/^["']|["']$/g, '').trim() : ''
+  const normalize = (val: unknown): string =>
+    typeof val === 'string' ? val.replace(/\s+/g, ' ').trim() : ''
+
+  try {
+    const parsed = parseYaml(block) as Record<string, unknown> | null
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const displayName = normalize(parsed.name) || fallbackName
+      const description = normalize(parsed.description)
+      if (displayName || description) {
+        return { displayName, description }
+      }
+    }
+  } catch {
+    // Fall back to tolerant multi-line extraction when frontmatter has unquoted colons or syntax quirks
+  }
+
+  const extractField = (key: string): string => {
+    const lines = block.split(/\r?\n/)
+    const keyRegex = new RegExp(`^${key}:(.*)$`)
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(keyRegex)
+      if (!m) continue
+      const inline = m[1].trim()
+      const isBlockScalar = /^[>|][+-]?\d*$/.test(inline)
+      const parts: string[] = []
+      if (inline && !isBlockScalar) {
+        parts.push(inline.replace(/^["']|["']$/g, '').trim())
+      }
+      let j = i + 1
+      while (j < lines.length && (/^[ \t]+/.test(lines[j]) || lines[j].trim() === '')) {
+        const trimmed = lines[j].trim()
+        if (trimmed) parts.push(trimmed)
+        j++
+      }
+      return parts.join(' ').replace(/\s+/g, ' ').trim()
+    }
+    return ''
+  }
 
   return {
-    displayName: clean(nameMatch?.[1]) || fallbackName,
-    description: clean(descMatch?.[1])
+    displayName: extractField('name') || fallbackName,
+    description: extractField('description')
   }
 }
 

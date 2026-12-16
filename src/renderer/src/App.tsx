@@ -51,6 +51,20 @@ export default function App(): React.JSX.Element {
   const [applyingSync, setApplyingSync] = useState(false)
   const [syncWarnings, setSyncWarnings] = useState<string[]>([])
   const [liveSyncState, setLiveSyncState] = useState<LiveSyncState>('idle')
+  const [syncElapsedSec, setSyncElapsedSec] = useState(0)
+
+  useEffect(() => {
+    if (liveSyncState !== 'syncing') {
+      setSyncElapsedSec(0)
+      return
+    }
+    const startedAt = Date.now()
+    setSyncElapsedSec(0)
+    const id = window.setInterval(() => {
+      setSyncElapsedSec(Math.floor((Date.now() - startedAt) / 1000))
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [liveSyncState])
   const [viewDensity, setViewDensity] = useState<ViewDensity>(() => {
     const saved = window.localStorage.getItem('hca:view-density')
     return saved === 'compact' || saved === 'normal' || saved === 'expanded' ? saved : 'normal'
@@ -107,7 +121,10 @@ export default function App(): React.JSX.Element {
     syncRunningRef.current = true
     const run = (async () => {
       while (true) {
-        if (manualPreviewOpenRef.current) break
+        if (manualPreviewOpenRef.current) {
+          setLiveSyncState('idle')
+          break
+        }
         const targetGen = syncGenRef.current
         setLiveSyncState('syncing')
         try {
@@ -256,6 +273,10 @@ export default function App(): React.JSX.Element {
     try {
       const res = await window.api.resolveConflict(conflictId, action)
       await refresh()
+      if (manualPreviewOpenRef.current) {
+        const nextPlan = await window.api.planSync()
+        setSyncPlan(nextPlan)
+      }
       notify('success', res.message)
     } catch (err: unknown) {
       notify('error', err instanceof Error ? err.message : 'Failed to resolve conflict')
@@ -353,6 +374,9 @@ export default function App(): React.JSX.Element {
   const detectedHarnesses = scan?.harnesses.filter((h) => h.detected) ?? []
   const conflicts = scan?.conflicts ?? []
   const disabledSkills = scan?.disabledSkills ?? []
+  const centralPlugins = scan?.plugins ?? []
+  const disabledPlugins = scan?.disabledPlugins ?? []
+  const pluginRepos = scan?.pluginRepos ?? []
   const instructions = scan?.instructions ?? []
   const agents = scan?.agents ?? []
   const discoveredAssets = scan?.discoveredAssets ?? []
@@ -360,7 +384,6 @@ export default function App(): React.JSX.Element {
   const discoveredInstructions = discoveredAssets.filter((a) => a.kind === 'instruction')
   const discoveredAgents = discoveredAssets.filter((a) => a.kind === 'agent')
   const discoveredPlugins = discoveredAssets.filter((a) => a.kind === 'plugin')
-  const visiblePluginsCount = discoveredPlugins.filter((a) => !a.ignored && !a.isBuiltIn).length
   const importableDiscoveredCount = discoveredAssets.filter(
     (a) => a.canImport && !a.ignored && !a.isBuiltIn
   ).length
@@ -417,7 +440,7 @@ export default function App(): React.JSX.Element {
       key: 'plugins',
       label: 'Plugins',
       icon: <Puzzle className="w-4 h-4" />,
-      badge: visiblePluginsCount
+      badge: centralPlugins.length
     },
     {
       key: 'conflicts',
@@ -503,7 +526,11 @@ export default function App(): React.JSX.Element {
                 {liveSyncState === 'synced' && <CheckCircle2 className="w-3 h-3" />}
                 {liveSyncState === 'attention' && <AlertTriangle className="w-3 h-3" />}
                 {liveSyncState === 'syncing'
-                  ? 'Syncing...'
+                  ? `Syncing... ${
+                      syncElapsedSec >= 60
+                        ? `${Math.floor(syncElapsedSec / 60)}m ${String(syncElapsedSec % 60).padStart(2, '0')}s`
+                        : `${syncElapsedSec}s`
+                    }`
                   : liveSyncState === 'synced'
                     ? 'Synced'
                     : liveSyncState === 'attention'
@@ -738,6 +765,8 @@ export default function App(): React.JSX.Element {
             disabledSkills={disabledSkills}
             repos={scan.repos}
             discoveredAssets={discoveredAssets}
+            conflicts={conflicts.filter((c) => c.kind === 'skill')}
+            onOpenConflicts={() => setTab('conflicts')}
             groupsConfig={settings.assetGroups?.skills ?? EMPTY_SECTION_GROUPS}
             onChangeGroups={(next) => handleSaveSectionGroups('skills', next)}
             density={viewDensity}
@@ -909,11 +938,121 @@ export default function App(): React.JSX.Element {
 
         {tab === 'plugins' && (
           <PluginsView
-            plugins={discoveredPlugins}
+            centralPlugins={centralPlugins}
+            disabledPlugins={disabledPlugins}
+            pluginRepos={pluginRepos}
+            discoveredPlugins={discoveredPlugins}
+            conflicts={conflicts.filter((c) => c.kind === 'plugin')}
+            onOpenConflicts={() => setTab('conflicts')}
             density={viewDensity}
             onDensityChange={handleDensityChange}
+            onTogglePluginEnabled={async (pluginId, enabled) => {
+              try {
+                await window.api.setPluginEnabled(pluginId, enabled)
+                await refresh()
+                scheduleAutoSync()
+              } catch (err: unknown) {
+                notify('error', err instanceof Error ? err.message : 'Failed to toggle plugin')
+              }
+            }}
+            onDeletePlugin={async (pluginId) => {
+              try {
+                await window.api.deletePlugin(pluginId)
+                await refresh()
+                scheduleAutoSync()
+                notify('success', `Removed plugin "${pluginId}"`)
+              } catch (err: unknown) {
+                notify('error', err instanceof Error ? err.message : 'Failed to remove plugin')
+              }
+            }}
+            onClonePluginRepo={async (url) => {
+              try {
+                const cloned = await window.api.clonePluginRepo(url)
+                await refresh()
+                notify(
+                  'success',
+                  `Cloned ${cloned.slug} (${cloned.plugins.length} plugin${cloned.plugins.length === 1 ? '' : 's'} found)`
+                )
+              } catch (err: unknown) {
+                notify('error', err instanceof Error ? err.message : 'Git clone failed')
+              }
+            }}
+            onCheckPluginRepoUpdates={async (slug) => {
+              try {
+                const res = await window.api.checkPluginRepoUpdates(slug)
+                notify(
+                  'success',
+                  res.hasUpdates
+                    ? `${slug}: Updates available! Click "Download Updates" to pull.`
+                    : `${slug}: Already up to date.`
+                )
+                return res
+              } catch (err: unknown) {
+                notify('error', err instanceof Error ? err.message : 'Update check failed')
+                throw err
+              }
+            }}
+            onPullPluginRepo={async (slug) => {
+              try {
+                const res = await window.api.pullPluginRepo(slug)
+                await refresh()
+                if (res.updated) scheduleAutoSync()
+                notify('success', `${slug}: ${res.updated ? 'Updated!' : 'Already up to date.'}`)
+              } catch (err: unknown) {
+                notify('error', err instanceof Error ? err.message : 'Git pull failed')
+              }
+            }}
+            onToggleRepoPlugin={async (slug, rel, name, enabled) => {
+              try {
+                await window.api.setRepoPluginEnabled(slug, rel, name, enabled)
+                await refresh()
+                scheduleAutoSync()
+              } catch (err: unknown) {
+                notify('error', err instanceof Error ? err.message : 'Failed to toggle plugin')
+              }
+            }}
+            onRemovePluginRepo={async (slug) => {
+              try {
+                await window.api.removePluginRepo(slug)
+                await refresh()
+                scheduleAutoSync()
+                notify('success', `Removed cloned plugin repo "${slug}"`)
+              } catch (err: unknown) {
+                notify('error', err instanceof Error ? err.message : 'Failed to remove plugin repo')
+              }
+            }}
             onOpenPath={(p) => window.api.openPathInExplorer(p)}
             onSetIgnored={handleSetDiscoveredIgnored}
+            onFixPluginConfig={async (pluginId) => {
+              try {
+                if (syncPromiseRef.current) await syncPromiseRef.current
+                const plan = await window.api.planSync()
+                const pluginItems = plan.items.filter(
+                  (i) => i.kind === 'plugin' && i.assetId === pluginId
+                )
+                const hasPluginConflict = pluginItems.some((i) => i.action === 'conflict')
+                if (hasPluginConflict) {
+                  manualPreviewOpenRef.current = true
+                  setSyncPlan(plan)
+                  return
+                }
+                const actionable = plan.summary.toCreate + plan.summary.toUpdate
+                if (actionable > 0) {
+                  setLiveSyncState('syncing')
+                  const res = await window.api.applySync(plan.planId)
+                  await refresh()
+                  setLiveSyncState(
+                    res.conflicts.length > 0 || res.errors.length > 0 ? 'attention' : 'synced'
+                  )
+                  notify('success', `Configured "${pluginId}" across your active harnesses.`)
+                } else {
+                  await refresh()
+                  notify('success', `"${pluginId}" is already configured across active harnesses.`)
+                }
+              } catch (err: unknown) {
+                notify('error', err instanceof Error ? err.message : 'Failed to configure plugin')
+              }
+            }}
           />
         )}
 
@@ -970,6 +1109,7 @@ export default function App(): React.JSX.Element {
           plan={syncPlan}
           applying={applyingSync}
           onConfirm={handleApplySync}
+          onResolveConflict={handleResolveConflict}
           onClose={() => {
             setSyncPlan(null)
             manualPreviewOpenRef.current = false

@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react'
 import {
+  AlertTriangle,
   BookOpen,
   Check,
   ChevronDown,
@@ -22,6 +23,7 @@ import {
 import type {
   CentralSkillSummary,
   ClonedSourceRepo,
+  ConflictItem,
   DiscoveredHarnessAsset,
   RepoUpdateCheckResult,
   SectionGroupsConfig,
@@ -37,6 +39,8 @@ interface SkillsViewProps {
   disabledSkills: CentralSkillSummary[]
   repos: ClonedSourceRepo[]
   discoveredAssets: DiscoveredHarnessAsset[]
+  conflicts: ConflictItem[]
+  onOpenConflicts: () => void
   groupsConfig: SectionGroupsConfig
   onChangeGroups: (next: SectionGroupsConfig) => Promise<void>
   density: ViewDensity
@@ -67,6 +71,8 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
   disabledSkills,
   repos,
   discoveredAssets,
+  conflicts,
+  onOpenConflicts,
   groupsConfig,
   onChangeGroups,
   density,
@@ -105,6 +111,13 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
       list.push(asset)
       duplicatesBySkillId.set(key, list)
     }
+  }
+  const conflictsBySkillId = new Map<string, ConflictItem[]>()
+  for (const conflict of conflicts) {
+    const key = conflict.assetId.toLowerCase()
+    const list = conflictsBySkillId.get(key) ?? []
+    list.push(conflict)
+    conflictsBySkillId.set(key, list)
   }
   const [subTab, setSubTab] = useState<'skills' | 'discovered' | 'repos'>('skills')
   const createGroupRef = useRef<(() => void) | null>(null)
@@ -406,6 +419,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
             createTriggerRef={createGroupRef}
             renderItem={(skill, { moveControl, dragProps }) => {
               const dupes = duplicatesBySkillId.get(skill.id.toLowerCase()) ?? []
+              const skillConflicts = conflictsBySkillId.get(skill.id.toLowerCase()) ?? []
               if (density === 'compact') {
                 return (
                   <div
@@ -433,6 +447,22 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                             ? skill.repoSlug
                             : 'local'}
                       </span>
+                      {skillConflicts.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onOpenConflicts()
+                          }}
+                          title={`Conflict in ${skillConflicts.map((c) => c.harnessName).join(', ')} — click to resolve`}
+                          className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 shrink-0 cursor-pointer"
+                        >
+                          <AlertTriangle className="w-2.5 h-2.5" />
+                          {skillConflicts.length === 1
+                            ? `Conflict (${skillConflicts[0].harnessName})`
+                            : `${skillConflicts.length} conflicts`}
+                        </button>
+                      )}
                       {dupes.length > 0 && (
                         <span
                           title={dupes.map((d) => d.harnessName).join(', ')}
@@ -545,6 +575,22 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                               ? `repo: ${skill.repoSlug}`
                               : 'local'}
                         </span>
+                        {skillConflicts.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              onOpenConflicts()
+                            }}
+                            title={`Duplicate/conflict in ${skillConflicts.map((c) => c.harnessName).join(', ')} — click to resolve`}
+                            className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 shrink-0 cursor-pointer"
+                          >
+                            <AlertTriangle className="w-2.5 h-2.5" />
+                            {skillConflicts.length === 1
+                              ? `Conflict (${skillConflicts[0].harnessName})`
+                              : `${skillConflicts.length} conflicts`}
+                          </button>
+                        )}
                         {dupes.map((d) => (
                           <span
                             key={d.id}

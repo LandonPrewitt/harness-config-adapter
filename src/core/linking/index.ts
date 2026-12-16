@@ -46,13 +46,28 @@ function requireSeparatePaths(...paths: string[]) {
   })
 }
 
-export async function inspectSkill(source: string, target: string, managed?: string): Promise<Inspection> {
+export async function inspectSkill(
+  source: string,
+  target: string,
+  managed?: string,
+  copyMode = false
+): Promise<Inspection> {
   requireSeparatePaths(source, target)
   const info = await fs.stat(source)
   if (!info.isFile() && !info.isDirectory()) throw new Error(`Invalid skill: ${source}`)
   const current = await fingerprint(target)
   const result = (action: Inspection['action'], reason: string) => ({ action, reason, fingerprint: current })
   if (current === 'missing') return result('create', 'Skill is missing from the harness.')
+  if (copyMode) {
+    if (current !== managed) {
+      return result('conflict', 'The harness has an unmanaged or locally modified skill.')
+    }
+    const realSource = await fs.realpath(source)
+    if (current === await fingerprint(realSource)) {
+      return result('unchanged', 'Managed copy is current.')
+    }
+    return result('update', 'Refresh the managed copy.')
+  }
   if (current.startsWith('link:')) {
     const destination = resolve(dirname(target), current.slice(5))
     if (relative(source, destination) === '') return result('unchanged', 'Already linked to this skill.')
@@ -66,11 +81,29 @@ export async function inspectSkill(source: string, target: string, managed?: str
   return result('update', 'Refresh the managed skill.')
 }
 
-async function install(source: string, target: string): Promise<Result> {
+async function install(source: string, target: string, copyMode = false): Promise<Result> {
   const directory = (await fs.stat(source)).isDirectory()
   const windows = process.platform === 'win32'
   const destination = resolve(source)
   await fs.mkdir(dirname(target), { recursive: true })
+  if (copyMode) {
+    const realSource = await fs.realpath(source)
+    if (directory) {
+      await fs.cp(realSource, target, { recursive: true, dereference: true, errorOnExist: true, force: false })
+      return { fingerprint: await fingerprint(target) }
+    }
+    const data = await fs.readFile(realSource)
+    const file = await fs.open(target, 'wx')
+    try {
+      await file.writeFile(data)
+    } catch (failure) {
+      await fs.unlink(target).catch(() => {})
+      throw failure
+    } finally {
+      await file.close()
+    }
+    return { fingerprint: digest(data) }
+  }
   try {
     await fs.symlink(destination, target, directory ? (windows ? 'junction' : 'dir') : 'file')
   } catch (error) {
@@ -103,7 +136,14 @@ export async function move(from: string, to: string) {
   await fs.rename(from, to)
 }
 
-async function replace(source: string, target: string, saved: string, adopt: boolean, expected?: string) {
+async function replace(
+  source: string,
+  target: string,
+  saved: string,
+  adopt: boolean,
+  expected?: string,
+  copyMode = false
+) {
   const displaced = adopt ? source : target
   const hadOriginal = !!(await entry(displaced))
   if (hadOriginal) await move(displaced, saved)
@@ -116,7 +156,7 @@ async function replace(source: string, target: string, saved: string, adopt: boo
       await move(target, source)
       adopted = true
     }
-    return await install(source, target)
+    return await install(source, target, copyMode)
   } catch (failure) {
     try {
       if (adopted) await move(source, target)
@@ -132,16 +172,21 @@ export function temporaryPath(target: string) {
   return join(dirname(target), '.skill-' + randomUUID())
 }
 
-export async function linkSkill(source: string, target: string, managed?: string): Promise<Result> {
-  const check = await inspectSkill(source, target, managed)
+export async function linkSkill(
+  source: string,
+  target: string,
+  managed?: string,
+  copyMode = false
+): Promise<Result> {
+  const check = await inspectSkill(source, target, managed, copyMode)
   if (check.action === 'conflict') throw new Error(check.reason)
   if (check.action === 'unchanged') return { fingerprint: check.fingerprint }
-  if (check.action === 'create') return install(source, target)
+  if (check.action === 'create') return install(source, target, copyMode)
 
   const saved = temporaryPath(target)
-  const result = await replace(source, target, saved, false, check.fingerprint)
+  const result = await replace(source, target, saved, false, check.fingerprint, copyMode)
   try {
-    await fs.unlink(saved)
+    await fs.rm(saved, { recursive: true, force: true })
   } catch {
     result.warning = [result.warning, `Previous skill retained at ${saved}.`].filter(Boolean).join(' ')
   }
@@ -149,7 +194,11 @@ export async function linkSkill(source: string, target: string, managed?: string
 }
 
 export async function resolveSkill(
-  source: string, target: string, backupPath: string, action: 'adopt' | 'backup-and-replace'
+  source: string,
+  target: string,
+  backupPath: string,
+  action: 'adopt' | 'backup-and-replace',
+  copyMode = false
 ): Promise<Result> {
   const local = await entry(target)
   if (!local) throw new Error(`Missing local skill: ${target}`)
@@ -157,5 +206,5 @@ export async function resolveSkill(
   if (action === 'adopt' && local.isSymbolicLink()) {
     throw new Error('Adopt the original skill instead of a symbolic link.')
   }
-  return replace(source, target, backupPath, action === 'adopt')
+  return replace(source, target, backupPath, action === 'adopt', undefined, copyMode)
 }
