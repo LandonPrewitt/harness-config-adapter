@@ -1,10 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { motion } from 'motion/react'
 import { parseDocument } from 'yaml'
 import { AnimatedModal, FadeSlide, IconButton, Tooltip } from './ui'
 import {
   AlertTriangleIcon,
   CheckCircleIcon,
   CheckIcon,
+  ChevronRightIcon,
+  ChevronsDownUpIcon,
+  ChevronsUpDownIcon,
   CopyIcon,
   EyeIcon,
   LayoutGridIcon,
@@ -22,6 +26,7 @@ import {
 } from '../utils/yamlHighlight'
 import {
   JSON_TOKEN_CLASS,
+  computeJsonFoldRanges,
   isJsonFileName,
   isJsoncFileName,
   tokenizeJson,
@@ -468,10 +473,63 @@ interface JsonPreviewProps {
 
 const JsonPreview: React.FC<JsonPreviewProps> = ({ content, validation }) => {
   const [copied, setCopied] = useState(false)
+  const [collapsedLines, setCollapsedLines] = useState<Set<number>>(() => new Set())
   const displayContent =
     validation.valid && validation.pretty !== undefined ? validation.pretty : content
   const highlightErrorLine = validation.valid ? null : (validation.errorLine ?? null)
   const tokenizedLines = useMemo(() => tokenizeJson(displayContent), [displayContent])
+  const foldRanges = useMemo(() => computeJsonFoldRanges(tokenizedLines), [tokenizedLines])
+
+  useEffect(() => {
+    setCollapsedLines((prev) => {
+      if (prev.size === 0) return prev
+      let changed = false
+      const next = new Set<number>()
+      for (const line of prev) {
+        if (foldRanges.has(line)) {
+          next.add(line)
+        } else {
+          changed = true
+        }
+      }
+      return changed ? next : prev
+    })
+  }, [foldRanges])
+
+  const nestedFoldLines = useMemo(() => {
+    const nested: number[] = []
+    for (const startLine of foldRanges.keys()) {
+      if (startLine > 0) nested.push(startLine)
+    }
+    return nested
+  }, [foldRanges])
+
+  const hasUncollapsedNested = nestedFoldLines.some((line) => !collapsedLines.has(line))
+  const allCollapsed = foldRanges.size > 0 && collapsedLines.size >= foldRanges.size
+
+  const toggleFold = (lineIdx: number): void => {
+    setCollapsedLines((prev) => {
+      const next = new Set(prev)
+      if (next.has(lineIdx)) {
+        next.delete(lineIdx)
+      } else {
+        next.add(lineIdx)
+      }
+      return next
+    })
+  }
+
+  const handleExpandAll = (): void => {
+    setCollapsedLines(new Set())
+  }
+
+  const handleCollapseAll = (): void => {
+    if (nestedFoldLines.length > 0 && hasUncollapsedNested) {
+      setCollapsedLines(new Set(nestedFoldLines))
+    } else {
+      setCollapsedLines(new Set(foldRanges.keys()))
+    }
+  }
 
   const handleCopy = (): void => {
     void navigator.clipboard.writeText(displayContent).then(() => {
@@ -480,12 +538,103 @@ const JsonPreview: React.FC<JsonPreviewProps> = ({ content, validation }) => {
     })
   }
 
+  const renderedRows: React.ReactNode[] = []
+  for (let lineIdx = 0; lineIdx < tokenizedLines.length; lineIdx++) {
+    const lineTokens = tokenizedLines[lineIdx]
+    const lineNum = lineIdx + 1
+    const isError = highlightErrorLine === lineNum
+    const foldRange = foldRanges.get(lineIdx)
+    const isCollapsed = foldRange !== undefined && collapsedLines.has(lineIdx)
+
+    renderedRows.push(
+      <div
+        key={lineNum}
+        className={`flex items-start pl-1.5 transition-colors ${
+          isError ? 'bg-rose-500/10' : 'hover:bg-slate-800/35'
+        }`}
+      >
+        {foldRange ? (
+          <Tooltip content={isCollapsed ? 'Expand' : 'Collapse'} side="right" delayMs={260}>
+            <button
+              type="button"
+              onClick={() => toggleFold(lineIdx)}
+              aria-label={isCollapsed ? `Expand line ${lineNum}` : `Collapse line ${lineNum}`}
+              aria-expanded={!isCollapsed}
+              className="select-none shrink-0 w-4 h-[1.625em] inline-flex items-center justify-center rounded text-slate-500 hover:text-indigo-300 hover:bg-slate-800/80 transition-colors cursor-pointer"
+            >
+              <motion.span
+                initial={false}
+                animate={{ rotate: isCollapsed ? 0 : 90 }}
+                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                className="inline-flex items-center justify-center"
+              >
+                <ChevronRightIcon size={11} />
+              </motion.span>
+            </button>
+          </Tooltip>
+        ) : (
+          <span className="select-none shrink-0 w-4 inline-block" aria-hidden="true" />
+        )}
+        <span
+          className={`select-none shrink-0 w-9 pr-3 text-right ${
+            isError ? 'text-rose-400 font-semibold' : 'text-slate-600'
+          }`}
+        >
+          {lineNum}
+        </span>
+        <span className="whitespace-pre pr-24">
+          <JsonTokenLine tokens={lineTokens} />
+          {isCollapsed && foldRange && (
+            <button
+              type="button"
+              onClick={() => toggleFold(lineIdx)}
+              aria-label={`Expand ${foldRange.hiddenLines} hidden ${foldRange.hiddenLines === 1 ? 'line' : 'lines'}`}
+              className="ml-1 px-1.5 py-0 rounded bg-slate-800/90 hover:bg-indigo-500/25 text-slate-400 hover:text-indigo-200 border border-slate-700/70 transition-colors cursor-pointer text-[11px] leading-tight align-baseline"
+            >
+              … {foldRange.hiddenLines} {foldRange.hiddenLines === 1 ? 'line' : 'lines'}{' '}
+              {foldRange.closeChar}
+              {foldRange.trailingComma ? ',' : ''}
+            </button>
+          )}
+        </span>
+      </div>
+    )
+
+    if (isCollapsed && foldRange) {
+      lineIdx = foldRange.endLine
+    }
+  }
+
   return (
     <div className="relative flex flex-col h-full min-h-0 rounded-lg bg-[#0b0e14] border border-slate-800 overflow-hidden">
-      <div className="absolute top-2.5 right-2.5 z-10">
+      <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1">
+        {foldRanges.size > 0 && (
+          <>
+            <IconButton
+              tooltip="Expand all"
+              tooltipSide="bottom"
+              size="xs"
+              variant="subtle"
+              disabled={collapsedLines.size === 0}
+              onClick={handleExpandAll}
+            >
+              <ChevronsUpDownIcon size={13} />
+            </IconButton>
+            <IconButton
+              tooltip={nestedFoldLines.length > 0 && hasUncollapsedNested ? 'Collapse sections' : 'Collapse all'}
+              tooltipSide="bottom"
+              size="xs"
+              variant="subtle"
+              disabled={allCollapsed}
+              onClick={handleCollapseAll}
+            >
+              <ChevronsDownUpIcon size={13} />
+            </IconButton>
+          </>
+        )}
         <IconButton
           tooltip={copied ? 'Copied' : 'Copy JSON'}
-          tooltipSide="left"
+          tooltipSide="bottom"
           size="xs"
           variant="subtle"
           onClick={handleCopy}
@@ -498,31 +647,7 @@ const JsonPreview: React.FC<JsonPreviewProps> = ({ content, validation }) => {
         <div className="p-4 text-xs text-slate-500 italic">Nothing to preview.</div>
       ) : (
         <div className="flex-1 overflow-auto py-3 font-mono text-xs leading-[1.625]">
-          <div className="min-w-max">
-            {tokenizedLines.map((lineTokens, idx) => {
-              const lineNum = idx + 1
-              const isError = highlightErrorLine === lineNum
-              return (
-                <div
-                  key={lineNum}
-                  className={`flex items-start transition-colors ${
-                    isError ? 'bg-rose-500/10' : 'hover:bg-slate-800/35'
-                  }`}
-                >
-                  <span
-                    className={`select-none shrink-0 w-11 pr-3 text-right ${
-                      isError ? 'text-rose-400 font-semibold' : 'text-slate-600'
-                    }`}
-                  >
-                    {lineNum}
-                  </span>
-                  <span className="whitespace-pre pr-12">
-                    <JsonTokenLine tokens={lineTokens} />
-                  </span>
-                </div>
-              )
-            })}
-          </div>
+          <div className="min-w-max">{renderedRows}</div>
         </div>
       )}
     </div>

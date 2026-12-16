@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  computeJsonFoldRanges,
   isJsonFileName,
   isJsoncFileName,
   tokenizeJson,
@@ -155,5 +156,152 @@ describe('validateAndFormatJson', () => {
     expect(jsoncRes.valid).toBe(true)
     expect(jsoncRes.pretty).toContain('// comment')
     expect(jsoncRes.pretty).toContain('"enabled": true')
+  })
+})
+
+describe('computeJsonFoldRanges', () => {
+  it('computes fold ranges for root and deeply nested objects and arrays with trailing commas', () => {
+    const src = [
+      '{', // 0
+      '  "meta": {', // 1
+      '    "tags": [', // 2
+      '      "a",', // 3
+      '      "b"', // 4
+      '    ],', // 5
+      '    "nested": {', // 6
+      '      "ok": true', // 7
+      '    }', // 8
+      '  },', // 9
+      '  "items": [', // 10
+      '    {', // 11
+      '      "id": 1', // 12
+      '    }', // 13
+      '  ]', // 14
+      '}' // 15
+    ].join('\n')
+
+    const ranges = computeJsonFoldRanges(tokenizeJson(src))
+    expect(Array.from(ranges.keys()).sort((a, b) => a - b)).toEqual([0, 1, 2, 6, 10, 11])
+
+    expect(ranges.get(0)).toEqual({
+      startLine: 0,
+      endLine: 15,
+      openChar: '{',
+      closeChar: '}',
+      hiddenLines: 15,
+      trailingComma: false
+    })
+    expect(ranges.get(1)).toEqual({
+      startLine: 1,
+      endLine: 9,
+      openChar: '{',
+      closeChar: '}',
+      hiddenLines: 8,
+      trailingComma: true
+    })
+    expect(ranges.get(2)).toEqual({
+      startLine: 2,
+      endLine: 5,
+      openChar: '[',
+      closeChar: ']',
+      hiddenLines: 3,
+      trailingComma: true
+    })
+    expect(ranges.get(6)).toEqual({
+      startLine: 6,
+      endLine: 8,
+      openChar: '{',
+      closeChar: '}',
+      hiddenLines: 2,
+      trailingComma: false
+    })
+    expect(ranges.get(10)).toEqual({
+      startLine: 10,
+      endLine: 14,
+      openChar: '[',
+      closeChar: ']',
+      hiddenLines: 4,
+      trailingComma: false
+    })
+    expect(ranges.get(11)).toEqual({
+      startLine: 11,
+      endLine: 13,
+      openChar: '{',
+      closeChar: '}',
+      hiddenLines: 2,
+      trailingComma: false
+    })
+  })
+
+  it('omits single-line objects and arrays from fold ranges', () => {
+    const src = [
+      '{', // 0
+      '  "emptyObj": {},', // 1
+      '  "emptyArr": [],', // 2
+      '  "inline": { "a": [1, 2, 3] }', // 3
+      '}' // 4
+    ].join('\n')
+
+    const ranges = computeJsonFoldRanges(tokenizeJson(src))
+    expect(Array.from(ranges.keys())).toEqual([0])
+    expect(ranges.get(0)).toEqual({
+      startLine: 0,
+      endLine: 4,
+      openChar: '{',
+      closeChar: '}',
+      hiddenLines: 4,
+      trailingComma: false
+    })
+  })
+
+  it('ignores braces and brackets inside JSON strings and JSONC comments', () => {
+    const src = [
+      '{', // 0
+      '  // comment with { and [ that never close', // 1
+      '  /* block comment {', // 2
+      '     [ still inside comment */', // 3
+      '  "template": "{ [ fake } ]",', // 4
+      '  "real": [', // 5
+      '    "value with } inside"', // 6
+      '  ]', // 7
+      '}' // 8
+    ].join('\n')
+
+    const ranges = computeJsonFoldRanges(tokenizeJson(src))
+    expect(Array.from(ranges.keys()).sort((a, b) => a - b)).toEqual([0, 5])
+    expect(ranges.get(0)).toEqual({
+      startLine: 0,
+      endLine: 8,
+      openChar: '{',
+      closeChar: '}',
+      hiddenLines: 8,
+      trailingComma: false
+    })
+    expect(ranges.get(5)).toEqual({
+      startLine: 5,
+      endLine: 7,
+      openChar: '[',
+      closeChar: ']',
+      hiddenLines: 2,
+      trailingComma: false
+    })
+  })
+
+  it('keeps the outermost fold range when multiple brackets open on the same line', () => {
+    const src = [
+      '[{', // 0
+      '  "a": 1', // 1
+      '}]' // 2
+    ].join('\n')
+
+    const ranges = computeJsonFoldRanges(tokenizeJson(src))
+    expect(ranges.get(0)).toEqual({
+      startLine: 0,
+      endLine: 2,
+      openChar: '[',
+      closeChar: ']',
+      hiddenLines: 2,
+      trailingComma: false
+    })
   })
 })

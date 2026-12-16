@@ -30,6 +30,15 @@ export interface JsonValidationResult {
   pretty?: string
 }
 
+export interface JsonFoldRange {
+  startLine: number
+  endLine: number
+  openChar: '{' | '['
+  closeChar: '}' | ']'
+  hiddenLines: number
+  trailingComma: boolean
+}
+
 export const JSON_TOKEN_CLASS: Record<JsonTokenType, string> = {
   key: 'text-sky-300',
   string: 'text-emerald-300',
@@ -352,4 +361,59 @@ export function validateAndFormatJson(
     valid: true,
     pretty: JSON.stringify(parsed, null, 2)
   }
+}
+
+export function computeJsonFoldRanges(lines: JsonToken[][]): Map<number, JsonFoldRange> {
+  const ranges = new Map<number, JsonFoldRange>()
+  const stack: Array<{ startLine: number; openChar: '{' | '[' }> = []
+
+  for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+    const line = lines[lineIdx]
+    for (let tokenIdx = 0; tokenIdx < line.length; tokenIdx++) {
+      const token = line[tokenIdx]
+      if (token.type !== 'punctuation') continue
+
+      if (token.text === '{' || token.text === '[') {
+        stack.push({ startLine: lineIdx, openChar: token.text })
+      } else if (token.text === '}' || token.text === ']') {
+        const expectedOpen: '{' | '[' = token.text === '}' ? '{' : '['
+        let matchIdx = -1
+        for (let s = stack.length - 1; s >= 0; s--) {
+          if (stack[s].openChar === expectedOpen) {
+            matchIdx = s
+            break
+          }
+        }
+        if (matchIdx === -1) continue
+
+        const opener = stack[matchIdx]
+        stack.length = matchIdx
+
+        if (lineIdx > opener.startLine) {
+          let trailingComma = false
+          for (let k = tokenIdx + 1; k < line.length; k++) {
+            if (line[k].type === 'whitespace') continue
+            if (line[k].type === 'punctuation' && line[k].text === ',') {
+              trailingComma = true
+            }
+            break
+          }
+
+          const existing = ranges.get(opener.startLine)
+          if (!existing || lineIdx >= existing.endLine) {
+            ranges.set(opener.startLine, {
+              startLine: opener.startLine,
+              endLine: lineIdx,
+              openChar: opener.openChar,
+              closeChar: token.text,
+              hiddenLines: lineIdx - opener.startLine,
+              trailingComma
+            })
+          }
+        }
+      }
+    }
+  }
+
+  return ranges
 }
