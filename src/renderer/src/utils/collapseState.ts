@@ -91,6 +91,14 @@ export function buildExpandedAllInCollapsedMap(): Record<string, boolean> {
 }
 
 /**
+ * Returns true if at least one collapsible source in the current view/sub-tab
+ * has one or more items.
+ */
+export function hasAnyCollapsible(counts: readonly number[]): boolean {
+  return counts.some((count) => count > 0)
+}
+
+/**
  * Aggregates one or more collapsible sources in the current view/sub-tab into
  * a single visibility + auto-toggle state.
  */

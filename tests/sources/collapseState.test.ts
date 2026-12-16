@@ -8,6 +8,7 @@ import {
   buildExpandedAllGroupsMap,
   buildExpandedAllInCollapsedMap,
   computeCollapseAllSummary,
+  hasAnyCollapsible,
   hasAnyExpandedByKey,
   hasAnyExpandedGroup,
   hasAnyExpandedInCollapsedMap
@@ -160,5 +161,63 @@ describe('collapseState utilities', () => {
         { count: 3, anyExpanded: false }
       ])
     ).toEqual({ hasCollapsible: true, anyExpanded: false })
+  })
+
+  it('determines whether any collapsible items exist across one or more sources', () => {
+    expect(hasAnyCollapsible([])).toBe(false)
+    expect(hasAnyCollapsible([0])).toBe(false)
+    expect(hasAnyCollapsible([0, 0])).toBe(false)
+    expect(hasAnyCollapsible([1])).toBe(true)
+    expect(hasAnyCollapsible([0, 3])).toBe(true)
+    expect(hasAnyCollapsible([2, 0])).toBe(true)
+  })
+
+  it('supports independent Expand All and Collapse All from partially expanded states', () => {
+    const config: SectionGroupsConfig = {
+      groups: [
+        { id: 'root-a', name: 'Root A', parentId: null },
+        { id: 'child-a1', name: 'Child A1', parentId: 'root-a' },
+        { id: 'root-b', name: 'Root B', parentId: null }
+      ],
+      assignments: {}
+    }
+    const tree = buildGroupTree(config)
+
+    // Partially expanded groups: root-a open with child-a1 closed, root-b closed
+    const partiallyCollapsedGroups = { 'child-a1': true, 'root-b': true }
+    expect(hasAnyExpandedGroup(tree, partiallyCollapsedGroups)).toBe(true)
+
+    // Expand All expands every group including nested subgroups
+    const expandedGroups = buildExpandedAllGroupsMap()
+    expect(expandedGroups).toEqual({})
+    expect(hasAnyExpandedGroup(tree, expandedGroups)).toBe(true)
+
+    // Collapse All collapses every group including nested subgroups
+    const collapsedGroups = buildCollapsedAllGroupsMap(config.groups)
+    expect(collapsedGroups).toEqual({
+      'root-a': true,
+      'child-a1': true,
+      'root-b': true
+    })
+    expect(hasAnyExpandedGroup(tree, collapsedGroups)).toBe(false)
+
+    // Partially expanded drawers: one open, two closed
+    const itemIds = ['item-1', 'item-2', 'item-3']
+    expect(hasAnyExpandedByKey(itemIds, { 'item-1': true })).toBe(true)
+    expect(buildExpandedAllByKeyMap(itemIds)).toEqual({
+      'item-1': true,
+      'item-2': true,
+      'item-3': true
+    })
+    expect(buildCollapsedAllByKeyMap()).toEqual({})
+
+    // Partially collapsed repos: one collapsed, one open
+    const repoSlugs = ['repo-a', 'repo-b']
+    expect(hasAnyExpandedInCollapsedMap(repoSlugs, { 'repo-a': true })).toBe(true)
+    expect(buildExpandedAllInCollapsedMap()).toEqual({})
+    expect(buildCollapsedAllInCollapsedMap(repoSlugs)).toEqual({
+      'repo-a': true,
+      'repo-b': true
+    })
   })
 })

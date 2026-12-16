@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useRef, useState } from 'react'
 import {
   AlertTriangle,
   Check,
@@ -31,17 +31,14 @@ import { CollapseExpandAllButton } from './CollapseExpandAllButton'
 import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
 import {
   GroupedAssetSection,
-  type GroupedSectionCollapseHandle,
-  type GroupedSectionCollapseState
+  type GroupedSectionCollapseHandle
 } from './GroupedAssetSection'
 import {
   buildCollapsedAllByKeyMap,
   buildCollapsedAllInCollapsedMap,
   buildExpandedAllByKeyMap,
   buildExpandedAllInCollapsedMap,
-  computeCollapseAllSummary,
-  hasAnyExpandedByKey,
-  hasAnyExpandedInCollapsedMap
+  hasAnyCollapsible
 } from '../utils/collapseState'
 
 interface PluginsViewProps {
@@ -220,13 +217,6 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
   const [subTab, setSubTab] = useState<'central' | 'repos' | 'discovered'>('central')
   const createGroupRef = useRef<(() => void) | null>(null)
   const collapseGroupsRef = useRef<GroupedSectionCollapseHandle | null>(null)
-  const [groupsAnyExpanded, setGroupsAnyExpanded] = useState(false)
-  const handleGroupsCollapseStateChange = useCallback(
-    (state: GroupedSectionCollapseState) => {
-      setGroupsAnyExpanded(state.anyExpanded)
-    },
-    []
-  )
   const [repoUrl, setRepoUrl] = useState('')
   const [cloning, setCloning] = useState(false)
   const [repoStage, setRepoStage] = useState<
@@ -260,39 +250,28 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
 
   const allPluginIds = allCentralPlugins.map((p) => p.id)
   const repoSlugs = pluginRepos.map((r) => r.slug)
-  const collapseSummary =
+  const hasCollapsible =
     subTab === 'central' && allCentralPlugins.length > 0
-      ? computeCollapseAllSummary([
-          { count: groupsConfig.groups.length, anyExpanded: groupsAnyExpanded },
-          {
-            count: allPluginIds.length,
-            anyExpanded: hasAnyExpandedByKey(allPluginIds, expandedPlugins)
-          }
-        ])
+      ? hasAnyCollapsible([groupsConfig.groups.length, allPluginIds.length])
       : subTab === 'repos'
-        ? computeCollapseAllSummary([
-            {
-              count: repoSlugs.length,
-              anyExpanded: hasAnyExpandedInCollapsedMap(repoSlugs, collapsedRepos)
-            }
-          ])
-        : { hasCollapsible: false, anyExpanded: false }
+        ? hasAnyCollapsible([repoSlugs.length])
+        : false
 
-  const handleToggleCollapseAll = (): void => {
+  const handleExpandAll = (): void => {
     if (subTab === 'central') {
-      if (collapseSummary.anyExpanded) {
-        collapseGroupsRef.current?.collapseAll()
-        setExpandedPlugins(buildCollapsedAllByKeyMap())
-      } else {
-        collapseGroupsRef.current?.expandAll()
-        setExpandedPlugins(buildExpandedAllByKeyMap(allPluginIds))
-      }
+      collapseGroupsRef.current?.expandAll()
+      setExpandedPlugins(buildExpandedAllByKeyMap(allPluginIds))
     } else if (subTab === 'repos') {
-      if (collapseSummary.anyExpanded) {
-        setCollapsedRepos(buildCollapsedAllInCollapsedMap(repoSlugs))
-      } else {
-        setCollapsedRepos(buildExpandedAllInCollapsedMap())
-      }
+      setCollapsedRepos(buildExpandedAllInCollapsedMap())
+    }
+  }
+
+  const handleCollapseAll = (): void => {
+    if (subTab === 'central') {
+      collapseGroupsRef.current?.collapseAll()
+      setExpandedPlugins(buildCollapsedAllByKeyMap())
+    } else if (subTab === 'repos') {
+      setCollapsedRepos(buildCollapsedAllInCollapsedMap(repoSlugs))
     }
   }
 
@@ -410,10 +389,10 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
           </button>
         </div>
         <div className="flex items-center gap-2">
-          {collapseSummary.hasCollapsible && (
+          {hasCollapsible && (
             <CollapseExpandAllButton
-              anyExpanded={collapseSummary.anyExpanded}
-              onToggle={handleToggleCollapseAll}
+              onExpandAll={handleExpandAll}
+              onCollapseAll={handleCollapseAll}
             />
           )}
           <ViewDensityToggle value={density} onChange={onDensityChange} />
@@ -449,7 +428,6 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
               onChangeConfig={onChangeGroups}
               createTriggerRef={createGroupRef}
               collapseControlRef={collapseGroupsRef}
-              onGroupsCollapseStateChange={handleGroupsCollapseStateChange}
               renderItem={(plugin, { moveControl, dragProps }) => {
                 const pluginConflicts = conflictsByPluginId.get(plugin.id.toLowerCase()) ?? []
                 const needsConfig = (plugin.harnessStates ?? []).filter(
