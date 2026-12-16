@@ -82,7 +82,7 @@ export const RefreshCwIcon: React.FC<AnimatedIconProps> = ({
   return (
     <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
       <motion.g
-        style={{ originX: '12px', originY: '12px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '12px 12px' }}
         animate={animate ? { rotate: 360 } : { rotate: isActive ? 180 : 0 }}
         transition={
           animate
@@ -109,7 +109,7 @@ export const SettingsIcon: React.FC<AnimatedIconProps> = ({
   return (
     <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
       <motion.g
-        style={{ originX: '12px', originY: '12px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '12px 12px' }}
         animate={{ rotate: isActive ? 90 : 0 }}
         transition={SPRING}
       >
@@ -132,7 +132,7 @@ export const FolderOpenIcon: React.FC<AnimatedIconProps> = ({
       <path d="M6 14l1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />
       <motion.path
         d="M6 14l1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4"
-        style={{ originX: '4px', originY: '20px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '4px 20px' }}
         animate={{ skewX: isActive ? -6 : 0, scaleY: isActive ? 0.94 : 1 }}
         transition={SPRING}
       />
@@ -169,7 +169,7 @@ export const FolderPlusIcon: React.FC<AnimatedIconProps> = ({
     <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
       <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
       <motion.g
-        style={{ originX: '12px', originY: '13px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '12px 13px' }}
         animate={{ rotate: isActive ? 90 : 0, scale: isActive ? 1.15 : 1 }}
         transition={SPRING}
       >
@@ -191,7 +191,7 @@ export const FolderIcon: React.FC<AnimatedIconProps> = ({
     <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
       <motion.path
         d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
-        style={{ originX: '12px', originY: '12px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '12px 12px' }}
         animate={{ y: isActive ? -1 : 0, scale: isActive ? 1.05 : 1 }}
         transition={SPRING}
       />
@@ -209,7 +209,7 @@ export const PlusIcon: React.FC<AnimatedIconProps> = ({
   return (
     <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
       <motion.g
-        style={{ originX: '12px', originY: '12px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '12px 12px' }}
         animate={{ rotate: isActive ? 90 : 0, scale: isActive ? 1.08 : 1 }}
         transition={SPRING}
       >
@@ -230,7 +230,7 @@ export const TrashIcon: React.FC<AnimatedIconProps> = ({
   return (
     <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
       <motion.g
-        style={{ originX: '6px', originY: '6px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '6px 6px' }}
         animate={{ rotate: isActive ? -14 : 0, y: isActive ? -1.2 : 0 }}
         transition={SPRING}
       >
@@ -254,7 +254,7 @@ export const PencilIcon: React.FC<AnimatedIconProps> = ({
   return (
     <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
       <motion.g
-        style={{ originX: '4px', originY: '20px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '4px 20px' }}
         animate={{ rotate: isActive ? [0, -10, 6, 0] : 0 }}
         transition={{ duration: 0.4, ease: 'easeInOut' }}
       >
@@ -276,7 +276,7 @@ export const CheckIcon: React.FC<AnimatedIconProps> = ({
     <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
       <motion.path
         d="M20 6 9 17l-5-5"
-        style={{ originX: '12px', originY: '12px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '12px 12px' }}
         animate={{ scale: isActive ? [0.92, 1.15, 1] : 1 }}
         transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
       />
@@ -293,14 +293,24 @@ export const XIcon: React.FC<AnimatedIconProps> = ({
   const { isActive, handlers } = useActiveState(animate)
   return (
     <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
-      <motion.g
-        style={{ originX: '12px', originY: '12px' }}
-        animate={{ rotate: isActive ? 90 : 0 }}
-        transition={SPRING}
-      >
-        <path d="M18 6 6 18" />
-        <path d="m6 6 12 12" />
-      </motion.g>
+      <motion.path
+        d="M18 6 6 18"
+        initial={false}
+        animate={{
+          pathLength: isActive ? [1, 0, 1] : 1,
+          opacity: isActive ? [1, 0.35, 1] : 1
+        }}
+        transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+      />
+      <motion.path
+        d="m6 6 12 12"
+        initial={false}
+        animate={{
+          pathLength: isActive ? [1, 0, 1] : 1,
+          opacity: isActive ? [1, 0.35, 1] : 1
+        }}
+        transition={{ duration: 0.42, delay: isActive ? 0.1 : 0, ease: [0.22, 1, 0.36, 1] }}
+      />
     </IconSvg>
   )
 }
@@ -405,7 +415,7 @@ export const EyeIcon: React.FC<AnimatedIconProps> = ({
         cx="12"
         cy="12"
         r="3"
-        style={{ originX: '12px', originY: '12px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '12px 12px' }}
         animate={{ scale: isActive ? [1, 0.7, 1.15, 1] : 1 }}
         transition={{ duration: 0.35 }}
       />
@@ -464,7 +474,7 @@ export const ShieldOffIcon: React.FC<AnimatedIconProps> = ({
   return (
     <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
       <motion.g
-        style={{ originX: '12px', originY: '12px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '12px 12px' }}
         animate={{ rotate: isActive ? [0, -6, 6, 0] : 0 }}
         transition={{ duration: 0.36 }}
       >
@@ -486,7 +496,7 @@ export const AlertTriangleIcon: React.FC<AnimatedIconProps> = ({
   return (
     <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
       <motion.g
-        style={{ originX: '12px', originY: '14px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '12px 14px' }}
         animate={{ rotate: isActive ? [0, -6, 6, -3, 0] : 0 }}
         transition={{ duration: 0.42 }}
       >
@@ -510,7 +520,7 @@ export const CheckCircleIcon: React.FC<AnimatedIconProps> = ({
       <circle cx="12" cy="12" r="10" />
       <motion.path
         d="m9 12 2 2 4-4"
-        style={{ originX: '12px', originY: '12px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '12px 12px' }}
         animate={{ scale: isActive ? [0.9, 1.18, 1] : 1 }}
         transition={SMOOTH}
       />
@@ -583,7 +593,7 @@ export const CpuIcon: React.FC<AnimatedIconProps> = ({
         x="9"
         y="9"
         rx="1"
-        style={{ originX: '12px', originY: '12px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '12px 12px' }}
         animate={{ scale: isActive ? 1.18 : 1 }}
         transition={SPRING}
       />
@@ -611,7 +621,7 @@ export const BookOpenIcon: React.FC<AnimatedIconProps> = ({
       <path d="M12 7v14" />
       <motion.path
         d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"
-        style={{ originX: '12px', originY: '14px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '12px 14px' }}
         animate={{ scaleX: isActive ? 1.06 : 1, y: isActive ? -0.8 : 0 }}
         transition={SPRING}
       />
@@ -661,7 +671,7 @@ export const BotIcon: React.FC<AnimatedIconProps> = ({
       <path d="M2 14h2" />
       <path d="M20 14h2" />
       <motion.g
-        style={{ originX: '12px', originY: '14px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '12px 14px' }}
         animate={{ scaleY: isActive ? [1, 0.3, 1] : 1 }}
         transition={{ duration: 0.3 }}
       >
@@ -705,7 +715,7 @@ export const PuzzleIcon: React.FC<AnimatedIconProps> = ({
     <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
       <motion.path
         d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"
-        style={{ originX: '12px', originY: '12px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '12px 12px' }}
         animate={{ rotate: isActive ? 10 : 0 }}
         transition={SPRING}
       />
@@ -747,7 +757,7 @@ export const SearchIcon: React.FC<AnimatedIconProps> = ({
   return (
     <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
       <motion.g
-        style={{ originX: '11px', originY: '11px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '11px 11px' }}
         animate={{ scale: isActive ? 1.08 : 1, rotate: isActive ? -8 : 0 }}
         transition={SPRING}
       >
@@ -768,7 +778,7 @@ export const RotateCcwIcon: React.FC<AnimatedIconProps> = ({
   return (
     <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
       <motion.g
-        style={{ originX: '12px', originY: '12px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '12px 12px' }}
         animate={animate ? { rotate: -360 } : { rotate: isActive ? -55 : 0 }}
         transition={
           animate ? { duration: 0.9, repeat: Infinity, ease: 'linear' } : SPRING
@@ -810,12 +820,12 @@ export const SparklesIcon: React.FC<AnimatedIconProps> = ({
     <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
       <motion.path
         d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"
-        style={{ originX: '12px', originY: '12px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '12px 12px' }}
         animate={{ scale: isActive ? 1.08 : 1, rotate: isActive ? 10 : 0 }}
         transition={SPRING}
       />
       <motion.g
-        style={{ originX: '20px', originY: '5px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '20px 5px' }}
         animate={{ scale: isActive ? [1, 1.35, 1] : 1 }}
         transition={{ duration: 0.4 }}
       >
@@ -823,7 +833,7 @@ export const SparklesIcon: React.FC<AnimatedIconProps> = ({
         <path d="M22 5h-4" />
       </motion.g>
       <motion.g
-        style={{ originX: '4px', originY: '18px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '4px 18px' }}
         animate={{ scale: isActive ? [1, 1.35, 1] : 1 }}
         transition={{ duration: 0.4, delay: 0.08 }}
       >
@@ -947,7 +957,7 @@ export const GitBranchIcon: React.FC<AnimatedIconProps> = ({
         cx="18"
         cy="6"
         r="3"
-        style={{ originX: '18px', originY: '6px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '18px 6px' }}
         animate={{ scale: isActive ? 1.25 : 1 }}
         transition={SPRING}
       />
@@ -967,7 +977,7 @@ export const GlobeIcon: React.FC<AnimatedIconProps> = ({
   return (
     <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
       <motion.g
-        style={{ originX: '12px', originY: '12px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '12px 12px' }}
         animate={{ rotate: isActive ? 18 : 0 }}
         transition={SPRING}
       >
@@ -1140,7 +1150,7 @@ export const InfoIcon: React.FC<AnimatedIconProps> = ({
     <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
       <circle cx="12" cy="12" r="10" />
       <motion.g
-        style={{ originX: '12px', originY: '12px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '12px 12px' }}
         animate={{ scale: isActive ? [1, 1.15, 1] : 1 }}
         transition={SMOOTH}
       >
@@ -1162,11 +1172,12 @@ export const WandIcon: React.FC<AnimatedIconProps> = ({
     <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
       <motion.path
         d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"
-        style={{ originX: '5px', originY: '19px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '5px 19px' }}
         animate={{ rotate: isActive ? -8 : 0 }}
         transition={SPRING}
       />
       <motion.g
+        style={{ transformBox: 'view-box', transformOrigin: '12px 12px' }}
         animate={{ scale: isActive ? [1, 1.3, 1] : 1, opacity: isActive ? [1, 0.7, 1] : 1 }}
         transition={{ duration: 0.35 }}
       >
@@ -1192,7 +1203,7 @@ export const PackageIcon: React.FC<AnimatedIconProps> = ({
   return (
     <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
       <motion.g
-        style={{ originX: '12px', originY: '12px' }}
+        style={{ transformBox: 'view-box', transformOrigin: '12px 12px' }}
         animate={{ y: isActive ? -1.2 : 0 }}
         transition={SPRING}
       >
