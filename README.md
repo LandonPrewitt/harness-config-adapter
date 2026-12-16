@@ -22,7 +22,15 @@ Prerequisites: [Node.js 20+](https://nodejs.org/) and [Git](https://git-scm.com/
    - **Installer:** Run `Harness Config Adapter Setup <version>.exe` to install with Desktop and Start Menu shortcuts.
    - **Portable:** Copy `Harness Config Adapter <version>.exe` anywhere you like and create a shortcut to it (right-click → **Create shortcut** or **Pin to Start / Taskbar**).
 
-*(macOS and Linux packaging instructions will follow this same local-build pattern.)*
+## Install on macOS (Build Your Own `.dmg`)
+
+Prerequisites: [Node.js 20+](https://nodejs.org/) and [Git](https://git-scm.com/).
+
+1. Clone the repo and package a macOS `.dmg`:
+   ```bash
+   git clone https://github.com/LandonPrewitt/harness-config-adapter.git && cd harness-config-adapter && npm install && npm run package:mac
+   ```
+2. Open the generated `release/` folder, mount `Harness Config Adapter-<version>.dmg`, and drag **Harness Config Adapter** into **Applications**.
 
 ---
 
@@ -71,11 +79,15 @@ npm run dev
 
 > **Note (npm install scripts):** If your npm configuration blocks postinstall scripts for `electron`, run `npm install-scripts approve electron` before launching `npm run dev`.
 
-### Building & Publishing a Windows `.exe`
+### Building & Publishing
 
-- **Build locally (creates installer & portable `.exe` in `release/`):**
+- **Build locally for Windows (creates installer & portable `.exe` in `release/`):**
   ```bash
   npm run package:win
+  ```
+- **Build locally for macOS (creates `.dmg` & `.zip` in `release/`):**
+  ```bash
+  npm run package:mac
   ```
 - **Publish an auto-updating GitHub Release (via GitHub Actions):**
   1. Bump `"version"` in `package.json` (e.g. `0.2.0`) and commit.
@@ -84,7 +96,8 @@ npm run dev
      git tag v0.2.0
      git push origin v0.2.0
      ```
-  3. The `.github/workflows/release.yml` workflow builds, tests, packages the Windows `.exe` + `latest.yml` metadata, and publishes the release automatically.
+  3. The `.github/workflows/release.yml` workflow builds, tests, packages both Windows (`.exe` + `latest.yml`) and macOS (`.dmg` + `.zip` + `latest-mac.yml`) artifacts, and publishes the release automatically.
+  4. Signed and notarized macOS auto-updates require configuring Apple Developer secrets (`CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`) in GitHub Actions.
 
 ---
 

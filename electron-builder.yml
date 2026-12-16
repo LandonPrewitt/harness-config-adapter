@@ -22,6 +22,22 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: Harness Config Adapter
+mac:
+  category: public.app-category.developer-tools
+  icon: assets/icon.png
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+dmg:
+  title: ${productName}
 publish:
   provider: github
   owner: LandonPrewitt
