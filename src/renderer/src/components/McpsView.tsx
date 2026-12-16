@@ -1,16 +1,27 @@
 import React, { useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import {
-  Copy,
-  EyeOff,
-  FolderInput,
-  FolderPlus,
-  Link2,
-  Plus,
-  Plug,
-  Sparkles,
-  Trash2,
-  X
-} from 'lucide-react'
+  CopyIcon,
+  EyeOffIcon,
+  FolderInputIcon,
+  FolderPlusIcon,
+  LinkIcon,
+  PencilIcon,
+  PlugIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  SparklesIcon,
+  TrashIcon,
+  XIcon
+} from './icons/AnimatedIcons'
+import {
+  AnimatedModal,
+  FadeSlide,
+  IconButton,
+  Select,
+  Tooltip,
+  type SelectOption
+} from './ui'
 import type {
   CanonicalMcpEntry,
   DiscoveredHarnessAsset,
@@ -24,6 +35,12 @@ import {
   type GroupedSectionCollapseHandle
 } from './GroupedAssetSection'
 import { hasAnyCollapsible } from '../utils/collapseState'
+
+const TRANSPORT_OPTIONS: SelectOption[] = [
+  { value: 'stdio', label: 'stdio', description: 'Local command' },
+  { value: 'http', label: 'HTTP', description: 'Streamable HTTP' },
+  { value: 'sse', label: 'SSE', description: 'Server-Sent Events' }
+]
 
 interface McpsViewProps {
   mcps: CanonicalMcpEntry[]
@@ -130,13 +147,7 @@ export const McpsView: React.FC<McpsViewProps> = ({
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-white">MCP Servers</h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Define MCP servers once in your canonical registry; per-harness adapters translate them
-            into JSON, JSONC, TOML, or YAML without disturbing other settings.
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold text-white">MCP Servers</h1>
         <div className="flex items-center gap-2">
           {hasCollapsible && (
             <CollapseExpandAllButton
@@ -145,21 +156,22 @@ export const McpsView: React.FC<McpsViewProps> = ({
             />
           )}
           <ViewDensityToggle value={density} onChange={onDensityChange} />
-          <button
-            type="button"
+          <IconButton
+            variant="subtle"
+            size="md"
+            tooltip="New group"
             onClick={() => createGroupRef.current?.()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer"
           >
-            <FolderPlus className="w-3.5 h-3.5 text-indigo-400" />
-            New Group
-          </button>
-          <button
+            <FolderPlusIcon size={15} className="text-indigo-400" />
+          </IconButton>
+          <IconButton
+            variant="primary"
+            size="md"
+            tooltip="Add MCP server"
             onClick={openNew}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
-            Add MCP Server
-          </button>
+            <PlusIcon size={15} />
+          </IconButton>
         </div>
       </div>
 
@@ -178,7 +190,7 @@ export const McpsView: React.FC<McpsViewProps> = ({
             return (
               <div
                 {...dragProps}
-                className={`px-3.5 py-2 flex items-center justify-between gap-3 ${
+                className={`px-3.5 py-2 flex items-center justify-between gap-3 transition-opacity ${
                   server.enabled ? '' : 'opacity-60 hover:opacity-90'
                 }`}
               >
@@ -195,35 +207,43 @@ export const McpsView: React.FC<McpsViewProps> = ({
                       : server.url}
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
                   {moveControl}
-                  <button
+                  <IconButton
+                    size="xs"
+                    tooltip="Edit MCP server"
                     onClick={() => openEdit(server)}
-                    className="px-2 py-1 rounded text-[11px] text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
                   >
-                    Edit
-                  </button>
-                  <button
+                    <PencilIcon size={13} />
+                  </IconButton>
+                  <IconButton
+                    size="xs"
+                    variant="danger"
+                    tooltip="Delete MCP server"
                     onClick={() => void onDeleteMcp(server.id)}
-                    className="p-1 rounded text-slate-400 hover:text-rose-300 hover:bg-rose-500/15 cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={server.enabled}
-                    onClick={() => void onSaveMcp({ ...server, enabled: !server.enabled })}
-                    className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer ml-1 ${
-                      server.enabled ? 'bg-indigo-500' : 'bg-slate-700'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                        server.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                    <TrashIcon size={14} />
+                  </IconButton>
+                  <Tooltip content={server.enabled ? 'Disable server' : 'Enable server'}>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={server.enabled}
+                      aria-label={`Toggle ${server.id}`}
+                      onClick={() => void onSaveMcp({ ...server, enabled: !server.enabled })}
+                      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer ml-1 ${
+                        server.enabled ? 'bg-indigo-500' : 'bg-slate-700'
                       }`}
-                    />
-                  </button>
+                    >
+                      <motion.span
+                        layout
+                        transition={{ type: 'spring', stiffness: 500, damping: 32 }}
+                        className={`inline-block h-3.5 w-3.5 rounded-full bg-white ${
+                          server.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </Tooltip>
                 </div>
               </div>
             )
@@ -266,35 +286,43 @@ export const McpsView: React.FC<McpsViewProps> = ({
                 )}
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
                 {moveControl}
-                <button
+                <IconButton
+                  size="sm"
+                  tooltip="Edit MCP server"
                   onClick={() => openEdit(server)}
-                  className="px-2.5 py-1.5 rounded-lg text-xs text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
                 >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={server.enabled}
-                  onClick={() => void onSaveMcp({ ...server, enabled: !server.enabled })}
-                  className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer ${
-                    server.enabled ? 'bg-indigo-500' : 'bg-slate-700'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                      server.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                  <PencilIcon size={14} />
+                </IconButton>
+                <Tooltip content={server.enabled ? 'Disable server' : 'Enable server'}>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={server.enabled}
+                    aria-label={`Toggle ${server.id}`}
+                    onClick={() => void onSaveMcp({ ...server, enabled: !server.enabled })}
+                    className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer mx-0.5 ${
+                      server.enabled ? 'bg-indigo-500' : 'bg-slate-700'
                     }`}
-                  />
-                </button>
-                <button
+                  >
+                    <motion.span
+                      layout
+                      transition={{ type: 'spring', stiffness: 500, damping: 32 }}
+                      className={`inline-block h-3.5 w-3.5 rounded-full bg-white ${
+                        server.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </Tooltip>
+                <IconButton
+                  size="sm"
+                  variant="danger"
+                  tooltip="Delete MCP server"
                   onClick={() => void onDeleteMcp(server.id)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/15 cursor-pointer"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                  <TrashIcon size={14} />
+                </IconButton>
               </div>
             </div>
           )
@@ -303,226 +331,239 @@ export const McpsView: React.FC<McpsViewProps> = ({
 
       {sortedMcps.length === 0 && groupsConfig.groups.length === 0 && (
         <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
-          <Plug className="w-8 h-8 text-slate-600 mx-auto" />
-          <div className="text-sm font-medium text-slate-200">No MCP servers configured yet</div>
-          <p className="text-xs text-slate-400 max-w-md mx-auto">
-            Add your first stdio or HTTP/SSE MCP server here to manage it centrally in{' '}
-            <span className="font-mono text-slate-300">mcps.json</span> across all enabled harnesses.
-          </p>
+          <PlugIcon size={32} className="text-slate-600 mx-auto" />
+          <div className="text-sm font-medium text-slate-300">No MCP servers yet</div>
         </div>
       )}
 
-      {visibleDiscovered.length > 0 && (
-        <div className="space-y-3 pt-2">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-indigo-400" />
-            <h2 className="text-sm font-semibold text-white">
-              Found in Harnesses ({visibleDiscovered.length})
-            </h2>
-          </div>
-          <div className="space-y-2.5">
-            {visibleDiscovered.map((asset) => (
-              <div
-                key={asset.id}
-                className="rounded-xl border border-indigo-500/25 bg-[#101522] p-4 flex flex-wrap items-center justify-between gap-4"
-              >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-semibold text-white">{asset.displayName}</span>
-                    {asset.isBuiltIn ? (
-                      <BuiltInBadge harnessName={asset.harnessName} />
-                    ) : (
-                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
-                        {asset.harnessName}
-                      </span>
-                    )}
-                    {asset.alreadyInCentral && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                        <Copy className="w-3 h-3" />
-                        Duplicate of Central
-                      </span>
-                    )}
-                    {asset.duplicateHarnesses && asset.duplicateHarnesses.length > 0 && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                        <Copy className="w-3 h-3" />
-                        Also in {asset.duplicateHarnesses.join(', ')}
-                      </span>
-                    )}
+      <AnimatePresence>
+        {visibleDiscovered.length > 0 && (
+          <FadeSlide key="discovered-mcps" className="space-y-3 pt-2">
+            <div className="flex items-center gap-2">
+              <SparklesIcon size={16} className="text-indigo-400" />
+              <h2 className="text-sm font-semibold text-white">
+                Found in Harnesses ({visibleDiscovered.length})
+              </h2>
+            </div>
+            <div className="space-y-2.5">
+              {visibleDiscovered.map((asset) => (
+                <div
+                  key={asset.id}
+                  className="rounded-xl border border-indigo-500/25 bg-[#101522] p-4 flex flex-wrap items-center justify-between gap-4"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-semibold text-white">{asset.displayName}</span>
+                      {asset.isBuiltIn ? (
+                        <BuiltInBadge harnessName={asset.harnessName} />
+                      ) : (
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
+                          {asset.harnessName}
+                        </span>
+                      )}
+                      {asset.alreadyInCentral && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                          <CopyIcon size={12} />
+                          Duplicate of Central
+                        </span>
+                      )}
+                      {asset.duplicateHarnesses && asset.duplicateHarnesses.length > 0 && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                          <CopyIcon size={12} />
+                          Also in {asset.duplicateHarnesses.join(', ')}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs font-mono text-slate-400 truncate">
+                      {asset.detail || asset.description}
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500 truncate">
+                      {asset.sourcePath}
+                    </div>
                   </div>
-                  <div className="text-xs font-mono text-slate-400 truncate">
-                    {asset.detail || asset.description}
-                  </div>
-                  <div className="text-[11px] font-mono text-slate-500 truncate">
-                    {asset.sourcePath}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <IconButton
+                      size="md"
+                      tooltip="Ignore (keep local)"
+                      onClick={() => void onSetDiscoveredIgnored(asset.id, true)}
+                    >
+                      <EyeOffIcon size={15} />
+                    </IconButton>
+                    {asset.canReplace && (
+                      <IconButton
+                        size="md"
+                        variant="subtle"
+                        disabled={replacingId === asset.id}
+                        tooltip={replacingId === asset.id ? 'Replacing…' : 'Replace with central'}
+                        className="border-cyan-500/30 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25 hover:border-cyan-400/40"
+                        onClick={async () => {
+                          setReplacingId(asset.id)
+                          try {
+                            await onReplaceDuplicate(asset.id)
+                          } finally {
+                            setReplacingId(null)
+                          }
+                        }}
+                      >
+                        {replacingId === asset.id ? (
+                          <RefreshCwIcon size={15} animate />
+                        ) : (
+                          <LinkIcon size={15} />
+                        )}
+                      </IconButton>
+                    )}
+                    {asset.canImport && (
+                      <IconButton
+                        size="md"
+                        variant="primary"
+                        disabled={importingId === asset.id}
+                        tooltip={importingId === asset.id ? 'Importing…' : 'Import to central'}
+                        onClick={async () => {
+                          setImportingId(asset.id)
+                          try {
+                            await onImportDiscovered(asset.id)
+                          } finally {
+                            setImportingId(null)
+                          }
+                        }}
+                      >
+                        {importingId === asset.id ? (
+                          <RefreshCwIcon size={15} animate />
+                        ) : (
+                          <FolderInputIcon size={15} />
+                        )}
+                      </IconButton>
+                    )}
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={() => void onSetDiscoveredIgnored(asset.id, true)}
-                    title="Ignore (keep local in this harness)"
-                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-800 cursor-pointer"
-                  >
-                    <EyeOff className="w-3.5 h-3.5" />
-                    Ignore
-                  </button>
-                  {asset.canReplace && (
-                    <button
-                      disabled={replacingId === asset.id}
-                      onClick={async () => {
-                        setReplacingId(asset.id)
-                        try {
-                          await onReplaceDuplicate(asset.id)
-                        } finally {
-                          setReplacingId(null)
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/30 transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      <Link2 className="w-3.5 h-3.5" />
-                      {replacingId === asset.id ? 'Replacing...' : 'Replace'}
-                    </button>
-                  )}
-                  {asset.canImport && (
-                    <button
-                      disabled={importingId === asset.id}
-                      onClick={async () => {
-                        setImportingId(asset.id)
-                        try {
-                          await onImportDiscovered(asset.id)
-                        } finally {
-                          setImportingId(null)
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      <FolderInput className="w-3.5 h-3.5" />
-                      {importingId === asset.id ? 'Importing...' : 'Import to Central'}
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+              ))}
+            </div>
+          </FadeSlide>
+        )}
+      </AnimatePresence>
 
       <HiddenDiscoveredDrawer
         items={hiddenDiscovered}
-        onRestore={(id) => onSetDiscoveredIgnored(id, false)}
-        onImport={(id) => onImportDiscovered(id)}
+        onRestore={(itemId) => onSetDiscoveredIgnored(itemId, false)}
+        onImport={(itemId) => onImportDiscovered(itemId)}
       />
 
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <form
-            onSubmit={(e) => void handleSubmit(e)}
-            className="w-full max-w-lg rounded-2xl border border-slate-800 bg-[#111622] shadow-2xl overflow-hidden"
-          >
-            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-[#0e121c]">
-              <h3 className="text-sm font-semibold text-white">Configure MCP Server</h3>
-              <button
-                type="button"
-                onClick={() => setShowModal(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">Server ID</label>
-                  <input
-                    required
-                    value={id}
-                    onChange={(e) => setId(e.target.value)}
-                    placeholder="e.g. github"
-                    className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">Transport</label>
-                  <select
-                    value={transport}
-                    onChange={(e) => setTransport(e.target.value as 'stdio' | 'http' | 'sse')}
-                    className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
-                  >
-                    <option value="stdio">stdio (local command)</option>
-                    <option value="http">HTTP (streamable)</option>
-                    <option value="sse">SSE</option>
-                  </select>
-                </div>
+      <AnimatedModal
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        maxWidthClass="max-w-lg"
+        ariaLabel="Configure MCP Server"
+      >
+        <form
+          onSubmit={(e) => void handleSubmit(e)}
+          className="rounded-2xl border border-slate-800 bg-[#111622] shadow-2xl overflow-hidden"
+        >
+          <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-[#0e121c]">
+            <h3 className="text-sm font-semibold text-white">Configure MCP Server</h3>
+            <IconButton
+              size="xs"
+              tooltip="Close"
+              onClick={() => setShowModal(false)}
+            >
+              <XIcon size={16} />
+            </IconButton>
+          </div>
+          <div className="p-5 space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">Server ID</label>
+                <input
+                  required
+                  value={id}
+                  onChange={(e) => setId(e.target.value)}
+                  placeholder="github"
+                  className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+                />
               </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">Transport</label>
+                <Select
+                  options={TRANSPORT_OPTIONS}
+                  value={transport}
+                  onChange={(v) => setTransport(v as 'stdio' | 'http' | 'sse')}
+                  ariaLabel="Transport"
+                  className="w-full py-2"
+                />
+              </div>
+            </div>
 
+            <AnimatePresence mode="wait">
               {transport === 'stdio' ? (
-                <>
+                <FadeSlide key="stdio" duration={0.16} distance={4} className="space-y-4">
                   <div>
                     <label className="block text-xs font-medium text-slate-300 mb-1.5">Command</label>
                     <input
                       required
                       value={command}
                       onChange={(e) => setCommand(e.target.value)}
-                      placeholder="e.g. npx"
-                      className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500"
+                      placeholder="npx"
+                      className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                      Arguments <span className="text-slate-500">(space-separated)</span>
+                      Arguments
                     </label>
                     <input
                       value={argsText}
                       onChange={(e) => setArgsText(e.target.value)}
                       placeholder="-y @modelcontextprotocol/server-github"
-                      className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500"
+                      className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
                     />
                   </div>
-                </>
+                </FadeSlide>
               ) : (
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">Server URL</label>
-                  <input
-                    required
-                    type="url"
-                    value={url}
-                    onChange={(e) => setUrl(e.target.value)}
-                    placeholder="https://mcp.example.com/sse"
-                    className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
+                <FadeSlide key="remote" duration={0.16} distance={4}>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1.5">Server URL</label>
+                    <input
+                      required
+                      type="url"
+                      value={url}
+                      onChange={(e) => setUrl(e.target.value)}
+                      placeholder="https://mcp.example.com/sse"
+                      className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+                    />
+                  </div>
+                </FadeSlide>
               )}
+            </AnimatePresence>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Environment Variables <span className="text-slate-500">(KEY=VALUE per line)</span>
-                </label>
-                <textarea
-                  rows={3}
-                  value={envText}
-                  onChange={(e) => setEnvText(e.target.value)}
-                  placeholder="GITHUB_TOKEN=ghp_..."
-                  className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                Environment <span className="text-slate-500">(KEY=VALUE)</span>
+              </label>
+              <textarea
+                rows={3}
+                value={envText}
+                onChange={(e) => setEnvText(e.target.value)}
+                placeholder="GITHUB_TOKEN=ghp_..."
+                className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
             </div>
-            <div className="px-5 py-3.5 border-t border-slate-800 bg-[#0e121c] flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowModal(false)}
-                className="px-3.5 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white cursor-pointer"
-              >
-                Save MCP Server
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+          </div>
+          <div className="px-5 py-3.5 border-t border-slate-800 bg-[#0e121c] flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowModal(false)}
+              className="px-3.5 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer"
+            >
+              Save
+            </button>
+          </div>
+        </form>
+      </AnimatedModal>
     </div>
   )
 }

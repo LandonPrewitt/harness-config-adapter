@@ -1,16 +1,17 @@
 import React, { useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import {
-  AlertCircle,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Download,
-  ExternalLink,
-  FolderOpen,
-  RefreshCw,
-  RotateCcw,
-  Sparkles
-} from 'lucide-react'
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  ChevronRightIcon,
+  DownloadIcon,
+  ExternalLinkIcon,
+  FolderOpenIcon,
+  RefreshCwIcon,
+  RotateCcwIcon,
+  SparklesIcon
+} from './icons/AnimatedIcons'
+import { Collapsible, FadeSlide, IconButton, Tooltip } from './ui'
 import type { AppSettings, AppUpdateState } from '@shared/ipc'
 
 const COMPATIBILITY_LEDGER: Array<{
@@ -60,174 +61,181 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenOnboarding
 }) => {
   const [ledgerOpen, setLedgerOpen] = useState(false)
+
   return (
-    <div className="space-y-6 max-w-2xl">
-      <div>
-        <h1 className="text-xl font-semibold text-white">Settings</h1>
-        <p className="text-xs text-slate-400 mt-0.5">
-          Configure your centralized storage root and onboarding preferences.
-        </p>
-      </div>
+    <div className="space-y-5 max-w-2xl">
+      <h1 className="text-xl font-semibold text-white">Settings</h1>
 
       {/* App Updates */}
       {updateState && (
         <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-5 space-y-3.5">
-          <div className="flex items-start justify-between gap-4">
-            <div>
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5">
               <h2 className="text-sm font-semibold text-white">App Updates</h2>
-              <p className="text-xs text-slate-400 mt-1">
-                Checks GitHub Releases and updates your packaged Windows app automatically.
-              </p>
+              <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 shrink-0">
+                v{updateState.currentVersion}
+                {updateState.isPackaged ? '' : ' · dev'}
+              </span>
             </div>
-            <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 shrink-0">
-              v{updateState.currentVersion}
-              {updateState.isPackaged ? '' : ' · dev'}
-            </span>
+
+            <div className="flex items-center gap-1.5">
+              {updateState.status === 'available' ? (
+                <IconButton
+                  variant="primary"
+                  size="md"
+                  tooltip={`Download v${updateState.availableVersion}`}
+                  onClick={() => void onDownloadUpdate()}
+                >
+                  <DownloadIcon size={15} />
+                </IconButton>
+              ) : updateState.status === 'downloaded' ? (
+                <IconButton
+                  variant="success"
+                  size="md"
+                  tooltip={`Restart & install v${updateState.availableVersion}`}
+                  className="border-emerald-500/35 bg-emerald-500/20"
+                  onClick={() => void onInstallUpdate()}
+                >
+                  <RefreshCwIcon size={15} />
+                </IconButton>
+              ) : (
+                <IconButton
+                  variant="subtle"
+                  size="md"
+                  disabled={
+                    !updateState.isPackaged ||
+                    updateState.status === 'checking' ||
+                    updateState.status === 'downloading'
+                  }
+                  tooltip={
+                    updateState.status === 'checking'
+                      ? 'Checking…'
+                      : updateState.status === 'downloading'
+                        ? `Downloading (${updateState.downloadPercent ?? 0}%)…`
+                        : !updateState.isPackaged
+                          ? 'Available in packaged builds'
+                          : 'Check for updates'
+                  }
+                  onClick={() => void onCheckUpdates()}
+                >
+                  <RefreshCwIcon
+                    size={15}
+                    animate={
+                      updateState.status === 'checking' || updateState.status === 'downloading'
+                    }
+                  />
+                </IconButton>
+              )}
+            </div>
           </div>
 
-          {updateState.message && (
-            <div
-              className={`rounded-lg border px-3 py-2 text-xs flex items-center gap-2 ${
-                updateState.status === 'error'
-                  ? 'border-rose-500/30 bg-rose-950/20 text-rose-200'
-                  : updateState.status === 'available' || updateState.status === 'downloaded'
-                    ? 'border-indigo-500/30 bg-indigo-950/25 text-indigo-200'
-                    : updateState.status === 'not-available'
-                      ? 'border-emerald-500/25 bg-emerald-950/20 text-emerald-200'
-                      : 'border-slate-800 bg-[#0b0e14] text-slate-300'
-              }`}
-            >
-              {updateState.status === 'not-available' && (
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              )}
-              {updateState.status === 'error' && (
-                <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-              )}
-              <span>{updateState.message}</span>
-            </div>
-          )}
+          <AnimatePresence>
+            {updateState.message && (
+              <FadeSlide key={updateState.message} duration={0.18}>
+                <div
+                  className={`rounded-lg border px-3 py-2 text-xs flex items-center gap-2 ${
+                    updateState.status === 'error'
+                      ? 'border-rose-500/30 bg-rose-950/20 text-rose-200'
+                      : updateState.status === 'available' || updateState.status === 'downloaded'
+                        ? 'border-indigo-500/30 bg-indigo-950/25 text-indigo-200'
+                        : updateState.status === 'not-available'
+                          ? 'border-emerald-500/25 bg-emerald-950/20 text-emerald-200'
+                          : 'border-slate-800 bg-[#0b0e14] text-slate-300'
+                  }`}
+                >
+                  {updateState.status === 'not-available' && (
+                    <CheckCircleIcon size={14} className="text-emerald-400 shrink-0" />
+                  )}
+                  {updateState.status === 'error' && (
+                    <AlertTriangleIcon size={14} className="text-rose-400 shrink-0" />
+                  )}
+                  <span>{updateState.message}</span>
+                </div>
+              </FadeSlide>
+            )}
+          </AnimatePresence>
 
-          {updateState.status === 'downloading' && (
+          <Collapsible open={updateState.status === 'downloading'}>
             <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
               <div
                 className="h-full bg-indigo-500 transition-all duration-200"
                 style={{ width: `${updateState.downloadPercent ?? 0}%` }}
               />
             </div>
-          )}
-
-          <div className="flex flex-wrap items-center gap-2">
-            {updateState.status === 'available' ? (
-              <button
-                onClick={() => void onDownloadUpdate()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Download v{updateState.availableVersion}
-              </button>
-            ) : updateState.status === 'downloaded' ? (
-              <button
-                onClick={() => void onInstallUpdate()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white transition-colors cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                Restart &amp; Install v{updateState.availableVersion}
-              </button>
-            ) : (
-              <button
-                disabled={
-                  !updateState.isPackaged ||
-                  updateState.status === 'checking' ||
-                  updateState.status === 'downloading'
-                }
-                onClick={() => void onCheckUpdates()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-slate-200 transition-colors cursor-pointer"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${updateState.status === 'checking' ? 'animate-spin' : ''}`}
-                />
-                {updateState.status === 'checking'
-                  ? 'Checking...'
-                  : updateState.status === 'downloading'
-                    ? `Downloading (${updateState.downloadPercent ?? 0}%)...`
-                    : 'Check for Updates'}
-              </button>
-            )}
-          </div>
+          </Collapsible>
         </div>
       )}
 
       {/* Central Directory */}
-      <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-5 space-y-4">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 className="text-sm font-semibold text-white">Central Configuration Directory</h2>
-            <p className="text-xs text-slate-400 mt-1">
-              Defaults to <span className="font-mono text-slate-300">~/.agents</span> (used natively
-              by many harnesses). You can optionally point this to any custom folder, such as a
-              dotfiles directory.
-            </p>
+      <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-5 space-y-3.5">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-sm font-semibold text-white">Central Directory</h2>
+            <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 shrink-0">
+              {settings.isCustomCentralRoot ? 'Custom' : 'Default'}
+            </span>
           </div>
-          <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 shrink-0">
-            {settings.isCustomCentralRoot ? 'Custom' : 'Default'}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <IconButton
+              variant="primary"
+              size="md"
+              tooltip="Change directory"
+              onClick={() => void onPickCentralRoot()}
+            >
+              <FolderOpenIcon size={15} />
+            </IconButton>
+            <IconButton
+              variant="subtle"
+              size="md"
+              tooltip="Open folder"
+              onClick={() => void onOpenCentralRoot()}
+            >
+              <ExternalLinkIcon size={15} />
+            </IconButton>
+            {settings.isCustomCentralRoot && (
+              <IconButton
+                size="md"
+                tooltip="Reset to ~/.agents"
+                onClick={() => void onResetCentralRoot()}
+              >
+                <RotateCcwIcon size={15} />
+              </IconButton>
+            )}
+          </div>
         </div>
 
         <div className="font-mono text-xs text-slate-200 bg-[#0b0e14] border border-slate-800 rounded-lg px-3.5 py-2.5 break-all">
           {settings.centralRoot}
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => void onPickCentralRoot()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer"
-          >
-            <FolderOpen className="w-3.5 h-3.5" />
-            Change Directory
-          </button>
-          <button
-            onClick={() => void onOpenCentralRoot()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors cursor-pointer"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            Open Folder
-          </button>
-          {settings.isCustomCentralRoot && (
-            <button
-              onClick={() => void onResetCentralRoot()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Reset to ~/.agents
-            </button>
-          )}
-        </div>
       </div>
 
       {/* Auto-Sync Behavior */}
       <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-5 flex items-center justify-between gap-4">
-        <div>
-          <h2 className="text-sm font-semibold text-white">Auto-Sync on Toggle</h2>
-          <p className="text-xs text-slate-400 mt-1">
-            Automatically update harness links and configs whenever you toggle a skill, MCP server,
-            or instruction file. Conflicts are always safely skipped.
-          </p>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={settings.autoSyncOnToggle !== false}
-          onClick={() => void onToggleAutoSync(settings.autoSyncOnToggle === false)}
-          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-            settings.autoSyncOnToggle !== false ? 'bg-indigo-500' : 'bg-slate-700'
-          }`}
+        <h2 className="text-sm font-semibold text-white">Auto-Sync on Toggle</h2>
+        <Tooltip
+          content={
+            settings.autoSyncOnToggle !== false ? 'Disable auto-sync' : 'Enable auto-sync'
+          }
         >
-          <span
-            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-              settings.autoSyncOnToggle !== false ? 'translate-x-4.5' : 'translate-x-1'
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.autoSyncOnToggle !== false}
+            aria-label="Auto-Sync on Toggle"
+            onClick={() => void onToggleAutoSync(settings.autoSyncOnToggle === false)}
+            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+              settings.autoSyncOnToggle !== false ? 'bg-indigo-500' : 'bg-slate-700'
             }`}
-          />
-        </button>
+          >
+            <motion.span
+              layout
+              transition={{ type: 'spring', stiffness: 500, damping: 32 }}
+              className={`inline-block h-3.5 w-3.5 rounded-full bg-white ${
+                settings.autoSyncOnToggle !== false ? 'translate-x-4.5' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </Tooltip>
       </div>
 
       {/* Harness Compatibility Ledger */}
@@ -235,70 +243,67 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <button
           type="button"
           onClick={() => setLedgerOpen((prev) => !prev)}
-          className="w-full flex items-center justify-between gap-3 text-left cursor-pointer"
+          className="w-full flex items-center justify-between gap-3 text-left cursor-pointer group"
         >
-          <div>
-            <h2 className="text-sm font-semibold text-white">Harness Compatibility Ledger</h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Verified harness versions, config layouts, and supported asset formats (as of 2026-12).
-            </p>
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-sm font-semibold text-white">Compatibility Ledger</h2>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
+              2026-12
+            </span>
           </div>
-          <span className="text-slate-400 shrink-0">
-            {ledgerOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-          </span>
+          <motion.span
+            animate={{ rotate: ledgerOpen ? 90 : 0 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="text-slate-400 group-hover:text-slate-200 shrink-0 inline-flex"
+          >
+            <ChevronRightIcon size={16} />
+          </motion.span>
         </button>
 
-        <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-amber-100/90">
-          <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-          <span>
-            <strong>Version Disclaimer:</strong> If a harness releases a newer version that changes
-            its config directory, filename, or schema, auto-detection or syncing for that harness
-            may not work correctly until this app is updated. You can always add or override paths
-            via <strong>Harnesses → Add Custom Harness</strong>.
-          </span>
-        </div>
+        <Collapsible open={ledgerOpen}>
+          <div className="space-y-3 pt-1">
+            <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 flex items-center gap-2 text-xs text-amber-100/90">
+              <AlertTriangleIcon size={14} className="text-amber-400 shrink-0" />
+              <span>Override changed harness paths via Harnesses → Custom.</span>
+            </div>
 
-        {ledgerOpen && (
-          <div className="overflow-x-auto rounded-lg border border-slate-800">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#0b0e14] text-slate-400 border-b border-slate-800">
-                <tr>
-                  <th className="px-3 py-2 font-medium">Harness</th>
-                  <th className="px-3 py-2 font-medium">Verified Era / Version</th>
-                  <th className="px-3 py-2 font-medium">Synced Assets</th>
-                  <th className="px-3 py-2 font-medium">MCP Format</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/70">
-                {COMPATIBILITY_LEDGER.map((row) => (
-                  <tr key={row.harness} className="hover:bg-slate-900/40">
-                    <td className="px-3 py-2 font-medium text-slate-100">{row.harness}</td>
-                    <td className="px-3 py-2 font-mono text-[11px] text-slate-400">{row.targetEra}</td>
-                    <td className="px-3 py-2 text-slate-300">{row.supported}</td>
-                    <td className="px-3 py-2 font-mono text-[11px] text-slate-400">{row.mcpFormat}</td>
+            <div className="overflow-x-auto rounded-lg border border-slate-800">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#0b0e14] text-slate-400 border-b border-slate-800">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">Harness</th>
+                    <th className="px-3 py-2 font-medium">Era</th>
+                    <th className="px-3 py-2 font-medium">Assets</th>
+                    <th className="px-3 py-2 font-medium">MCP</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70">
+                  {COMPATIBILITY_LEDGER.map((row) => (
+                    <tr key={row.harness} className="hover:bg-slate-900/40 transition-colors">
+                      <td className="px-3 py-2 font-medium text-slate-100">{row.harness}</td>
+                      <td className="px-3 py-2 font-mono text-[11px] text-slate-400">{row.targetEra}</td>
+                      <td className="px-3 py-2 text-slate-300">{row.supported}</td>
+                      <td className="px-3 py-2 font-mono text-[11px] text-slate-400">{row.mcpFormat}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        )}
+        </Collapsible>
       </div>
 
       {/* Onboarding */}
       <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-5 flex items-center justify-between gap-4">
-        <div>
-          <h2 className="text-sm font-semibold text-white">Guided Setup</h2>
-          <p className="text-xs text-slate-400 mt-1">
-            Re-open the quick setup wizard anytime to review detected harnesses or directory settings.
-          </p>
-        </div>
-        <button
+        <h2 className="text-sm font-semibold text-white">Guided Setup</h2>
+        <IconButton
+          variant="subtle"
+          size="md"
+          tooltip="Run setup wizard"
           onClick={onOpenOnboarding}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 shrink-0 cursor-pointer"
         >
-          <Sparkles className="w-3.5 h-3.5" />
-          Run Setup Wizard
-        </button>
+          <SparklesIcon size={15} className="text-indigo-400" />
+        </IconButton>
       </div>
     </div>
   )
