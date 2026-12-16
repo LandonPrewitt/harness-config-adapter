@@ -1,6 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { AnimatedModal, FadeSlide, IconButton } from './ui'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { parseDocument } from 'yaml'
+import { AnimatedModal, FadeSlide, IconButton, Tooltip } from './ui'
 import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  CopyIcon,
   EyeIcon,
   LayoutGridIcon,
   PencilIcon,
@@ -8,6 +13,12 @@ import {
   SaveIcon,
   XIcon
 } from './icons/AnimatedIcons'
+import {
+  YAML_TOKEN_CLASS,
+  isYamlFileName,
+  tokenizeYaml,
+  type YamlToken
+} from '../utils/yamlHighlight'
 
 interface MarkdownEditorModalProps {
   open?: boolean
@@ -16,12 +27,237 @@ interface MarkdownEditorModalProps {
   saving: boolean
   saveLabel?: string
   isMarkdown?: boolean
+  isYaml?: boolean
   onChange: (next: string) => void
   onSave: () => Promise<void>
   onClose: () => void
 }
 
 type EditorMode = 'preview' | 'split' | 'edit'
+
+interface YamlValidationResult {
+  valid: boolean
+  errorLine: number | null
+  errorMessage: string | null
+}
+
+function validateYaml(content: string): YamlValidationResult {
+  if (!content.trim()) {
+    return { valid: true, errorLine: null, errorMessage: null }
+  }
+  const doc = parseDocument(content)
+  if (doc.errors.length === 0) {
+    return { valid: true, errorLine: null, errorMessage: null }
+  }
+  const first = doc.errors[0]
+  const line = first.linePos?.[0]?.line ?? null
+  const firstLineMsg = first.message.split(/\r?\n/)[0]?.trim() || 'Invalid YAML syntax'
+  return {
+    valid: false,
+    errorLine: line,
+    errorMessage: firstLineMsg
+  }
+}
+
+const YamlTokenLine: React.FC<{ tokens: YamlToken[] }> = ({ tokens }) => {
+  if (tokens.length === 0) {
+    return <>&#8203;</>
+  }
+  return (
+    <>
+      {tokens.map((token, idx) =>
+        token.type === 'whitespace' ? (
+          <React.Fragment key={idx}>{token.text}</React.Fragment>
+        ) : (
+          <span key={idx} className={YAML_TOKEN_CLASS[token.type]}>
+            {token.text}
+          </span>
+        )
+      )}
+    </>
+  )
+}
+
+const YamlHighlightedLines: React.FC<{ content: string }> = ({ content }) => {
+  const tokenized = useMemo(() => tokenizeYaml(content), [content])
+  return (
+    <>
+      {tokenized.map((lineTokens, idx) => (
+        <div key={idx} className="min-h-[1.625em]">
+          <YamlTokenLine tokens={lineTokens} />
+        </div>
+      ))}
+    </>
+  )
+}
+
+interface YamlCodeEditorProps {
+  value: string
+  errorLine: number | null
+  onChange: (next: string) => void
+}
+
+const YamlCodeEditor: React.FC<YamlCodeEditorProps> = ({ value, errorLine, onChange }) => {
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const preRef = useRef<HTMLPreElement | null>(null)
+  const gutterRef = useRef<HTMLDivElement | null>(null)
+
+  const tokenizedLines = useMemo(() => tokenizeYaml(value), [value])
+  const lineCount = tokenizedLines.length
+
+  const syncScroll = (target: HTMLTextAreaElement): void => {
+    if (preRef.current) {
+      preRef.current.scrollTop = target.scrollTop
+      preRef.current.scrollLeft = target.scrollLeft
+    }
+    if (gutterRef.current) {
+      gutterRef.current.scrollTop = target.scrollTop
+    }
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      const el = e.currentTarget
+      const start = el.selectionStart
+      const end = el.selectionEnd
+      const nextValue = value.slice(0, start) + '  ' + value.slice(end)
+      onChange(nextValue)
+      window.requestAnimationFrame(() => {
+        if (textareaRef.current) {
+          textareaRef.current.selectionStart = start + 2
+          textareaRef.current.selectionEnd = start + 2
+        }
+      })
+    }
+  }
+
+  return (
+    <div className="relative flex h-full min-h-0 rounded-lg bg-[#0b0e14] border border-slate-800 focus-within:border-indigo-500 transition-colors overflow-hidden">
+      <div
+        ref={gutterRef}
+        aria-hidden="true"
+        className="select-none overflow-hidden bg-[#090c12] border-r border-slate-800/80 py-3.5 text-right font-mono text-xs leading-[1.625] text-slate-600 shrink-0 min-w-[2.75rem]"
+      >
+        <div className="pb-12">
+          {Array.from({ length: lineCount }, (_, idx) => {
+            const lineNum = idx + 1
+            const isError = errorLine === lineNum
+            return (
+              <div
+                key={lineNum}
+                className={`px-2.5 min-h-[1.625em] ${
+                  isError ? 'bg-rose-500/15 text-rose-400 font-semibold' : ''
+                }`}
+              >
+                {lineNum}
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
+      <div className="relative flex-1 min-w-0 h-full overflow-hidden">
+        <pre
+          ref={preRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre p-3.5 font-mono text-xs leading-[1.625]"
+        >
+          <div className="pb-12 pr-12">
+            {tokenizedLines.map((lineTokens, idx) => {
+              const isError = errorLine === idx + 1
+              return (
+                <div
+                  key={idx}
+                  className={`min-h-[1.625em] ${isError ? 'bg-rose-500/10 -mx-3.5 px-3.5' : ''}`}
+                >
+                  <YamlTokenLine tokens={lineTokens} />
+                </div>
+              )
+            })}
+          </div>
+        </pre>
+
+        <textarea
+          ref={textareaRef}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onScroll={(e) => syncScroll(e.currentTarget)}
+          onKeyDown={handleKeyDown}
+          wrap="off"
+          spellCheck={false}
+          aria-label="YAML editor"
+          className="relative z-10 h-full w-full resize-none overflow-auto whitespace-pre bg-transparent p-3.5 font-mono text-xs leading-[1.625] text-transparent caret-indigo-400 selection:bg-indigo-500/30 focus:outline-none"
+        />
+      </div>
+    </div>
+  )
+}
+
+interface YamlPreviewProps {
+  content: string
+  errorLine: number | null
+}
+
+const YamlPreview: React.FC<YamlPreviewProps> = ({ content, errorLine }) => {
+  const [copied, setCopied] = useState(false)
+  const tokenizedLines = useMemo(() => tokenizeYaml(content), [content])
+
+  const handleCopy = (): void => {
+    void navigator.clipboard.writeText(content).then(() => {
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1600)
+    })
+  }
+
+  return (
+    <div className="relative flex flex-col h-full min-h-0 rounded-lg bg-[#0b0e14] border border-slate-800 overflow-hidden">
+      <div className="absolute top-2.5 right-2.5 z-10">
+        <IconButton
+          tooltip={copied ? 'Copied' : 'Copy YAML'}
+          tooltipSide="left"
+          size="xs"
+          variant="subtle"
+          onClick={handleCopy}
+        >
+          {copied ? <CheckIcon size={13} className="text-emerald-400" /> : <CopyIcon size={13} />}
+        </IconButton>
+      </div>
+
+      {!content.trim() ? (
+        <div className="p-4 text-xs text-slate-500 italic">Nothing to preview.</div>
+      ) : (
+        <div className="flex-1 overflow-auto py-3 font-mono text-xs leading-[1.625]">
+          <div className="min-w-max">
+            {tokenizedLines.map((lineTokens, idx) => {
+              const lineNum = idx + 1
+              const isError = errorLine === lineNum
+              return (
+                <div
+                  key={lineNum}
+                  className={`flex items-start transition-colors ${
+                    isError ? 'bg-rose-500/10' : 'hover:bg-slate-800/35'
+                  }`}
+                >
+                  <span
+                    className={`select-none shrink-0 w-11 pr-3 text-right ${
+                      isError ? 'text-rose-400 font-semibold' : 'text-slate-600'
+                    }`}
+                  >
+                    {lineNum}
+                  </span>
+                  <span className="whitespace-pre pr-12">
+                    <YamlTokenLine tokens={lineTokens} />
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 function splitFrontmatter(raw: string): { frontmatter: string | null; body: string } {
   const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/)
@@ -269,6 +505,8 @@ const MarkdownPreview: React.FC<{ content: string }> = ({ content }) => {
           i++
         }
         i++ // closing fence
+        const isYamlCodeBlock = /^ya?ml$/i.test(lang)
+        const codeContent = codeLines.join('\n')
         out.push(
           <div key={key++} className="rounded-lg border border-slate-800 bg-[#080b10] overflow-hidden">
             {lang && (
@@ -277,7 +515,13 @@ const MarkdownPreview: React.FC<{ content: string }> = ({ content }) => {
               </div>
             )}
             <pre className="p-3 text-xs font-mono text-slate-200 overflow-x-auto leading-relaxed">
-              <code>{codeLines.join('\n')}</code>
+              <code>
+                {isYamlCodeBlock ? (
+                  <YamlHighlightedLines content={codeContent} />
+                ) : (
+                  codeContent
+                )}
+              </code>
             </pre>
           </div>
         )
@@ -370,7 +614,7 @@ const MarkdownPreview: React.FC<{ content: string }> = ({ content }) => {
             Frontmatter
           </div>
           <pre className="p-3 text-[11px] font-mono text-indigo-100/90 overflow-x-auto leading-relaxed">
-            {frontmatter}
+            <YamlHighlightedLines content={frontmatter} />
           </pre>
         </div>
       )}
@@ -390,20 +634,31 @@ export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
   saving,
   saveLabel = 'Save Changes',
   isMarkdown = true,
+  isYaml,
   onChange,
   onSave,
   onClose
 }) => {
+  const effectiveIsYaml = isYaml ?? (!isMarkdown && isYamlFileName(title))
+  const hasModeSwitcher = isMarkdown || effectiveIsYaml
+  const modeStorageKey = effectiveIsYaml ? 'hca:yaml-editor-mode' : 'hca:md-editor-mode'
+
   const [mode, setMode] = useState<EditorMode>(() => {
-    if (!isMarkdown) return 'edit'
-    const saved = window.localStorage.getItem('hca:md-editor-mode')
-    return saved === 'edit' || saved === 'split' || saved === 'preview' ? saved : 'split'
+    if (!hasModeSwitcher) return 'edit'
+    const saved = window.localStorage.getItem(modeStorageKey)
+    if (saved === 'edit' || saved === 'split' || saved === 'preview') return saved
+    return effectiveIsYaml ? 'edit' : 'split'
   })
-  const effectiveMode: EditorMode = isMarkdown ? mode : 'edit'
+  const effectiveMode: EditorMode = hasModeSwitcher ? mode : 'edit'
+
+  const yamlValidation = useMemo<YamlValidationResult | null>(() => {
+    if (!effectiveIsYaml) return null
+    return validateYaml(value)
+  }, [effectiveIsYaml, value])
 
   const handleModeChange = (next: EditorMode): void => {
     setMode(next)
-    window.localStorage.setItem('hca:md-editor-mode', next)
+    window.localStorage.setItem(modeStorageKey, next)
   }
 
   useEffect(() => {
@@ -420,6 +675,14 @@ export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [open, saving, onSave])
 
+  const yamlStatusTooltip = yamlValidation
+    ? yamlValidation.valid
+      ? 'Valid YAML'
+      : yamlValidation.errorLine
+        ? `Line ${yamlValidation.errorLine}: ${yamlValidation.errorMessage}`
+        : yamlValidation.errorMessage || 'Invalid YAML'
+    : null
+
   return (
     <AnimatedModal
       open={open}
@@ -429,10 +692,37 @@ export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
     >
       <div className="h-[84vh] rounded-2xl border border-slate-800 bg-[#111622] shadow-2xl overflow-hidden flex flex-col">
         <div className="px-5 py-3.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-[#0e121c]">
-          <h3 className="text-sm font-semibold text-white font-mono truncate">{title}</h3>
+          <div className="flex items-center gap-2 min-w-0">
+            <h3 className="text-sm font-semibold text-white font-mono truncate">{title}</h3>
+            {effectiveIsYaml && (
+              <>
+                <span className="shrink-0 rounded-md border border-sky-500/25 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-mono font-semibold uppercase tracking-wider text-sky-300">
+                  YAML
+                </span>
+                {yamlValidation && (
+                  <Tooltip content={yamlStatusTooltip} side="bottom">
+                    <span
+                      className={`inline-flex items-center justify-center rounded-md p-0.5 ${
+                        yamlValidation.valid
+                          ? 'text-emerald-400'
+                          : 'text-amber-400 bg-amber-500/10'
+                      }`}
+                      aria-label={yamlValidation.valid ? 'Valid YAML' : 'Invalid YAML'}
+                    >
+                      {yamlValidation.valid ? (
+                        <CheckCircleIcon size={14} />
+                      ) : (
+                        <AlertTriangleIcon size={14} />
+                      )}
+                    </span>
+                  </Tooltip>
+                )}
+              </>
+            )}
+          </div>
 
           <div className="flex items-center gap-2">
-            {isMarkdown && (
+            {hasModeSwitcher && (
               <div
                 role="group"
                 aria-label="Editor mode"
@@ -482,17 +772,27 @@ export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
             effectiveMode === 'split' ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'
           }`}
         >
-          {(effectiveMode === 'edit' || effectiveMode === 'split') && (
-            <textarea
-              value={value}
-              onChange={(e) => onChange(e.target.value)}
-              spellCheck={false}
-              className="w-full h-full resize-none rounded-lg bg-[#0b0e14] border border-slate-800 p-3.5 text-xs font-mono text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500 transition-colors"
-            />
-          )}
-          {(effectiveMode === 'preview' || effectiveMode === 'split') && (
-            <MarkdownPreview content={value} />
-          )}
+          {(effectiveMode === 'edit' || effectiveMode === 'split') &&
+            (effectiveIsYaml ? (
+              <YamlCodeEditor
+                value={value}
+                errorLine={yamlValidation?.errorLine ?? null}
+                onChange={onChange}
+              />
+            ) : (
+              <textarea
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                spellCheck={false}
+                className="w-full h-full resize-none rounded-lg bg-[#0b0e14] border border-slate-800 p-3.5 text-xs font-mono text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500 transition-colors"
+              />
+            ))}
+          {(effectiveMode === 'preview' || effectiveMode === 'split') &&
+            (effectiveIsYaml ? (
+              <YamlPreview content={value} errorLine={yamlValidation?.errorLine ?? null} />
+            ) : (
+              <MarkdownPreview content={value} />
+            ))}
         </FadeSlide>
 
         <div className="px-5 py-3 border-t border-slate-800 bg-[#0e121c] flex justify-end gap-2">
