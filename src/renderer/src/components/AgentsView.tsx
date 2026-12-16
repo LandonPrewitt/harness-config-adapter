@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import {
   Bot,
   Copy,
@@ -19,9 +19,15 @@ import type {
   TransferMode
 } from '@shared/ipc'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
+import { CollapseExpandAllButton } from './CollapseExpandAllButton'
 import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
 import { MarkdownEditorModal } from './MarkdownEditorModal'
-import { GroupedAssetSection } from './GroupedAssetSection'
+import {
+  GroupedAssetSection,
+  type GroupedSectionCollapseHandle,
+  type GroupedSectionCollapseState
+} from './GroupedAssetSection'
+import { computeCollapseAllSummary } from '../utils/collapseState'
 
 interface AgentsViewProps {
   agents: AgentFileSummary[]
@@ -68,6 +74,24 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   const visibleDiscovered = discoveredAgents.filter((a) => !a.ignored && !a.isBuiltIn)
   const hiddenDiscovered = discoveredAgents.filter((a) => a.ignored || a.isBuiltIn)
   const createGroupRef = useRef<(() => void) | null>(null)
+  const collapseGroupsRef = useRef<GroupedSectionCollapseHandle | null>(null)
+  const [groupsAnyExpanded, setGroupsAnyExpanded] = useState(false)
+  const handleGroupsCollapseStateChange = useCallback(
+    (state: GroupedSectionCollapseState) => {
+      setGroupsAnyExpanded(state.anyExpanded)
+    },
+    []
+  )
+  const collapseSummary = computeCollapseAllSummary([
+    { count: groupsConfig.groups.length, anyExpanded: groupsAnyExpanded }
+  ])
+  const handleToggleCollapseAll = (): void => {
+    if (collapseSummary.anyExpanded) {
+      collapseGroupsRef.current?.collapseAll()
+    } else {
+      collapseGroupsRef.current?.expandAll()
+    }
+  }
 
   const [showCreate, setShowCreate] = useState(false)
   const [newName, setNewName] = useState('')
@@ -121,6 +145,12 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {collapseSummary.hasCollapsible && (
+            <CollapseExpandAllButton
+              anyExpanded={collapseSummary.anyExpanded}
+              onToggle={handleToggleCollapseAll}
+            />
+          )}
           <ViewDensityToggle value={density} onChange={onDensityChange} />
           <button
             type="button"
@@ -149,6 +179,8 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         normalLayout="grid"
         onChangeConfig={onChangeGroups}
         createTriggerRef={createGroupRef}
+        collapseControlRef={collapseGroupsRef}
+        onGroupsCollapseStateChange={handleGroupsCollapseStateChange}
         renderItem={(item, { moveControl, dragProps }) => {
           if (density === 'compact') {
             return (

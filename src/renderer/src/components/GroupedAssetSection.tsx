@@ -29,6 +29,21 @@ import {
   type GroupOption,
   type GroupTreeNode
 } from '../utils/assetGroups'
+import {
+  buildCollapsedAllGroupsMap,
+  buildExpandedAllGroupsMap,
+  hasAnyExpandedGroup
+} from '../utils/collapseState'
+
+export interface GroupedSectionCollapseHandle {
+  collapseAll: () => void
+  expandAll: () => void
+}
+
+export interface GroupedSectionCollapseState {
+  hasGroups: boolean
+  anyExpanded: boolean
+}
 
 export interface GroupedItemRenderHelpers {
   moveControl: React.ReactNode
@@ -46,6 +61,8 @@ export interface GroupedAssetSectionProps<T> {
   renderItem: (item: T, helpers: GroupedItemRenderHelpers) => React.ReactNode
   getGroupCopyPath?: (group: AssetGroup, subtreeItems: T[]) => string | null
   createTriggerRef?: React.MutableRefObject<(() => void) | null>
+  collapseControlRef?: React.MutableRefObject<GroupedSectionCollapseHandle | null>
+  onGroupsCollapseStateChange?: (state: GroupedSectionCollapseState) => void
 }
 
 type DragPayload = { kind: 'assets'; ids: string[] } | { kind: 'group'; id: string }
@@ -283,7 +300,9 @@ export function GroupedAssetSection<T>({
   onChangeConfig,
   renderItem,
   getGroupCopyPath,
-  createTriggerRef
+  createTriggerRef,
+  collapseControlRef,
+  onGroupsCollapseStateChange
 }: GroupedAssetSectionProps<T>): React.JSX.Element {
   const [copiedGroupId, setCopiedGroupId] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
@@ -427,7 +446,43 @@ export function GroupedAssetSection<T>({
     [section]
   )
 
+  const collapseAllGroups = useCallback(() => {
+    const next = buildCollapsedAllGroupsMap(config.groups)
+    writeCollapsedState(section, next)
+    setCollapsed(next)
+  }, [config.groups, section])
+
+  const expandAllGroups = useCallback(() => {
+    const next = buildExpandedAllGroupsMap()
+    writeCollapsedState(section, next)
+    setCollapsed(next)
+  }, [section])
+
+  useEffect(() => {
+    if (collapseControlRef) {
+      collapseControlRef.current = {
+        collapseAll: collapseAllGroups,
+        expandAll: expandAllGroups
+      }
+      return () => {
+        collapseControlRef.current = null
+      }
+    }
+    return undefined
+  }, [collapseControlRef, collapseAllGroups, expandAllGroups])
+
   const tree = useMemo(() => buildGroupTree(config), [config])
+  const anyGroupExpanded = useMemo(
+    () => hasAnyExpandedGroup(tree, collapsed),
+    [tree, collapsed]
+  )
+
+  useEffect(() => {
+    onGroupsCollapseStateChange?.({
+      hasGroups: config.groups.length > 0,
+      anyExpanded: anyGroupExpanded
+    })
+  }, [onGroupsCollapseStateChange, config.groups.length, anyGroupExpanded])
   const groupOptions = useMemo(() => flattenGroupOptions(config), [config])
   const validGroupIds = useMemo(
     () => new Set(config.groups.map((g) => g.id)),

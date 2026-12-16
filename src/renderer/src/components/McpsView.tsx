@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import {
   Copy,
   EyeOff,
@@ -17,8 +17,14 @@ import type {
   SectionGroupsConfig
 } from '@shared/ipc'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
+import { CollapseExpandAllButton } from './CollapseExpandAllButton'
 import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
-import { GroupedAssetSection } from './GroupedAssetSection'
+import {
+  GroupedAssetSection,
+  type GroupedSectionCollapseHandle,
+  type GroupedSectionCollapseState
+} from './GroupedAssetSection'
+import { computeCollapseAllSummary } from '../utils/collapseState'
 
 interface McpsViewProps {
   mcps: CanonicalMcpEntry[]
@@ -53,6 +59,24 @@ export const McpsView: React.FC<McpsViewProps> = ({
   const visibleDiscovered = discoveredMcps.filter((a) => !a.ignored && !a.isBuiltIn)
   const hiddenDiscovered = discoveredMcps.filter((a) => a.ignored || a.isBuiltIn)
   const createGroupRef = useRef<(() => void) | null>(null)
+  const collapseGroupsRef = useRef<GroupedSectionCollapseHandle | null>(null)
+  const [groupsAnyExpanded, setGroupsAnyExpanded] = useState(false)
+  const handleGroupsCollapseStateChange = useCallback(
+    (state: GroupedSectionCollapseState) => {
+      setGroupsAnyExpanded(state.anyExpanded)
+    },
+    []
+  )
+  const collapseSummary = computeCollapseAllSummary([
+    { count: groupsConfig.groups.length, anyExpanded: groupsAnyExpanded }
+  ])
+  const handleToggleCollapseAll = (): void => {
+    if (collapseSummary.anyExpanded) {
+      collapseGroupsRef.current?.collapseAll()
+    } else {
+      collapseGroupsRef.current?.expandAll()
+    }
+  }
   const [importingId, setImportingId] = useState<string | null>(null)
   const [replacingId, setReplacingId] = useState<string | null>(null)
   const [showModal, setShowModal] = useState(false)
@@ -125,6 +149,12 @@ export const McpsView: React.FC<McpsViewProps> = ({
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {collapseSummary.hasCollapsible && (
+            <CollapseExpandAllButton
+              anyExpanded={collapseSummary.anyExpanded}
+              onToggle={handleToggleCollapseAll}
+            />
+          )}
           <ViewDensityToggle value={density} onChange={onDensityChange} />
           <button
             type="button"
@@ -153,6 +183,8 @@ export const McpsView: React.FC<McpsViewProps> = ({
         normalLayout="list"
         onChangeConfig={onChangeGroups}
         createTriggerRef={createGroupRef}
+        collapseControlRef={collapseGroupsRef}
+        onGroupsCollapseStateChange={handleGroupsCollapseStateChange}
         renderItem={(server, { moveControl, dragProps }) => {
           if (density === 'compact') {
             return (

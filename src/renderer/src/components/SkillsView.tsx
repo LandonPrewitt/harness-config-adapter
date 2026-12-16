@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import {
   AlertTriangle,
   BookOpen,
@@ -33,9 +33,23 @@ import type {
   TransferMode
 } from '@shared/ipc'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
+import { CollapseExpandAllButton } from './CollapseExpandAllButton'
 import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
 import { MarkdownEditorModal } from './MarkdownEditorModal'
-import { GroupedAssetSection } from './GroupedAssetSection'
+import {
+  GroupedAssetSection,
+  type GroupedSectionCollapseHandle,
+  type GroupedSectionCollapseState
+} from './GroupedAssetSection'
+import {
+  buildCollapsedAllByKeyMap,
+  buildCollapsedAllInCollapsedMap,
+  buildExpandedAllByKeyMap,
+  buildExpandedAllInCollapsedMap,
+  computeCollapseAllSummary,
+  hasAnyExpandedByKey,
+  hasAnyExpandedInCollapsedMap
+} from '../utils/collapseState'
 
 interface SkillsViewProps {
   skills: CentralSkillSummary[]
@@ -130,6 +144,14 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
   }
   const [subTab, setSubTab] = useState<'skills' | 'discovered' | 'repos'>('skills')
   const createGroupRef = useRef<(() => void) | null>(null)
+  const collapseGroupsRef = useRef<GroupedSectionCollapseHandle | null>(null)
+  const [groupsAnyExpanded, setGroupsAnyExpanded] = useState(false)
+  const handleGroupsCollapseStateChange = useCallback(
+    (state: GroupedSectionCollapseState) => {
+      setGroupsAnyExpanded(state.anyExpanded)
+    },
+    []
+  )
   const [importingId, setImportingId] = useState<string | null>(null)
   const [replacingId, setReplacingId] = useState<string | null>(null)
   const [showCreateModal, setShowCreateModal] = useState(false)
@@ -155,6 +177,44 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
   >({})
   const [collapsedRepos, setCollapsedRepos] = useState<Record<string, boolean>>({})
   const [copiedSkillId, setCopiedSkillId] = useState<string | null>(null)
+
+  const allSkillIds = allCentralSkills.map((s) => s.id)
+  const repoSlugs = repos.map((r) => r.slug)
+  const collapseSummary =
+    subTab === 'skills'
+      ? computeCollapseAllSummary([
+          { count: groupsConfig.groups.length, anyExpanded: groupsAnyExpanded },
+          {
+            count: allSkillIds.length,
+            anyExpanded: hasAnyExpandedByKey(allSkillIds, expandedSkills)
+          }
+        ])
+      : subTab === 'repos'
+        ? computeCollapseAllSummary([
+            {
+              count: repoSlugs.length,
+              anyExpanded: hasAnyExpandedInCollapsedMap(repoSlugs, collapsedRepos)
+            }
+          ])
+        : { hasCollapsible: false, anyExpanded: false }
+
+  const handleToggleCollapseAll = (): void => {
+    if (subTab === 'skills') {
+      if (collapseSummary.anyExpanded) {
+        collapseGroupsRef.current?.collapseAll()
+        setExpandedSkills(buildCollapsedAllByKeyMap())
+      } else {
+        collapseGroupsRef.current?.expandAll()
+        setExpandedSkills(buildExpandedAllByKeyMap(allSkillIds))
+      }
+    } else if (subTab === 'repos') {
+      if (collapseSummary.anyExpanded) {
+        setCollapsedRepos(buildCollapsedAllInCollapsedMap(repoSlugs))
+      } else {
+        setCollapsedRepos(buildExpandedAllInCollapsedMap())
+      }
+    }
+  }
 
   const handleCopySkillPath = async (skillId: string, skillPath: string): Promise<void> => {
     try {
@@ -410,7 +470,15 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
           Cloned Git Repos ({repos.length})
         </button>
         </div>
-        <ViewDensityToggle value={density} onChange={onDensityChange} />
+        <div className="flex items-center gap-2">
+          {collapseSummary.hasCollapsible && (
+            <CollapseExpandAllButton
+              anyExpanded={collapseSummary.anyExpanded}
+              onToggle={handleToggleCollapseAll}
+            />
+          )}
+          <ViewDensityToggle value={density} onChange={onDensityChange} />
+        </div>
       </div>
 
       {subTab === 'discovered' ? (
@@ -556,6 +624,8 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
             normalLayout="grid"
             onChangeConfig={onChangeGroups}
             createTriggerRef={createGroupRef}
+            collapseControlRef={collapseGroupsRef}
+            onGroupsCollapseStateChange={handleGroupsCollapseStateChange}
             getGroupCopyPath={(_group, groupSkills) => {
               const repoSlugs = new Set(
                 groupSkills
