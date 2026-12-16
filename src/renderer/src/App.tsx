@@ -131,22 +131,24 @@ const SyncCtaButton: React.FC<{
   label: string
   className: string
   iconSize?: number
+  loading?: boolean
   onClick: () => void
-}> = ({ label, className, iconSize = 14, onClick }) => {
+}> = ({ label, className, iconSize = 14, loading = false, onClick }) => {
   const [hovered, setHovered] = useState(false)
   return (
-    <IconHoverContext.Provider value={hovered}>
+    <IconHoverContext.Provider value={hovered && !loading}>
       <motion.button
         type="button"
+        disabled={loading}
         onClick={onClick}
-        whileHover={{ scale: 1.02 }}
-        whileTap={{ scale: 0.97 }}
+        whileHover={loading ? undefined : { scale: 1.02 }}
+        whileTap={loading ? undefined : { scale: 0.97 }}
         transition={{ type: 'spring', stiffness: 460, damping: 28 }}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        className={className}
+        className={`${className}${loading ? ' opacity-75 cursor-wait' : ''}`}
       >
-        <RefreshCwIcon size={iconSize} />
+        <RefreshCwIcon size={iconSize} animate={loading} />
         {label}
       </motion.button>
     </IconHoverContext.Provider>
@@ -159,6 +161,7 @@ export default function App(): React.JSX.Element {
   const [scan, setScan] = useState<ScanResult | null>(null)
   const [loading, setLoading] = useState(true)
   const [syncPlan, setSyncPlan] = useState<SyncPlanPreview | null>(null)
+  const [planningSync, setPlanningSync] = useState(false)
   const [applyingSync, setApplyingSync] = useState(false)
   const [syncWarnings, setSyncWarnings] = useState<string[]>([])
   const [liveSyncState, setLiveSyncState] = useState<LiveSyncState>('idle')
@@ -308,6 +311,8 @@ export default function App(): React.JSX.Element {
   }, [drainAutoSync, settings?.autoSyncOnToggle])
 
   const handlePreviewSync = async (): Promise<void> => {
+    if (planningSync) return
+    setPlanningSync(true)
     try {
       // Serialize with any pending or in-flight auto-sync so the manual planId stays valid
       if (syncDebounceRef.current !== null) {
@@ -323,6 +328,8 @@ export default function App(): React.JSX.Element {
     } catch (err: unknown) {
       manualPreviewOpenRef.current = false
       notify('error', err instanceof Error ? err.message : 'Failed to build sync plan')
+    } finally {
+      setPlanningSync(false)
     }
   }
 
@@ -672,6 +679,7 @@ export default function App(): React.JSX.Element {
           </AnimatePresence>
           <SyncCtaButton
             label="Preview & Sync"
+            loading={planningSync}
             onClick={() => void handlePreviewSync()}
             className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors shadow-md shadow-indigo-500/20 cursor-pointer"
           />
@@ -721,6 +729,7 @@ export default function App(): React.JSX.Element {
                   <SyncCtaButton
                     label="Preview & Sync"
                     iconSize={15}
+                    loading={planningSync}
                     onClick={() => void handlePreviewSync()}
                     className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors shadow-lg shadow-indigo-500/20 cursor-pointer"
                   />

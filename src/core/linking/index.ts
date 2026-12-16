@@ -27,9 +27,11 @@ export async function fingerprint(path: string): Promise<string> {
   if (info.isSymbolicLink()) return 'link:' + await fs.readlink(path)
   if (info.isFile()) return digest(await fs.readFile(path))
   if (!info.isDirectory()) throw new Error(`Unsupported skill entry: ${path}`)
+  const names = (await fs.readdir(path)).sort()
+  const childFingerprints = await Promise.all(names.map(name => fingerprint(join(path, name))))
   const hash = createHash('sha256')
-  for (const name of (await fs.readdir(path)).sort()) {
-    hash.update(JSON.stringify([name, await fingerprint(join(path, name))]))
+  for (let i = 0; i < names.length; i++) {
+    hash.update(JSON.stringify([names[i], childFingerprints[i]]))
   }
   return 'dir:' + hash.digest('hex')
 }
@@ -50,7 +52,8 @@ export async function inspectSkill(
   source: string,
   target: string,
   managed?: string,
-  copyMode = false
+  copyMode = false,
+  sourceFingerprintCache?: Map<string, Promise<string>>
 ): Promise<Inspection> {
   requireSeparatePaths(source, target)
   const info = await fs.stat(source)
@@ -63,7 +66,12 @@ export async function inspectSkill(
       return result('conflict', 'The harness has an unmanaged or locally modified skill.')
     }
     const realSource = await fs.realpath(source)
-    if (current === await fingerprint(realSource)) {
+    let sourceFpPromise = sourceFingerprintCache?.get(realSource)
+    if (!sourceFpPromise) {
+      sourceFpPromise = fingerprint(realSource)
+      sourceFingerprintCache?.set(realSource, sourceFpPromise)
+    }
+    if (current === await sourceFpPromise) {
       return result('unchanged', 'Managed copy is current.')
     }
     return result('update', 'Refresh the managed copy.')

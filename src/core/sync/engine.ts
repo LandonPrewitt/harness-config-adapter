@@ -26,19 +26,19 @@ function serialized<T>(operation: () => Promise<T>) {
   return result
 }
 
-async function snapshot(settings: AppSettings) {
-  const result = await inspect(settings)
+async function snapshot(settings: AppSettings, options?: { includeRepos?: boolean }) {
+  const result = await inspect(settings, options)
   conflicts = new Map(result.scan.conflicts.map(c => [c.id, result.work.get(c.id)!.signature]))
   return result
 }
 
 export function runScan(settings: AppSettings) {
-  return serialized(async () => (await snapshot(settings)).scan)
+  return serialized(async () => (await snapshot(settings, { includeRepos: true })).scan)
 }
 
 export function runPlanSync(settings: AppSettings): Promise<SyncPlanPreview> {
   return serialized(async () => {
-    const { work, items, scan } = await snapshot(settings)
+    const { work, items, scan } = await snapshot(settings, { includeRepos: false })
     const planId = randomUUID()
     preview = { id: planId, settings: digest(settings),
       signatures: new Map(Array.from(work, ([id, row]) => [id, row.signature])) }
@@ -117,7 +117,7 @@ export function runApplySync(settings: AppSettings, planId: string): Promise<Syn
       throw new Error('Sync preview expired or settings changed. Preview again.')
     }
     preview = undefined
-    const { work, state, scan } = await snapshot(settings)
+    const { work, state, scan } = await snapshot(settings, { includeRepos: false })
     const result: SyncApplyResult = {
       planId, applied: 0, unchanged: 0, conflicts: scan.conflicts, errors: [], warnings: []
     }
@@ -157,7 +157,7 @@ export function runResolveConflict(
 ): Promise<{ ok: boolean; message: string; backupPath?: string }> {
   return serialized(async () => {
     const expected = conflicts.get(conflictId)
-    const { state, work } = await inspect(settings)
+    const { state, work } = await inspect(settings, { includeRepos: false })
     const row = work.get(conflictId)
     if (!row || row.item.action !== 'conflict' || row.signature !== expected) {
       throw new Error('Conflict changed or expired. Scan again.')
