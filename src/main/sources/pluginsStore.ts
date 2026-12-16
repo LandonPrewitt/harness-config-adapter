@@ -3,7 +3,7 @@ import { promisify } from 'node:util'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { deriveRepoSlug, parseSkillFrontmatter, type RepoUpdateCheckResult } from './gitSources'
-import { checkShallowRepoUpdates, pullShallowRepo } from './gitUpdate'
+import { checkShallowRepoUpdates, gitEnv, pullShallowRepo } from './gitUpdate'
 import { ensureCentralRoot } from './localAssets'
 
 const execFileAsync = promisify(execFile)
@@ -91,6 +91,7 @@ const CONFIG_FILE_PATTERN = /\.(?:config|test|spec)\.(?:ts|js|mjs|cjs)$/i
 async function runGit(args: string[], cwd?: string): Promise<string> {
   const { stdout } = await execFileAsync('git', args, {
     cwd,
+    env: gitEnv(),
     windowsHide: true,
     maxBuffer: 10 * 1024 * 1024
   })
@@ -751,7 +752,10 @@ async function scanCentralPluginsDir(
   dir: string
 ): Promise<CentralPluginSummary[]> {
   await fs.mkdir(dir, { recursive: true })
-  const sourcesDir = path.resolve(centralRoot, '.plugin-sources').toLowerCase()
+  const rawSourcesDir = path.join(centralRoot, '.plugin-sources')
+  const realSourcesDir = await fs.realpath(rawSourcesDir).catch(() => path.resolve(rawSourcesDir))
+  const norm = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p)
+  const sourcesDir = norm(path.resolve(realSourcesDir))
 
   const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => [])
   const plugins: CentralPluginSummary[] = []
@@ -772,10 +776,10 @@ async function scanCentralPluginsDir(
       const targetStat = await fs.stat(realTarget).catch(() => null)
       if (!targetStat?.isDirectory()) continue
       resolvedDir = realTarget
-      const lowerTarget = path.resolve(realTarget).toLowerCase()
-      if (lowerTarget.startsWith(sourcesDir + path.sep)) {
+      const normalizedTarget = norm(path.resolve(realTarget))
+      if (normalizedTarget.startsWith(sourcesDir + path.sep)) {
         origin = 'repo'
-        const relFromSources = path.relative(path.join(centralRoot, '.plugin-sources'), realTarget)
+        const relFromSources = path.relative(realSourcesDir, realTarget)
         repoSlug = relFromSources.split(path.sep)[0]
       }
     } else if (!lstat.isDirectory()) {

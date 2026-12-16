@@ -3,7 +3,7 @@ import { promisify } from 'node:util'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { parse as parseYaml } from 'yaml'
-import { checkShallowRepoUpdates, pullShallowRepo } from './gitUpdate'
+import { checkShallowRepoUpdates, gitEnv, pullShallowRepo } from './gitUpdate'
 
 const execFileAsync = promisify(execFile)
 
@@ -52,6 +52,7 @@ const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'out', '.next', '.vit
 async function runGit(args: string[], cwd?: string): Promise<string> {
   const { stdout } = await execFileAsync('git', args, {
     cwd,
+    env: gitEnv(),
     windowsHide: true,
     maxBuffer: 10 * 1024 * 1024
   })

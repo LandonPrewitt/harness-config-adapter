@@ -2,10 +2,23 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
+const MACOS_GIT_PATHS = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin']
+
+export function gitEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform
+): NodeJS.ProcessEnv {
+  if (platform !== 'darwin') return env
+  const existing = (env.PATH ?? '').split(':').filter(Boolean)
+  const missing = MACOS_GIT_PATHS.filter((dir) => !existing.includes(dir))
+  if (missing.length === 0) return env
+  return { ...env, PATH: [...existing, ...missing].join(':') }
+}
 
 export async function runGitCommand(args: string[], cwd?: string): Promise<string> {
   const { stdout } = await execFileAsync('git', args, {
     cwd,
+    env: gitEnv(),
     windowsHide: true,
     maxBuffer: 10 * 1024 * 1024
   })

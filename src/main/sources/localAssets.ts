@@ -101,7 +101,10 @@ export async function ensureCentralRoot(centralRoot: string): Promise<void> {
 export async function listCentralSkills(centralRoot: string): Promise<CentralSkillSummary[]> {
   const skillsDir = path.join(centralRoot, 'skills')
   await fs.mkdir(skillsDir, { recursive: true })
-  const sourcesDir = path.resolve(centralRoot, '.sources').toLowerCase()
+  const rawSourcesDir = path.join(centralRoot, '.sources')
+  const realSourcesDir = await fs.realpath(rawSourcesDir).catch(() => path.resolve(rawSourcesDir))
+  const norm = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p)
+  const sourcesDir = norm(path.resolve(realSourcesDir))
 
   const entries = await fs.readdir(skillsDir, { withFileTypes: true }).catch(() => [])
   const skills: CentralSkillSummary[] = []
@@ -120,10 +123,10 @@ export async function listCentralSkills(centralRoot: string): Promise<CentralSki
       const realTarget = await fs.realpath(fullPath).catch(() => null)
       if (!realTarget) continue
       resolvedDir = realTarget
-      const lowerTarget = path.resolve(realTarget).toLowerCase()
-      if (lowerTarget.startsWith(sourcesDir + path.sep)) {
+      const normalizedTarget = norm(path.resolve(realTarget))
+      if (normalizedTarget.startsWith(sourcesDir + path.sep)) {
         origin = 'repo'
-        const relFromSources = path.relative(path.join(centralRoot, '.sources'), realTarget)
+        const relFromSources = path.relative(realSourcesDir, realTarget)
         repoSlug = relFromSources.split(path.sep)[0]
       }
     } else if (!lstat.isDirectory()) {

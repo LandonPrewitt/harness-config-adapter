@@ -11,7 +11,7 @@ import {
   parseSkillFrontmatter,
   setRepoSkillEnabled
 } from '../../src/main/sources/gitSources'
-import { runGitCommand } from '../../src/main/sources/gitUpdate'
+import { gitEnv, runGitCommand } from '../../src/main/sources/gitUpdate'
 import {
   createLocalSkill,
   deleteCanonicalMcp,
@@ -228,5 +228,22 @@ describe('localAssets store', () => {
     await expect(readSkillFile(root, created.id, '../mcps.json')).rejects.toThrow(
       /outside skill directory/i
     )
+  })
+})
+
+describe('gitEnv', () => {
+  it('returns input env untouched on win32', () => {
+    const input: NodeJS.ProcessEnv = { PATH: 'C:\\Windows\\System32', CUSTOM: '1' }
+    expect(gitEnv(input, 'win32')).toBe(input)
+  })
+
+  it('appends missing macOS git paths on darwin without duplicating existing entries', () => {
+    const input: NodeJS.ProcessEnv = { PATH: '/custom/bin:/usr/bin', HOME: '/Users/test' }
+    const result = gitEnv(input, 'darwin')
+    expect(result).toEqual({
+      PATH: '/custom/bin:/usr/bin:/opt/homebrew/bin:/usr/local/bin:/bin',
+      HOME: '/Users/test'
+    })
+    expect(input.PATH).toBe('/custom/bin:/usr/bin')
   })
 })
