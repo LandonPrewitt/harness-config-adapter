@@ -1,23 +1,26 @@
 import React, { useRef, useState } from 'react'
-import {
-  Bot,
-  Copy,
-  Edit3,
-  EyeOff,
-  FolderInput,
-  FolderOpen,
-  FolderPlus,
-  Plus,
-  Sparkles,
-  Trash2,
-  X
-} from 'lucide-react'
+import { AnimatePresence } from 'motion/react'
 import type {
   AgentFileSummary,
   DiscoveredHarnessAsset,
   SectionGroupsConfig,
   TransferMode
 } from '@shared/ipc'
+import {
+  BotIcon,
+  CheckIcon,
+  CopyIcon,
+  EyeOffIcon,
+  FolderInputIcon,
+  FolderOpenIcon,
+  FolderPlusIcon,
+  PencilIcon,
+  PlusIcon,
+  SparklesIcon,
+  TrashIcon,
+  XIcon
+} from './icons/AnimatedIcons'
+import { AnimatedModal, FadeSlide, IconButton, Tooltip } from './ui'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
 import { CollapseExpandAllButton } from './CollapseExpandAllButton'
 import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
@@ -126,12 +129,13 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="flex items-center gap-2.5">
           <h1 className="text-xl font-semibold text-white">Agents</h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Centralized subagent & custom agent definitions ({enabledCount} of {sorted.length}{' '}
-            enabled).
-          </p>
+          <Tooltip content={`${enabledCount} of ${sorted.length} enabled`}>
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800/80 text-slate-300 border border-slate-700/70">
+              {enabledCount}/{sorted.length}
+            </span>
+          </Tooltip>
         </div>
         <div className="flex items-center gap-2">
           {hasCollapsible && (
@@ -141,21 +145,22 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
             />
           )}
           <ViewDensityToggle value={density} onChange={onDensityChange} />
-          <button
-            type="button"
+          <IconButton
+            variant="subtle"
+            size="md"
+            tooltip="New group"
             onClick={() => createGroupRef.current?.()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer"
           >
-            <FolderPlus className="w-3.5 h-3.5 text-indigo-400" />
-            New Group
-          </button>
-          <button
+            <FolderPlusIcon size={16} className="text-indigo-400" />
+          </IconButton>
+          <IconButton
+            variant="primary"
+            size="md"
+            tooltip="New agent"
             onClick={() => setShowCreate(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
-            New Agent
-          </button>
+            <PlusIcon size={16} />
+          </IconButton>
         </div>
       </div>
 
@@ -174,12 +179,12 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
             return (
               <div
                 {...dragProps}
-                className={`px-3.5 py-2 flex items-center justify-between gap-3 ${
+                className={`px-3.5 py-2 flex items-center justify-between gap-3 transition-opacity ${
                   item.enabled ? '' : 'opacity-60 hover:opacity-90'
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <Bot className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                  <BotIcon size={14} className="text-indigo-400 shrink-0" />
                   <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
                     {item.name}
                   </span>
@@ -197,37 +202,40 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
                   {moveControl}
-                  <button
+                  <IconButton
+                    size="xs"
+                    tooltip="Edit agent"
                     onClick={() => void handleEdit(item.id)}
-                    className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
-                    title="Edit"
                   >
-                    <Edit3 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
+                    <PencilIcon size={14} />
+                  </IconButton>
+                  <IconButton
+                    size="xs"
+                    variant="danger"
+                    tooltip="Delete agent"
                     onClick={() => void onDelete(item.id)}
-                    className="p-1 rounded hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 cursor-pointer"
-                    title="Delete"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={item.enabled}
-                    onClick={() => void onToggle(item.id, !item.enabled)}
-                    className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer ml-1 ${
-                      item.enabled ? 'bg-indigo-500' : 'bg-slate-700'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                        item.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                    <TrashIcon size={14} />
+                  </IconButton>
+                  <Tooltip content={item.enabled ? 'Disable' : 'Enable'}>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={item.enabled}
+                      onClick={() => void onToggle(item.id, !item.enabled)}
+                      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer ml-1 ${
+                        item.enabled ? 'bg-indigo-500' : 'bg-slate-700'
                       }`}
-                    />
-                  </button>
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                          item.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </Tooltip>
                 </div>
               </div>
             )
@@ -245,7 +253,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <Bot className="w-4 h-4 text-indigo-400 shrink-0" />
+                    <BotIcon size={16} className="text-indigo-400 shrink-0" />
                     <span className="text-sm font-semibold text-white truncate">{item.name}</span>
                     {!item.enabled && (
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 shrink-0">
@@ -253,29 +261,33 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                       </span>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={item.enabled}
-                    onClick={() => void onToggle(item.id, !item.enabled)}
-                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                      item.enabled ? 'bg-indigo-500' : 'bg-slate-700'
+                  <Tooltip content={item.enabled ? 'Disable' : 'Enable'}>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={item.enabled}
+                      onClick={() => void onToggle(item.id, !item.enabled)}
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                        item.enabled ? 'bg-indigo-500' : 'bg-slate-700'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                          item.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </Tooltip>
+                </div>
+                {item.description && (
+                  <p
+                    className={`text-xs text-slate-400 mt-1.5 ${
+                      density === 'expanded' ? '' : 'line-clamp-2'
                     }`}
                   >
-                    <span
-                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                        item.enabled ? 'translate-x-4.5' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
-                </div>
-                <p
-                  className={`text-xs text-slate-400 mt-1.5 ${
-                    density === 'expanded' ? '' : 'line-clamp-2'
-                  }`}
-                >
-                  {item.description || 'Custom agent definition.'}
-                </p>
+                    {item.description}
+                  </p>
+                )}
                 {density === 'expanded' && (
                   <div className="text-[11px] font-mono text-slate-500 mt-2 break-all">
                     {item.filePath}
@@ -285,21 +297,23 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
 
               <div className="flex items-center justify-between pt-2 border-t border-slate-800/70">
                 <span className="text-[11px] font-mono text-slate-500 truncate">{item.filename}</span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1">
                   {moveControl}
-                  <button
+                  <IconButton
+                    size="sm"
+                    tooltip="Edit agent"
                     onClick={() => void handleEdit(item.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
                   >
-                    <Edit3 className="w-3.5 h-3.5" />
-                    Edit
-                  </button>
-                  <button
+                    <PencilIcon size={14} />
+                  </IconButton>
+                  <IconButton
+                    size="sm"
+                    variant="danger"
+                    tooltip="Delete agent"
                     onClick={() => void onDelete(item.id)}
-                    className="p-1.5 rounded-md text-slate-400 hover:text-rose-300 hover:bg-rose-500/15 cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                    <TrashIcon size={14} />
+                  </IconButton>
                 </div>
               </div>
             </div>
@@ -308,125 +322,140 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
       />
 
       {sorted.length === 0 && groupsConfig.groups.length === 0 && (
-        <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
-          <Bot className="w-8 h-8 text-slate-600 mx-auto" />
-          <div className="text-sm font-medium text-slate-200">No central agents yet</div>
-          <p className="text-xs text-slate-400 max-w-md mx-auto">
-            Create a custom agent definition here or transfer existing agents found in your
-            harnesses below.
-          </p>
-        </div>
+        <FadeSlide>
+          <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
+            <BotIcon size={28} className="text-slate-600 mx-auto" />
+            <div className="text-sm font-medium text-slate-300">No central agents</div>
+          </div>
+        </FadeSlide>
       )}
 
-      {visibleDiscovered.length > 0 && (
-        <div className="space-y-3 pt-2">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-indigo-400" />
-            <h2 className="text-sm font-semibold text-white">
-              Found in Harnesses ({visibleDiscovered.length})
-            </h2>
-          </div>
-          <div className="space-y-2.5">
-            {visibleDiscovered.map((asset) => (
-              <div
-                key={asset.id}
-                className="rounded-xl border border-indigo-500/25 bg-[#101522] p-4 flex flex-wrap items-center justify-between gap-4"
-              >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-semibold text-white">{asset.displayName}</span>
-                    <span className="text-[11px] font-mono text-slate-400">{asset.assetId}</span>
-                    {asset.isBuiltIn ? (
-                      <BuiltInBadge harnessName={asset.harnessName} />
-                    ) : (
-                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
-                        {asset.harnessName}
-                      </span>
+      <AnimatePresence>
+        {visibleDiscovered.length > 0 && (
+          <FadeSlide key="discovered-agents" className="space-y-3 pt-2">
+            <div className="flex items-center gap-2">
+              <SparklesIcon size={16} className="text-indigo-400" />
+              <h2 className="text-sm font-semibold text-white">
+                Found in Harnesses ({visibleDiscovered.length})
+              </h2>
+            </div>
+            <div className="space-y-2.5">
+              {visibleDiscovered.map((asset) => (
+                <div
+                  key={asset.id}
+                  className="rounded-xl border border-indigo-500/25 bg-[#101522] p-4 flex flex-wrap items-center justify-between gap-4 transition-colors hover:border-indigo-500/40"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-semibold text-white">{asset.displayName}</span>
+                      <span className="text-[11px] font-mono text-slate-400">{asset.assetId}</span>
+                      {asset.isBuiltIn ? (
+                        <BuiltInBadge harnessName={asset.harnessName} />
+                      ) : (
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
+                          {asset.harnessName}
+                        </span>
+                      )}
+                      {asset.alreadyInCentral && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                          <CopyIcon size={12} />
+                          Duplicate
+                        </span>
+                      )}
+                    </div>
+                    {asset.description && (
+                      <p className="text-xs text-slate-400">{asset.description}</p>
                     )}
-                    {asset.alreadyInCentral && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                        <Copy className="w-3 h-3" />
-                        Duplicate of Central
-                      </span>
-                    )}
+                    <div className="text-[11px] font-mono text-slate-500 truncate">
+                      {asset.sourcePath}
+                    </div>
                   </div>
-                  <p className="text-xs text-slate-400">{asset.description}</p>
-                  <div className="text-[11px] font-mono text-slate-500 truncate">
-                    {asset.sourcePath}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={() => void onSetDiscoveredIgnored(asset.id, true)}
-                    title="Ignore (keep local in this harness)"
-                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-800 cursor-pointer"
-                  >
-                    <EyeOff className="w-3.5 h-3.5" />
-                    Ignore
-                  </button>
-                  <button
-                    onClick={() => void onOpenPath(asset.sourcePath)}
-                    title="Open file"
-                    className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 cursor-pointer"
-                  >
-                    <FolderOpen className="w-3.5 h-3.5" />
-                  </button>
-                  {asset.canReplace && (
-                    <button
-                      disabled={replacingId === asset.id}
-                      onClick={async () => {
-                        setReplacingId(asset.id)
-                        try {
-                          await onReplaceDuplicate(asset.id)
-                        } finally {
-                          setReplacingId(null)
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/30 transition-colors cursor-pointer disabled:opacity-50"
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <IconButton
+                      size="md"
+                      tooltip="Ignore (keep local in harness)"
+                      onClick={() => void onSetDiscoveredIgnored(asset.id, true)}
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      {replacingId === asset.id ? 'Replacing...' : 'Remove Duplicate'}
-                    </button>
-                  )}
-                  {asset.canImport && (
-                    <>
-                      <button
-                        disabled={importingId === asset.id}
+                      <EyeOffIcon size={15} />
+                    </IconButton>
+                    <IconButton
+                      size="md"
+                      variant="subtle"
+                      tooltip="Open file"
+                      onClick={() => void onOpenPath(asset.sourcePath)}
+                    >
+                      <FolderOpenIcon size={15} />
+                    </IconButton>
+                    {asset.canReplace && (
+                      <IconButton
+                        size="md"
+                        variant="subtle"
+                        disabled={replacingId === asset.id}
+                        tooltip={
+                          replacingId === asset.id
+                            ? 'Removing duplicate…'
+                            : 'Remove duplicate'
+                        }
+                        className="border-cyan-500/30 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25 hover:border-cyan-500/40"
                         onClick={async () => {
-                          setImportingId(asset.id)
+                          setReplacingId(asset.id)
                           try {
-                            await onImportDiscovered(asset.id, 'move-and-link')
+                            await onReplaceDuplicate(asset.id)
                           } finally {
-                            setImportingId(null)
+                            setReplacingId(null)
                           }
                         }}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer disabled:opacity-50"
                       >
-                        <FolderInput className="w-3.5 h-3.5" />
-                        {importingId === asset.id ? 'Transferring...' : 'Transfer & Link'}
-                      </button>
-                      <button
-                        disabled={importingId === asset.id}
-                        onClick={async () => {
-                          setImportingId(asset.id)
-                          try {
-                            await onImportDiscovered(asset.id, 'copy-keep-original')
-                          } finally {
-                            setImportingId(null)
+                        <TrashIcon size={15} animate={replacingId === asset.id} />
+                      </IconButton>
+                    )}
+                    {asset.canImport && (
+                      <>
+                        <IconButton
+                          size="md"
+                          variant="primary"
+                          disabled={importingId === asset.id}
+                          tooltip={
+                            importingId === asset.id
+                              ? 'Transferring…'
+                              : 'Transfer & link'
                           }
-                        }}
-                        className="px-3 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        Copy (Keep Original)
-                      </button>
-                    </>
-                  )}
+                          onClick={async () => {
+                            setImportingId(asset.id)
+                            try {
+                              await onImportDiscovered(asset.id, 'move-and-link')
+                            } finally {
+                              setImportingId(null)
+                            }
+                          }}
+                        >
+                          <FolderInputIcon size={15} animate={importingId === asset.id} />
+                        </IconButton>
+                        <IconButton
+                          size="md"
+                          variant="subtle"
+                          disabled={importingId === asset.id}
+                          tooltip="Copy to central (keep original)"
+                          onClick={async () => {
+                            setImportingId(asset.id)
+                            try {
+                              await onImportDiscovered(asset.id, 'copy-keep-original')
+                            } finally {
+                              setImportingId(null)
+                            }
+                          }}
+                        >
+                          <CopyIcon size={15} />
+                        </IconButton>
+                      </>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+              ))}
+            </div>
+          </FadeSlide>
+        )}
+      </AnimatePresence>
 
       <HiddenDiscoveredDrawer
         items={hiddenDiscovered}
@@ -435,73 +464,77 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         onOpenPath={onOpenPath}
       />
 
-      {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <form
-            onSubmit={(e) => void handleCreate(e)}
-            className="w-full max-w-lg rounded-2xl border border-slate-800 bg-[#111622] shadow-2xl overflow-hidden"
-          >
-            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-[#0e121c]">
-              <h3 className="text-sm font-semibold text-white">New Agent Configuration</h3>
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+      <AnimatedModal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        maxWidthClass="max-w-lg"
+        ariaLabel="New Agent Configuration"
+      >
+        <form
+          onSubmit={(e) => void handleCreate(e)}
+          className="rounded-2xl border border-slate-800 bg-[#111622] shadow-2xl overflow-hidden"
+        >
+          <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-[#0e121c]">
+            <h3 className="text-sm font-semibold text-white">New Agent</h3>
+            <IconButton
+              size="xs"
+              tooltip="Close"
+              onClick={() => setShowCreate(false)}
+            >
+              <XIcon size={16} />
+            </IconButton>
+          </div>
+          <div className="p-5 space-y-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">Name</label>
+              <input
+                required
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="reviewer"
+                className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
             </div>
-            <div className="p-5 space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">Agent Name</label>
-                <input
-                  required
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="e.g. reviewer"
-                  className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">Description</label>
-                <input
-                  value={newDesc}
-                  onChange={(e) => setNewDesc(e.target.value)}
-                  placeholder="What is this agent's role?"
-                  className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Agent Prompt (Markdown)
-                </label>
-                <textarea
-                  rows={8}
-                  value={newContent}
-                  onChange={(e) => setNewContent(e.target.value)}
-                  placeholder="# Reviewer&#10;&#10;Review diffs for correctness and regressions..."
-                  className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">Description</label>
+              <input
+                value={newDesc}
+                onChange={(e) => setNewDesc(e.target.value)}
+                placeholder="Role summary"
+                className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
             </div>
-            <div className="px-5 py-3.5 border-t border-slate-800 bg-[#0e121c] flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                className="px-3.5 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white cursor-pointer"
-              >
-                Create Agent
-              </button>
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                Prompt (Markdown)
+              </label>
+              <textarea
+                rows={8}
+                value={newContent}
+                onChange={(e) => setNewContent(e.target.value)}
+                placeholder="# Reviewer&#10;&#10;Review diffs for correctness and regressions..."
+                className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
             </div>
-          </form>
-        </div>
-      )}
+          </div>
+          <div className="px-5 py-3.5 border-t border-slate-800 bg-[#0e121c] flex justify-end items-center gap-2">
+            <IconButton
+              size="md"
+              tooltip="Cancel"
+              onClick={() => setShowCreate(false)}
+            >
+              <XIcon size={15} />
+            </IconButton>
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer"
+            >
+              <CheckIcon size={14} />
+              Create
+            </button>
+          </div>
+        </form>
+      </AnimatedModal>
 
       {editingId && (
         <MarkdownEditorModal

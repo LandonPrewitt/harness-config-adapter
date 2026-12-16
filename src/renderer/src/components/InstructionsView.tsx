@@ -1,23 +1,26 @@
 import React, { useRef, useState } from 'react'
-import {
-  Copy,
-  Edit3,
-  EyeOff,
-  FileText,
-  FolderInput,
-  FolderOpen,
-  FolderPlus,
-  Plus,
-  Sparkles,
-  Trash2,
-  X
-} from 'lucide-react'
+import { AnimatePresence } from 'motion/react'
 import type {
   DiscoveredHarnessAsset,
   InstructionFileSummary,
   SectionGroupsConfig,
   TransferMode
 } from '@shared/ipc'
+import {
+  CheckIcon,
+  CopyIcon,
+  EyeOffIcon,
+  FileTextIcon,
+  FolderInputIcon,
+  FolderOpenIcon,
+  FolderPlusIcon,
+  PencilIcon,
+  PlusIcon,
+  SparklesIcon,
+  TrashIcon,
+  XIcon
+} from './icons/AnimatedIcons'
+import { AnimatedModal, FadeSlide, IconButton, Tooltip } from './ui'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
 import { CollapseExpandAllButton } from './CollapseExpandAllButton'
 import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
@@ -122,12 +125,13 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="flex items-center gap-2.5">
           <h1 className="text-xl font-semibold text-white">Global Instructions</h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Maintain modular instruction files in isolation ({enabledCount} of {instructions.length}{' '}
-            enabled). Enabled files are compiled into a managed block across all active harnesses.
-          </p>
+          <Tooltip content={`${enabledCount} of ${instructions.length} enabled`}>
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800/80 text-slate-300 border border-slate-700/70">
+              {enabledCount}/{instructions.length}
+            </span>
+          </Tooltip>
         </div>
         <div className="flex items-center gap-2">
           {hasCollapsible && (
@@ -137,21 +141,22 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
             />
           )}
           <ViewDensityToggle value={density} onChange={onDensityChange} />
-          <button
-            type="button"
+          <IconButton
+            variant="subtle"
+            size="md"
+            tooltip="New group"
             onClick={() => createGroupRef.current?.()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer"
           >
-            <FolderPlus className="w-3.5 h-3.5 text-indigo-400" />
-            New Group
-          </button>
-          <button
+            <FolderPlusIcon size={16} className="text-indigo-400" />
+          </IconButton>
+          <IconButton
+            variant="primary"
+            size="md"
+            tooltip="New instruction file"
             onClick={() => setShowCreate(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
-            New Instruction File
-          </button>
+            <PlusIcon size={16} />
+          </IconButton>
         </div>
       </div>
 
@@ -170,12 +175,12 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
             return (
               <div
                 {...dragProps}
-                className={`px-3.5 py-2 flex items-center justify-between gap-3 ${
+                className={`px-3.5 py-2 flex items-center justify-between gap-3 transition-opacity ${
                   item.enabled ? '' : 'opacity-60 hover:opacity-90'
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <FileText className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                  <FileTextIcon size={14} className="text-indigo-400 shrink-0" />
                   <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
                     {item.title}
                   </span>
@@ -188,37 +193,40 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
                   {moveControl}
-                  <button
+                  <IconButton
+                    size="xs"
+                    tooltip="Edit instruction"
                     onClick={() => void handleEdit(item.id)}
-                    className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
-                    title="Edit"
                   >
-                    <Edit3 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
+                    <PencilIcon size={14} />
+                  </IconButton>
+                  <IconButton
+                    size="xs"
+                    variant="danger"
+                    tooltip="Delete instruction"
                     onClick={() => void onDelete(item.id)}
-                    className="p-1 rounded hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 cursor-pointer"
-                    title="Delete"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={item.enabled}
-                    onClick={() => void onToggle(item.id, !item.enabled)}
-                    className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer ml-1 ${
-                      item.enabled ? 'bg-indigo-500' : 'bg-slate-700'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                        item.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                    <TrashIcon size={14} />
+                  </IconButton>
+                  <Tooltip content={item.enabled ? 'Disable' : 'Enable'}>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={item.enabled}
+                      onClick={() => void onToggle(item.id, !item.enabled)}
+                      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer ml-1 ${
+                        item.enabled ? 'bg-indigo-500' : 'bg-slate-700'
                       }`}
-                    />
-                  </button>
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                          item.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </Tooltip>
                 </div>
               </div>
             )
@@ -235,7 +243,7 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-indigo-400 shrink-0" />
+                  <FileTextIcon size={16} className="text-indigo-400 shrink-0" />
                   <span className="text-sm font-semibold text-white truncate">{item.title}</span>
                   <span className="text-[11px] font-mono text-slate-500">{item.filename}</span>
                   {!item.enabled && (
@@ -247,37 +255,40 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                 <div className="text-[11px] font-mono text-slate-500 truncate">{item.filePath}</div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
                 {moveControl}
-                <button
+                <IconButton
+                  size="sm"
+                  tooltip="Edit instruction"
                   onClick={() => void handleEdit(item.id)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
                 >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={item.enabled}
-                  onClick={() => void onToggle(item.id, !item.enabled)}
-                  className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer ${
-                    item.enabled ? 'bg-indigo-500' : 'bg-slate-700'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                      item.enabled ? 'translate-x-4.5' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
-                <button
+                  <PencilIcon size={15} />
+                </IconButton>
+                <IconButton
+                  size="sm"
+                  variant="danger"
+                  tooltip="Delete instruction file"
                   onClick={() => void onDelete(item.id)}
-                  title="Delete instruction file"
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/15 cursor-pointer"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                  <TrashIcon size={15} />
+                </IconButton>
+                <Tooltip content={item.enabled ? 'Disable' : 'Enable'}>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={item.enabled}
+                    onClick={() => void onToggle(item.id, !item.enabled)}
+                    className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer ml-1 ${
+                      item.enabled ? 'bg-indigo-500' : 'bg-slate-700'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                        item.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </Tooltip>
               </div>
             </div>
           )
@@ -285,128 +296,140 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
       />
 
       {sortedInstructions.length === 0 && groupsConfig.groups.length === 0 && (
-        <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
-          <FileText className="w-8 h-8 text-slate-600 mx-auto" />
-          <div className="text-sm font-medium text-slate-200">No instruction files yet</div>
-          <p className="text-xs text-slate-400 max-w-md mx-auto">
-            Create modular Markdown files like{' '}
-            <span className="font-mono text-slate-300">01-coding-style.md</span> or{' '}
-            <span className="font-mono text-slate-300">02-git-workflow.md</span>. Toggle any file
-            on or off to control what every harness loads globally.
-          </p>
-        </div>
+        <FadeSlide>
+          <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
+            <FileTextIcon size={28} className="text-slate-600 mx-auto" />
+            <div className="text-sm font-medium text-slate-300">No instruction files</div>
+          </div>
+        </FadeSlide>
       )}
 
-      {visibleDiscovered.length > 0 && (
-        <div className="space-y-3 pt-2">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-indigo-400" />
-            <h2 className="text-sm font-semibold text-white">
-              Found in Harnesses ({visibleDiscovered.length})
-            </h2>
-          </div>
-          <div className="space-y-2.5">
-            {visibleDiscovered.map((asset) => (
-              <div
-                key={asset.id}
-                className="rounded-xl border border-indigo-500/25 bg-[#101522] p-4 flex flex-wrap items-center justify-between gap-4"
-              >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-semibold text-white">{asset.displayName}</span>
-                    <span className="text-[11px] font-mono text-slate-400">{asset.assetId}</span>
-                    {asset.isBuiltIn ? (
-                      <BuiltInBadge harnessName={asset.harnessName} />
-                    ) : (
-                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
-                        {asset.harnessName}
-                      </span>
+      <AnimatePresence>
+        {visibleDiscovered.length > 0 && (
+          <FadeSlide key="discovered-instructions" className="space-y-3 pt-2">
+            <div className="flex items-center gap-2">
+              <SparklesIcon size={16} className="text-indigo-400" />
+              <h2 className="text-sm font-semibold text-white">
+                Found in Harnesses ({visibleDiscovered.length})
+              </h2>
+            </div>
+            <div className="space-y-2.5">
+              {visibleDiscovered.map((asset) => (
+                <div
+                  key={asset.id}
+                  className="rounded-xl border border-indigo-500/25 bg-[#101522] p-4 flex flex-wrap items-center justify-between gap-4 transition-colors hover:border-indigo-500/40"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-semibold text-white">{asset.displayName}</span>
+                      <span className="text-[11px] font-mono text-slate-400">{asset.assetId}</span>
+                      {asset.isBuiltIn ? (
+                        <BuiltInBadge harnessName={asset.harnessName} />
+                      ) : (
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
+                          {asset.harnessName}
+                        </span>
+                      )}
+                      {asset.alreadyInCentral && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                          <CopyIcon size={12} />
+                          Duplicate
+                        </span>
+                      )}
+                    </div>
+                    {asset.description && (
+                      <p className="text-xs text-slate-400">{asset.description}</p>
                     )}
-                    {asset.alreadyInCentral && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                        <Copy className="w-3 h-3" />
-                        Duplicate of Central
-                      </span>
-                    )}
+                    <div className="text-[11px] font-mono text-slate-500 truncate">
+                      {asset.sourcePath}
+                    </div>
                   </div>
-                  <p className="text-xs text-slate-400">{asset.description}</p>
-                  <div className="text-[11px] font-mono text-slate-500 truncate">
-                    {asset.sourcePath}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={() => void onSetDiscoveredIgnored(asset.id, true)}
-                    title="Ignore (keep local in this harness)"
-                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-800 cursor-pointer"
-                  >
-                    <EyeOff className="w-3.5 h-3.5" />
-                    Ignore
-                  </button>
-                  <button
-                    onClick={() => void onOpenPath(asset.sourcePath)}
-                    title="Open file"
-                    className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 cursor-pointer"
-                  >
-                    <FolderOpen className="w-3.5 h-3.5" />
-                  </button>
-                  {asset.canReplace && (
-                    <button
-                      disabled={replacingId === asset.id}
-                      onClick={async () => {
-                        setReplacingId(asset.id)
-                        try {
-                          await onReplaceDuplicate(asset.id)
-                        } finally {
-                          setReplacingId(null)
-                        }
-                      }}
-                      title="Back up and remove the duplicate local text, keeping only the managed central instructions"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/30 transition-colors cursor-pointer disabled:opacity-50"
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <IconButton
+                      size="md"
+                      tooltip="Ignore (keep local in harness)"
+                      onClick={() => void onSetDiscoveredIgnored(asset.id, true)}
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      {replacingId === asset.id ? 'Removing...' : 'Remove Duplicate'}
-                    </button>
-                  )}
-                  {asset.canImport && (
-                    <>
-                      <button
-                        disabled={importingId === asset.id}
+                      <EyeOffIcon size={15} />
+                    </IconButton>
+                    <IconButton
+                      size="md"
+                      variant="subtle"
+                      tooltip="Open file"
+                      onClick={() => void onOpenPath(asset.sourcePath)}
+                    >
+                      <FolderOpenIcon size={15} />
+                    </IconButton>
+                    {asset.canReplace && (
+                      <IconButton
+                        size="md"
+                        variant="subtle"
+                        disabled={replacingId === asset.id}
+                        tooltip={
+                          replacingId === asset.id
+                            ? 'Removing duplicate…'
+                            : 'Back up and remove duplicate local text'
+                        }
+                        className="border-cyan-500/30 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25 hover:border-cyan-500/40"
                         onClick={async () => {
-                          setImportingId(asset.id)
+                          setReplacingId(asset.id)
                           try {
-                            await onImportDiscovered(asset.id, 'move-and-link')
+                            await onReplaceDuplicate(asset.id)
                           } finally {
-                            setImportingId(null)
+                            setReplacingId(null)
                           }
                         }}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer disabled:opacity-50"
                       >
-                        <FolderInput className="w-3.5 h-3.5" />
-                        {importingId === asset.id ? 'Transferring...' : 'Transfer to Central'}
-                      </button>
-                      <button
-                        disabled={importingId === asset.id}
-                        onClick={async () => {
-                          setImportingId(asset.id)
-                          try {
-                            await onImportDiscovered(asset.id, 'copy-keep-original')
-                          } finally {
-                            setImportingId(null)
+                        <TrashIcon size={15} animate={replacingId === asset.id} />
+                      </IconButton>
+                    )}
+                    {asset.canImport && (
+                      <>
+                        <IconButton
+                          size="md"
+                          variant="primary"
+                          disabled={importingId === asset.id}
+                          tooltip={
+                            importingId === asset.id
+                              ? 'Transferring…'
+                              : 'Transfer to central'
                           }
-                        }}
-                        className="px-3 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        Copy (Keep Original)
-                      </button>
-                    </>
-                  )}
+                          onClick={async () => {
+                            setImportingId(asset.id)
+                            try {
+                              await onImportDiscovered(asset.id, 'move-and-link')
+                            } finally {
+                              setImportingId(null)
+                            }
+                          }}
+                        >
+                          <FolderInputIcon size={15} animate={importingId === asset.id} />
+                        </IconButton>
+                        <IconButton
+                          size="md"
+                          variant="subtle"
+                          disabled={importingId === asset.id}
+                          tooltip="Copy to central (keep original)"
+                          onClick={async () => {
+                            setImportingId(asset.id)
+                            try {
+                              await onImportDiscovered(asset.id, 'copy-keep-original')
+                            } finally {
+                              setImportingId(null)
+                            }
+                          }}
+                        >
+                          <CopyIcon size={15} />
+                        </IconButton>
+                      </>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+              ))}
+            </div>
+          </FadeSlide>
+        )}
+      </AnimatePresence>
 
       <HiddenDiscoveredDrawer
         items={hiddenDiscovered}
@@ -416,66 +439,70 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
       />
 
       {/* Create Modal */}
-      {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <form
-            onSubmit={(e) => void handleCreate(e)}
-            className="w-full max-w-lg rounded-2xl border border-slate-800 bg-[#111622] shadow-2xl overflow-hidden"
-          >
-            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-[#0e121c]">
-              <h3 className="text-sm font-semibold text-white">New Global Instruction File</h3>
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+      <AnimatedModal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        maxWidthClass="max-w-lg"
+        ariaLabel="New Global Instruction File"
+      >
+        <form
+          onSubmit={(e) => void handleCreate(e)}
+          className="rounded-2xl border border-slate-800 bg-[#111622] shadow-2xl overflow-hidden"
+        >
+          <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-[#0e121c]">
+            <h3 className="text-sm font-semibold text-white">New Instruction File</h3>
+            <IconButton
+              size="xs"
+              tooltip="Close"
+              onClick={() => setShowCreate(false)}
+            >
+              <XIcon size={16} />
+            </IconButton>
+          </div>
+          <div className="p-5 space-y-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                File Name
+              </label>
+              <input
+                required
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="01-coding-style"
+                className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
             </div>
-            <div className="p-5 space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  File Name <span className="text-slate-500">(sorted alphabetically, e.g. 01-style)</span>
-                </label>
-                <input
-                  required
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="01-coding-style"
-                  className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Instructions (Markdown)
-                </label>
-                <textarea
-                  rows={8}
-                  value={newContent}
-                  onChange={(e) => setNewContent(e.target.value)}
-                  placeholder="# Coding Style&#10;&#10;- Prefer small, well-named modules..."
-                  className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                Markdown
+              </label>
+              <textarea
+                rows={8}
+                value={newContent}
+                onChange={(e) => setNewContent(e.target.value)}
+                placeholder="# Coding Style&#10;&#10;- Prefer small, well-named modules..."
+                className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
             </div>
-            <div className="px-5 py-3.5 border-t border-slate-800 bg-[#0e121c] flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                className="px-3.5 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white cursor-pointer"
-              >
-                Create File
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+          </div>
+          <div className="px-5 py-3.5 border-t border-slate-800 bg-[#0e121c] flex justify-end items-center gap-2">
+            <IconButton
+              size="md"
+              tooltip="Cancel"
+              onClick={() => setShowCreate(false)}
+            >
+              <XIcon size={15} />
+            </IconButton>
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer"
+            >
+              <CheckIcon size={14} />
+              Create
+            </button>
+          </div>
+        </form>
+      </AnimatedModal>
 
       {/* Editor Modal */}
       {editingId && (

@@ -1,28 +1,5 @@
 import React, { useRef, useState } from 'react'
-import {
-  AlertTriangle,
-  BookOpen,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  Download,
-  Edit3,
-  EyeOff,
-  FileCode2,
-  FileText,
-  Folder,
-  FolderGit2,
-  FolderInput,
-  FolderOpen,
-  FolderPlus,
-  Link2,
-  Plus,
-  RefreshCw,
-  Sparkles,
-  Trash2,
-  X
-} from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
 import type {
   CentralSkillSummary,
   ClonedSourceRepo,
@@ -32,6 +9,30 @@ import type {
   SectionGroupsConfig,
   TransferMode
 } from '@shared/ipc'
+import {
+  AlertTriangleIcon,
+  BookOpenIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  DownloadIcon,
+  EyeOffIcon,
+  FileCodeIcon,
+  FileTextIcon,
+  FolderIcon,
+  FolderInputIcon,
+  FolderOpenIcon,
+  FolderPlusIcon,
+  GitBranchIcon,
+  LinkIcon,
+  PencilIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  SparklesIcon,
+  TrashIcon,
+  XIcon
+} from './icons/AnimatedIcons'
+import { AnimatedModal, Collapsible, FadeSlide, IconButton, Tooltip } from './ui'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
 import { CollapseExpandAllButton } from './CollapseExpandAllButton'
 import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
@@ -267,23 +268,22 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
       <div className="border-t border-slate-800/70 bg-[#0a0d14] px-4 py-3 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Skill Files ({files.length})
+            Files ({files.length})
           </span>
-          <button
-            type="button"
+          <IconButton
+            size="xs"
+            tooltip="Open skill folder"
             onClick={(e) => {
               e.stopPropagation()
               void onOpenPath(skill.skillPath)
             }}
-            className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-indigo-300 transition-colors cursor-pointer"
           >
-            <FolderOpen className="w-3 h-3" />
-            Open Folder
-          </button>
+            <FolderOpenIcon size={14} />
+          </IconButton>
         </div>
 
         {files.length === 0 ? (
-          <div className="text-[11px] text-slate-500">No files found in this skill directory.</div>
+          <div className="text-[11px] text-slate-500">No files</div>
         ) : (
           <div className="space-y-2">
             {dirKeys.map((dirKey) => {
@@ -292,7 +292,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                 <div key={dirKey || '__root__'} className="space-y-1">
                   {dirKey && (
                     <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400 pt-0.5">
-                      <Folder className="w-3 h-3 text-indigo-400/80 shrink-0" />
+                      <FolderIcon size={12} className="text-indigo-400/80 shrink-0" />
                       <span>{dirKey}/</span>
                     </div>
                   )}
@@ -311,9 +311,9 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                         >
                           <span className="flex items-center gap-2 min-w-0">
                             {isMd ? (
-                              <FileText className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                              <FileTextIcon size={14} className="text-indigo-400 shrink-0" />
                             ) : (
-                              <FileCode2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                              <FileCodeIcon size={14} className="text-cyan-400 shrink-0" />
                             )}
                             <span className="text-xs font-mono text-slate-200 group-hover:text-white truncate">
                               {file.name}
@@ -376,78 +376,83 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
     <div className="space-y-5">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="flex items-center gap-2.5">
           <h1 className="text-xl font-semibold text-white">Skills</h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Author local skills or shallow-clone open-source repos and toggle individual skills on/off.
-          </p>
+          <Tooltip content={`${skills.length} of ${allCentralSkills.length} enabled`}>
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800/80 text-slate-300 border border-slate-700/70">
+              {skills.length}/{allCentralSkills.length}
+            </span>
+          </Tooltip>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
+          <IconButton
+            variant="subtle"
+            size="md"
+            tooltip={`Open ${skillsDirPath}`}
             onClick={() => void onOpenPath(skillsDirPath)}
-            title={`Open ${skillsDirPath}`}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer"
           >
-            <FolderOpen className="w-3.5 h-3.5 text-slate-300" />
-            Open Folder
-          </button>
+            <FolderOpenIcon size={16} />
+          </IconButton>
           {subTab === 'skills' && (
-            <button
-              type="button"
+            <IconButton
+              variant="subtle"
+              size="md"
+              tooltip="New group"
               onClick={() => createGroupRef.current?.()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer"
             >
-              <FolderPlus className="w-3.5 h-3.5 text-indigo-400" />
-              New Group
-            </button>
+              <FolderPlusIcon size={16} className="text-indigo-400" />
+            </IconButton>
           )}
-          <button
+          <IconButton
+            variant="primary"
+            size="md"
+            tooltip="New local skill"
             onClick={() => setShowCreateModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
-            New Local Skill
-          </button>
+            <PlusIcon size={16} />
+          </IconButton>
         </div>
       </div>
 
       {/* Sub-tabs */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
         <div className="flex items-center gap-2">
-        <button
-          onClick={() => setSubTab('skills')}
-          className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-            subTab === 'skills'
-              ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-          }`}
-        >
-          <BookOpen className="w-3.5 h-3.5" />
-          Central Skills ({skills.length}/{allCentralSkills.length})
-        </button>
-        <button
-          onClick={() => setSubTab('discovered')}
-          className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-            subTab === 'discovered'
-              ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-          }`}
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          Found in Harnesses ({discoveredSkillsAndPlugins.length})
-        </button>
-        <button
-          onClick={() => setSubTab('repos')}
-          className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-            subTab === 'repos'
-              ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
-              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-          }`}
-        >
-          <FolderGit2 className="w-3.5 h-3.5" />
-          Cloned Git Repos ({repos.length})
-        </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('skills')}
+            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+              subTab === 'skills'
+                ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900 border border-transparent'
+            }`}
+          >
+            <BookOpenIcon size={14} />
+            Central ({skills.length}/{allCentralSkills.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('discovered')}
+            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+              subTab === 'discovered'
+                ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900 border border-transparent'
+            }`}
+          >
+            <SparklesIcon size={14} />
+            Discovered ({discoveredSkillsAndPlugins.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('repos')}
+            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+              subTab === 'repos'
+                ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900 border border-transparent'
+            }`}
+          >
+            <GitBranchIcon size={14} />
+            Git Repos ({repos.length})
+          </button>
         </div>
         <div className="flex items-center gap-2">
           {hasCollapsible && (
@@ -460,830 +465,816 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
         </div>
       </div>
 
-      {subTab === 'discovered' ? (
-        <div className="space-y-4">
-        {discoveredSkillsAndPlugins.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
-            <Sparkles className="w-8 h-8 text-slate-600 mx-auto" />
-            <div className="text-sm font-medium text-slate-200">
-              No unmanaged skills found in other harnesses
-            </div>
-            <p className="text-xs text-slate-400 max-w-md mx-auto">
-              All detected skills in your enabled harnesses are already in your central folder or
-              hidden below.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {discoveredSkillsAndPlugins.map((asset) => (
-              <div
-                key={asset.id}
-                className="rounded-xl border border-slate-800 bg-[#0e121c] p-4 flex flex-wrap items-center justify-between gap-4 hover:border-slate-700 transition-colors"
-              >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
-                      {asset.kind}
-                    </span>
-                    <span className="text-sm font-semibold text-white">{asset.displayName}</span>
-                    {asset.isBuiltIn ? (
-                      <BuiltInBadge harnessName={asset.harnessName} />
-                    ) : (
-                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
-                        {asset.harnessName}
-                      </span>
-                    )}
-                    {asset.alreadyInCentral && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                        <Copy className="w-3 h-3" />
-                        Duplicate of Central
-                      </span>
-                    )}
-                    {asset.duplicateHarnesses && asset.duplicateHarnesses.length > 0 && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                        <Copy className="w-3 h-3" />
-                        Also in {asset.duplicateHarnesses.join(', ')}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-400">{asset.description}</p>
-                  <div className="text-[11px] font-mono text-slate-500 truncate">
-                    {asset.sourcePath}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={() => void onSetDiscoveredIgnored(asset.id, true)}
-                    title="Ignore (keep local in this harness)"
-                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-800 cursor-pointer"
-                  >
-                    <EyeOff className="w-3.5 h-3.5" />
-                    Ignore
-                  </button>
-                  <button
-                    onClick={() => void onOpenPath(asset.sourcePath)}
-                    title="Open in Explorer"
-                    className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 cursor-pointer"
-                  >
-                    <FolderOpen className="w-3.5 h-3.5" />
-                  </button>
-                  {asset.canReplace && (
-                    <button
-                      disabled={replacingId === asset.id}
-                      onClick={async () => {
-                        setReplacingId(asset.id)
-                        try {
-                          await onReplaceDuplicate(asset.id)
-                        } finally {
-                          setReplacingId(null)
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-500/30 transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      <Link2 className="w-3.5 h-3.5" />
-                      {replacingId === asset.id ? 'Replacing...' : 'Replace with Link'}
-                    </button>
-                  )}
-                  {asset.canImport && (
-                    <>
-                      <button
-                        disabled={importingId === asset.id}
-                        onClick={async () => {
-                          setImportingId(asset.id)
-                          try {
-                            await onImportDiscovered(asset.id, 'move-and-link')
-                          } finally {
-                            setImportingId(null)
-                          }
-                        }}
-                        title="Move to central folder and replace original with a link (Recommended)"
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        <FolderInput className="w-3.5 h-3.5" />
-                        {importingId === asset.id ? 'Transferring...' : 'Transfer & Link'}
-                      </button>
-                      <button
-                        disabled={importingId === asset.id}
-                        onClick={async () => {
-                          setImportingId(asset.id)
-                          try {
-                            await onImportDiscovered(asset.id, 'copy-keep-original')
-                          } finally {
-                            setImportingId(null)
-                          }
-                        }}
-                        title="Copy to central folder while keeping the original copy in this harness"
-                        className="px-3 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        Copy (Keep Original)
-                      </button>
-                    </>
-                  )}
-                </div>
+      <AnimatePresence mode="wait">
+        {subTab === 'discovered' ? (
+          <FadeSlide key="tab-discovered" direction="up" distance={6} duration={0.18} className="space-y-4">
+            {discoveredSkillsAndPlugins.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
+                <SparklesIcon size={28} className="text-slate-600 mx-auto" />
+                <div className="text-sm font-medium text-slate-300">No unmanaged skills found</div>
               </div>
-            ))}
-          </div>
-        )}
-        <HiddenDiscoveredDrawer
-          items={hiddenDiscoveredSkills}
-          onRestore={(id) => onSetDiscoveredIgnored(id, false)}
-          onImport={onImportDiscovered}
-          onOpenPath={onOpenPath}
-        />
-        </div>
-      ) : subTab === 'skills' ? (
-        <div className="space-y-4">
-          <GroupedAssetSection
-            section="skills"
-            items={allCentralSkills}
-            getItemId={(skill) => skill.id}
-            config={groupsConfig}
-            density={density}
-            normalLayout="grid"
-            onChangeConfig={onChangeGroups}
-            createTriggerRef={createGroupRef}
-            collapseControlRef={collapseGroupsRef}
-            getGroupCopyPath={(_group, groupSkills) => {
-              const repoSlugs = new Set(
-                groupSkills
-                  .filter((s) => s.origin === 'repo' && s.repoSlug)
-                  .map((s) => s.repoSlug as string)
-              )
-              if (
-                groupSkills.length > 0 &&
-                repoSlugs.size === 1 &&
-                groupSkills.every((s) => s.origin === 'repo')
-              ) {
-                const slug = Array.from(repoSlugs)[0]
-                const repo = repos.find((r) => r.slug === slug)
-                if (repo?.repoPath) return repo.repoPath
-              }
-              return skillsDirPath
-            }}
-            renderItem={(skill, { moveControl, dragProps }) => {
-              const dupes = duplicatesBySkillId.get(skill.id.toLowerCase()) ?? []
-              const skillConflicts = conflictsBySkillId.get(skill.id.toLowerCase()) ?? []
-              const isExpanded = Boolean(expandedSkills[skill.id])
-              const extraFileCount = Math.max(0, (skill.files?.length ?? 1) - 1)
-              const handleRowClick = (e: React.MouseEvent<HTMLDivElement>): void => {
-                dragProps.onClick?.(e)
-                if (e.shiftKey || e.ctrlKey || e.metaKey) return
-                if ((e.target as HTMLElement).closest('button, a, input')) return
-                toggleSkillExpanded(skill.id)
-              }
-              if (density === 'compact') {
-                return (
+            ) : (
+              <div className="space-y-3">
+                {discoveredSkillsAndPlugins.map((asset) => (
                   <div
-                    {...dragProps}
-                    onClick={handleRowClick}
-                    className={`transition-colors ${
-                      skill.enabled ? '' : 'opacity-60 hover:opacity-90'
-                    }`}
+                    key={asset.id}
+                    className="rounded-xl border border-slate-800 bg-[#0e121c] p-4 flex flex-wrap items-center justify-between gap-4 hover:border-slate-700 transition-colors"
                   >
-                    <div className="px-3.5 py-2 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-900/40">
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                      {isExpanded ? (
-                        <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      ) : (
-                        <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                      )}
-                      <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
-                        {skill.displayName}
-                      </span>
-                      <span
-                        className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${
-                          !skill.enabled
-                            ? 'bg-slate-800 text-slate-400'
-                            : skill.origin === 'repo'
-                              ? 'bg-sky-500/15 text-sky-300 border border-sky-500/25'
-                              : 'bg-slate-800 text-slate-300'
-                        }`}
-                      >
-                        {!skill.enabled
-                          ? 'disabled'
-                          : skill.origin === 'repo'
-                            ? skill.repoSlug
-                            : 'local'}
-                      </span>
-                      {extraFileCount > 0 && (
-                        <span
-                          title={`${extraFileCount} supporting file${extraFileCount === 1 ? '' : 's'} — click to view`}
-                          className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/25 shrink-0"
-                        >
-                          +{extraFileCount} {extraFileCount === 1 ? 'file' : 'files'}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
+                          {asset.kind}
                         </span>
+                        <span className="text-sm font-semibold text-white">{asset.displayName}</span>
+                        {asset.isBuiltIn ? (
+                          <BuiltInBadge harnessName={asset.harnessName} />
+                        ) : (
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
+                            {asset.harnessName}
+                          </span>
+                        )}
+                        {asset.alreadyInCentral && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                            <CopyIcon size={12} />
+                            Duplicate
+                          </span>
+                        )}
+                        {asset.duplicateHarnesses && asset.duplicateHarnesses.length > 0 && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                            <CopyIcon size={12} />
+                            Also in {asset.duplicateHarnesses.join(', ')}
+                          </span>
+                        )}
+                      </div>
+                      {asset.description && (
+                        <p className="text-xs text-slate-400">{asset.description}</p>
                       )}
-                      {skillConflicts.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            onOpenConflicts()
-                          }}
-                          title={`Conflict in ${skillConflicts.map((c) => c.harnessName).join(', ')} — click to resolve`}
-                          className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 shrink-0 cursor-pointer"
-                        >
-                          <AlertTriangle className="w-2.5 h-2.5" />
-                          {skillConflicts.length === 1
-                            ? `Conflict (${skillConflicts[0].harnessName})`
-                            : `${skillConflicts.length} conflicts`}
-                        </button>
-                      )}
-                      {dupes.length > 0 && (
-                        <span
-                          title={dupes.map((d) => d.harnessName).join(', ')}
-                          className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shrink-0"
-                        >
-                          <Copy className="w-2.5 h-2.5" />
-                          {dupes.length === 1
-                            ? `Duplicate in ${dupes[0].harnessName}`
-                            : `Duplicate in ${dupes.length} harnesses`}
-                        </span>
-                      )}
-                      {skill.description && dupes.length === 0 && (
-                        <span className="text-[11px] text-slate-500 truncate min-w-0 flex-1 hidden lg:inline">
-                          — {skill.description}
-                        </span>
-                      )}
+                      <div className="text-[11px] font-mono text-slate-500 truncate">
+                        {asset.sourcePath}
+                      </div>
                     </div>
+
                     <div className="flex items-center gap-1.5 shrink-0">
-                      {dupes.length === 1 && (
-                        <button
-                          disabled={replacingId === dupes[0].id}
+                      <IconButton
+                        size="md"
+                        tooltip="Ignore (keep local in harness)"
+                        onClick={() => void onSetDiscoveredIgnored(asset.id, true)}
+                      >
+                        <EyeOffIcon size={15} />
+                      </IconButton>
+                      <IconButton
+                        size="md"
+                        variant="subtle"
+                        tooltip="Open in Explorer"
+                        onClick={() => void onOpenPath(asset.sourcePath)}
+                      >
+                        <FolderOpenIcon size={15} />
+                      </IconButton>
+                      {asset.canReplace && (
+                        <IconButton
+                          size="md"
+                          variant="subtle"
+                          disabled={replacingId === asset.id}
+                          tooltip={
+                            replacingId === asset.id
+                              ? 'Replacing…'
+                              : 'Replace duplicate with link'
+                          }
+                          className="border-cyan-500/30 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25 hover:border-cyan-500/40"
                           onClick={async () => {
-                            setReplacingId(dupes[0].id)
+                            setReplacingId(asset.id)
                             try {
-                              await onReplaceDuplicate(dupes[0].id)
+                              await onReplaceDuplicate(asset.id)
                             } finally {
                               setReplacingId(null)
                             }
                           }}
-                          title={`Replace duplicate in ${dupes[0].harnessName} with a link to central`}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/30 cursor-pointer disabled:opacity-50"
                         >
-                          <Link2 className="w-3 h-3" />
-                          {replacingId === dupes[0].id ? 'Replacing...' : 'Replace'}
-                        </button>
+                          <LinkIcon size={15} animate={replacingId === asset.id} />
+                        </IconButton>
                       )}
-                      {dupes.length > 1 && (
-                        <button
-                          onClick={() => setSubTab('discovered')}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/30 cursor-pointer"
-                        >
-                          <Link2 className="w-3 h-3" />
-                          Resolve ({dupes.length})
-                        </button>
-                      )}
-                      {moveControl}
-                      <button
-                        type="button"
-                        onClick={() => void handleCopySkillPath(skill.id, skill.skillPath)}
-                        title={
-                          copiedSkillId === skill.id
-                            ? 'Copied path!'
-                            : `Copy path: ${skill.skillPath}`
-                        }
-                        className={`p-1 rounded transition-colors cursor-pointer ${
-                          copiedSkillId === skill.id
-                            ? 'text-emerald-300 bg-emerald-500/15'
-                            : 'hover:bg-slate-800 text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        {copiedSkillId === skill.id ? (
-                          <Check className="w-3.5 h-3.5" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                      <button
-                        onClick={() => void handleOpenEditor(skill.id)}
-                        title="Edit SKILL.md"
-                        className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => void onDeleteSkill(skill.id)}
-                        title={
-                          skill.origin === 'repo' ? 'Unlink from central skills' : 'Delete skill'
-                        }
-                        className="p-1 rounded hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={skill.enabled}
-                        onClick={() => void onToggleSkillEnabled(skill.id, !skill.enabled)}
-                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ml-1 ${
-                          skill.enabled ? 'bg-indigo-500' : 'bg-slate-700'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                            skill.enabled ? 'translate-x-4.5' : 'translate-x-1'
-                          }`}
-                        />
-                      </button>
-                    </div>
-                    </div>
-                    {isExpanded && renderSkillFilesPanel(skill)}
-                  </div>
-                )
-              }
-
-              return (
-                <div
-                  {...dragProps}
-                  onClick={handleRowClick}
-                  className={`rounded-xl border p-4 flex flex-col justify-between gap-3 transition-all cursor-pointer ${
-                    skill.enabled
-                      ? 'border-slate-800 bg-[#0e121c] hover:border-slate-700'
-                      : 'border-slate-800/60 bg-[#0b0e14] opacity-65 hover:opacity-90'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                        {isExpanded ? (
-                          <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        ) : (
-                          <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                        )}
-                        <span className="text-sm font-semibold text-white truncate">
-                          {skill.displayName}
-                        </span>
-                        <span
-                          className={`text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0 ${
-                            !skill.enabled
-                              ? 'bg-slate-800 text-slate-400'
-                              : skill.origin === 'repo'
-                                ? 'bg-sky-500/15 text-sky-300 border border-sky-500/25'
-                                : 'bg-slate-800 text-slate-300'
-                          }`}
-                        >
-                          {!skill.enabled
-                            ? 'disabled'
-                            : skill.origin === 'repo'
-                              ? `repo: ${skill.repoSlug}`
-                              : 'local'}
-                        </span>
-                        {extraFileCount > 0 && (
-                          <span
-                            title={`${extraFileCount} supporting file${extraFileCount === 1 ? '' : 's'} — click to view`}
-                            className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/25 shrink-0"
-                          >
-                            +{extraFileCount} {extraFileCount === 1 ? 'file' : 'files'}
-                          </span>
-                        )}
-                        {skillConflicts.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              onOpenConflicts()
+                      {asset.canImport && (
+                        <>
+                          <IconButton
+                            size="md"
+                            variant="primary"
+                            disabled={importingId === asset.id}
+                            tooltip={
+                              importingId === asset.id
+                                ? 'Transferring…'
+                                : 'Move to central & link (recommended)'
+                            }
+                            onClick={async () => {
+                              setImportingId(asset.id)
+                              try {
+                                await onImportDiscovered(asset.id, 'move-and-link')
+                              } finally {
+                                setImportingId(null)
+                              }
                             }}
-                            title={`Duplicate/conflict in ${skillConflicts.map((c) => c.harnessName).join(', ')} — click to resolve`}
-                            className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 shrink-0 cursor-pointer"
                           >
-                            <AlertTriangle className="w-2.5 h-2.5" />
-                            {skillConflicts.length === 1
-                              ? `Conflict (${skillConflicts[0].harnessName})`
-                              : `${skillConflicts.length} conflicts`}
-                          </button>
-                        )}
-                        {dupes.map((d) => (
-                          <span
-                            key={d.id}
-                            className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shrink-0"
+                            <FolderInputIcon size={15} animate={importingId === asset.id} />
+                          </IconButton>
+                          <IconButton
+                            size="md"
+                            variant="subtle"
+                            disabled={importingId === asset.id}
+                            tooltip="Copy to central (keep original)"
+                            onClick={async () => {
+                              setImportingId(asset.id)
+                              try {
+                                await onImportDiscovered(asset.id, 'copy-keep-original')
+                              } finally {
+                                setImportingId(null)
+                              }
+                            }}
                           >
-                            <Copy className="w-2.5 h-2.5" />
-                            Duplicate in {d.harnessName}
-                          </span>
-                        ))}
-                      </div>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={skill.enabled}
-                        title={
-                          skill.enabled ? 'Disable skill across all harnesses' : 'Enable skill'
-                        }
-                        onClick={() => void onToggleSkillEnabled(skill.id, !skill.enabled)}
-                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                          skill.enabled ? 'bg-indigo-500' : 'bg-slate-700'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                            skill.enabled ? 'translate-x-4.5' : 'translate-x-1'
-                          }`}
-                        />
-                      </button>
+                            <CopyIcon size={15} />
+                          </IconButton>
+                        </>
+                      )}
                     </div>
-                    <p
-                      className={`text-xs text-slate-400 mt-1.5 ${
-                        density === 'expanded' ? '' : 'line-clamp-2'
+                  </div>
+                ))}
+              </div>
+            )}
+            <HiddenDiscoveredDrawer
+              items={hiddenDiscoveredSkills}
+              onRestore={(id) => onSetDiscoveredIgnored(id, false)}
+              onImport={onImportDiscovered}
+              onOpenPath={onOpenPath}
+            />
+          </FadeSlide>
+        ) : subTab === 'skills' ? (
+          <FadeSlide key="tab-skills" direction="up" distance={6} duration={0.18} className="space-y-4">
+            <GroupedAssetSection
+              section="skills"
+              items={allCentralSkills}
+              getItemId={(skill) => skill.id}
+              config={groupsConfig}
+              density={density}
+              normalLayout="grid"
+              onChangeConfig={onChangeGroups}
+              createTriggerRef={createGroupRef}
+              collapseControlRef={collapseGroupsRef}
+              getGroupCopyPath={(_group, groupSkills) => {
+                const repoSlugsSet = new Set(
+                  groupSkills
+                    .filter((s) => s.origin === 'repo' && s.repoSlug)
+                    .map((s) => s.repoSlug as string)
+                )
+                if (
+                  groupSkills.length > 0 &&
+                  repoSlugsSet.size === 1 &&
+                  groupSkills.every((s) => s.origin === 'repo')
+                ) {
+                  const slug = Array.from(repoSlugsSet)[0]
+                  const repo = repos.find((r) => r.slug === slug)
+                  if (repo?.repoPath) return repo.repoPath
+                }
+                return skillsDirPath
+              }}
+              renderItem={(skill, { moveControl, dragProps }) => {
+                const dupes = duplicatesBySkillId.get(skill.id.toLowerCase()) ?? []
+                const skillConflicts = conflictsBySkillId.get(skill.id.toLowerCase()) ?? []
+                const isExpanded = Boolean(expandedSkills[skill.id])
+                const extraFileCount = Math.max(0, (skill.files?.length ?? 1) - 1)
+                const handleRowClick = (e: React.MouseEvent<HTMLDivElement>): void => {
+                  dragProps.onClick?.(e)
+                  if (e.shiftKey || e.ctrlKey || e.metaKey) return
+                  if ((e.target as HTMLElement).closest('button, a, input')) return
+                  toggleSkillExpanded(skill.id)
+                }
+                if (density === 'compact') {
+                  return (
+                    <div
+                      {...dragProps}
+                      onClick={handleRowClick}
+                      className={`transition-colors ${
+                        skill.enabled ? '' : 'opacity-60 hover:opacity-90'
                       }`}
                     >
-                      {skill.description || 'No description in SKILL.md frontmatter.'}
-                    </p>
-                    {density === 'expanded' && (
-                      <div className="text-[11px] font-mono text-slate-500 mt-2 break-all">
-                        {skill.skillPath}
-                      </div>
-                    )}
-                    {dupes.length > 0 && (
-                      <div className="mt-2.5 flex flex-wrap gap-1.5">
-                        {dupes.map((d) => (
-                          <button
-                            key={d.id}
-                            disabled={replacingId === d.id}
-                            onClick={async () => {
-                              setReplacingId(d.id)
-                              try {
-                                await onReplaceDuplicate(d.id)
-                              } finally {
-                                setReplacingId(null)
+                      <div className="px-3.5 py-2 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-900/40">
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <motion.span
+                            animate={{ rotate: isExpanded ? 90 : 0 }}
+                            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                            className="inline-flex shrink-0 text-slate-400"
+                          >
+                            <ChevronRightIcon size={14} />
+                          </motion.span>
+                          <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
+                            {skill.displayName}
+                          </span>
+                          <span
+                            className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${
+                              !skill.enabled
+                                ? 'bg-slate-800 text-slate-400'
+                                : skill.origin === 'repo'
+                                  ? 'bg-sky-500/15 text-sky-300 border border-sky-500/25'
+                                  : 'bg-slate-800 text-slate-300'
+                            }`}
+                          >
+                            {!skill.enabled
+                              ? 'disabled'
+                              : skill.origin === 'repo'
+                                ? skill.repoSlug
+                                : 'local'}
+                          </span>
+                          {extraFileCount > 0 && (
+                            <Tooltip
+                              content={`${extraFileCount} supporting file${extraFileCount === 1 ? '' : 's'}`}
+                            >
+                              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/25 shrink-0">
+                                +{extraFileCount} {extraFileCount === 1 ? 'file' : 'files'}
+                              </span>
+                            </Tooltip>
+                          )}
+                          {skillConflicts.length > 0 && (
+                            <Tooltip
+                              content={`Conflict in ${skillConflicts.map((c) => c.harnessName).join(', ')} — resolve`}
+                            >
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  onOpenConflicts()
+                                }}
+                                className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 shrink-0 cursor-pointer transition-colors"
+                              >
+                                <AlertTriangleIcon size={11} />
+                                {skillConflicts.length === 1
+                                  ? `Conflict (${skillConflicts[0].harnessName})`
+                                  : `${skillConflicts.length} conflicts`}
+                              </button>
+                            </Tooltip>
+                          )}
+                          {dupes.length > 0 && (
+                            <Tooltip content={`Duplicate in ${dupes.map((d) => d.harnessName).join(', ')}`}>
+                              <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shrink-0">
+                                <CopyIcon size={11} />
+                                {dupes.length === 1
+                                  ? dupes[0].harnessName
+                                  : `${dupes.length} duplicates`}
+                              </span>
+                            </Tooltip>
+                          )}
+                          {skill.description && dupes.length === 0 && (
+                            <span className="text-[11px] text-slate-500 truncate min-w-0 flex-1 hidden lg:inline">
+                              — {skill.description}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {dupes.length === 1 && (
+                            <IconButton
+                              size="xs"
+                              variant="subtle"
+                              disabled={replacingId === dupes[0].id}
+                              tooltip={
+                                replacingId === dupes[0].id
+                                  ? 'Replacing…'
+                                  : `Replace duplicate in ${dupes[0].harnessName} with link`
                               }
-                            }}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/30 transition-colors cursor-pointer disabled:opacity-50"
+                              className="border-cyan-500/30 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25"
+                              onClick={async () => {
+                                setReplacingId(dupes[0].id)
+                                try {
+                                  await onReplaceDuplicate(dupes[0].id)
+                                } finally {
+                                  setReplacingId(null)
+                                }
+                              }}
+                            >
+                              <LinkIcon size={13} animate={replacingId === dupes[0].id} />
+                            </IconButton>
+                          )}
+                          {dupes.length > 1 && (
+                            <IconButton
+                              size="xs"
+                              variant="subtle"
+                              tooltip={`Resolve ${dupes.length} duplicates`}
+                              className="border-cyan-500/30 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25"
+                              onClick={() => setSubTab('discovered')}
+                            >
+                              <LinkIcon size={13} />
+                            </IconButton>
+                          )}
+                          {moveControl}
+                          <IconButton
+                            size="xs"
+                            variant={copiedSkillId === skill.id ? 'success' : 'ghost'}
+                            active={copiedSkillId === skill.id}
+                            tooltip={
+                              copiedSkillId === skill.id
+                                ? 'Copied path'
+                                : `Copy path: ${skill.skillPath}`
+                            }
+                            onClick={() => void handleCopySkillPath(skill.id, skill.skillPath)}
                           >
-                            <Link2 className="w-3 h-3" />
-                            {replacingId === d.id
-                              ? 'Replacing...'
-                              : `Replace duplicate in ${d.harnessName}`}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    {isExpanded && (
-                      <div className="-mx-4 mt-3">{renderSkillFilesPanel(skill)}</div>
-                    )}
-                  </div>
-
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-800/70">
-                    <span className="text-[11px] font-mono text-slate-500 truncate">
-                      {skill.id}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      {moveControl}
-                      <button
-                        type="button"
-                        onClick={() => void handleCopySkillPath(skill.id, skill.skillPath)}
-                        title={
-                          copiedSkillId === skill.id
-                            ? 'Copied path!'
-                            : `Copy path: ${skill.skillPath}`
-                        }
-                        className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                          copiedSkillId === skill.id
-                            ? 'text-emerald-300 bg-emerald-500/15'
-                            : 'text-slate-400 hover:text-white hover:bg-slate-800'
-                        }`}
-                      >
-                        {copiedSkillId === skill.id ? (
-                          <Check className="w-3.5 h-3.5" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                      <button
-                        onClick={() => void handleOpenEditor(skill.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => void onDeleteSkill(skill.id)}
-                        title={
-                          skill.origin === 'repo' ? 'Unlink from central skills' : 'Delete skill'
-                        }
-                        className="p-1.5 rounded-md text-slate-400 hover:text-rose-300 hover:bg-rose-500/15 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )
-            }}
-          />
-
-          {allCentralSkills.length === 0 && groupsConfig.groups.length === 0 && (
-            <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-3">
-              <BookOpen className="w-8 h-8 text-slate-600 mx-auto" />
-              <div className="text-sm font-medium text-slate-200">No central skills yet</div>
-              <p className="text-xs text-slate-400 max-w-md mx-auto">
-                Create your first skill locally or switch to the{' '}
-                <button
-                  onClick={() => setSubTab('repos')}
-                  className="text-indigo-400 hover:underline cursor-pointer"
-                >
-                  Cloned Git Repos
-                </button>{' '}
-                tab to import skills from an open-source repository.
-              </p>
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {/* Clone bar */}
-          <form
-            onSubmit={(e) => void handleClone(e)}
-            className="rounded-xl border border-slate-800 bg-[#0e121c] p-4 flex flex-wrap items-center gap-2.5"
-          >
-            <input
-              type="text"
-              value={repoUrl}
-              onChange={(e) => setRepoUrl(e.target.value)}
-              placeholder="https://github.com/owner/agent-skills.git (or SSH git@...)"
-              className="flex-1 min-w-[260px] rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
-            />
-            <button
-              type="submit"
-              disabled={cloning || !repoUrl.trim()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 disabled:opacity-40 text-white transition-colors cursor-pointer"
-            >
-              {cloning ? (
-                <>
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  Cloning...
-                </>
-              ) : (
-                <>
-                  <Download className="w-3.5 h-3.5" />
-                  Shallow Clone Repo
-                </>
-              )}
-            </button>
-          </form>
-
-          {/* Cloned repos list */}
-          {repos.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
-              <FolderGit2 className="w-8 h-8 text-slate-600 mx-auto" />
-              <div className="text-sm font-medium text-slate-200">No cloned repositories yet</div>
-              <p className="text-xs text-slate-400 max-w-md mx-auto">
-                Paste any public or private Git URL above. We shallow-clone it into{' '}
-                <span className="font-mono text-slate-300">.sources/</span> so you can toggle
-                individual skills on and pull upstream updates with one click.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {repos.map((repo) => {
-                const isCollapsed = Boolean(collapsedRepos[repo.slug])
-                const enabledInRepo = repo.skills.filter((s) => s.enabled).length
-                return (
-                <div
-                  key={repo.slug}
-                  className="rounded-xl border border-slate-800 bg-[#0e121c] overflow-hidden"
-                >
-                  <div
-                    className={`px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 bg-[#111622] ${
-                      isCollapsed ? '' : 'border-b border-slate-800/80'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCollapsedRepos((prev) => ({ ...prev, [repo.slug]: !prev[repo.slug] }))
-                      }
-                      className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
-                    >
-                      <span className="text-slate-400 group-hover:text-slate-200 shrink-0">
-                        {isCollapsed ? (
-                          <ChevronRight className="w-4 h-4" />
-                        ) : (
-                          <ChevronDown className="w-4 h-4" />
-                        )}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-semibold text-white">{repo.slug}</span>
-                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
-                            {repo.branch} @ {repo.commitShort || 'HEAD'}
-                          </span>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
-                            {enabledInRepo}/{repo.skills.length} in central
-                          </span>
-                        </div>
-                        <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
-                          {repo.remoteUrl}
-                        </div>
-                      </div>
-                    </button>
-                    <div className="flex items-center gap-2">
-                      {(() => {
-                        const stage = repoStage[repo.slug] ?? 'idle'
-                        const busy = stage === 'checking' || stage === 'pulling'
-                        const hasUpdates = stage === 'updates-available'
-                        const upToDate = stage === 'up-to-date'
-                        return (
-                          <button
-                            onClick={() => void handleCheckOrPull(repo.slug)}
-                            disabled={busy}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer disabled:opacity-50 ${
-                              hasUpdates
-                                ? 'bg-indigo-500 hover:bg-indigo-400 text-white border-indigo-400 shadow-sm shadow-indigo-500/20'
-                                : upToDate
-                                  ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-500/25'
-                                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
-                            }`}
-                          >
-                            {hasUpdates ? (
-                              <Download className="w-3.5 h-3.5" />
-                            ) : upToDate ? (
-                              <Check className="w-3.5 h-3.5" />
+                            {copiedSkillId === skill.id ? (
+                              <CheckIcon size={14} />
                             ) : (
-                              <RefreshCw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} />
+                              <CopyIcon size={14} />
                             )}
-                            {stage === 'checking'
-                              ? 'Checking...'
-                              : stage === 'pulling'
-                                ? 'Downloading...'
-                                : hasUpdates
-                                  ? 'Download Updates'
-                                  : upToDate
-                                    ? 'Up to Date'
-                                    : 'Check for Updates'}
-                          </button>
-                        )
-                      })()}
-                      <button
-                        onClick={() => void onRemoveRepo(repo.slug)}
-                        title="Remove cloned repo"
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/15 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {!isCollapsed && (
-                  <div className="p-4">
-                    {repo.skills.length === 0 ? (
-                      <div className="text-xs text-slate-500">
-                        No <span className="font-mono">SKILL.md</span> folders discovered in this
-                        repository.
-                      </div>
-                    ) : (
-                      <div className="space-y-2">
-                        <div className="text-[11px] text-slate-400 pb-1">
-                          Choose which skills from this repo to add to your{' '}
-                          <span className="text-slate-200 font-medium">Central Skills</span> (and
-                          sync to your harnesses):
-                        </div>
-                        {repo.skills.map((skill) => (
-                          <div
-                            key={`${repo.slug}:${skill.relativePath}`}
-                            className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition-colors ${
-                              skill.enabled
-                                ? 'border-emerald-500/25 bg-emerald-950/15'
-                                : 'border-slate-800/80 bg-[#0b0e14] hover:border-slate-700'
-                            }`}
+                          </IconButton>
+                          <IconButton
+                            size="xs"
+                            tooltip="Edit SKILL.md"
+                            onClick={() => void handleOpenEditor(skill.id)}
                           >
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2">
-                                <span className="text-xs font-medium text-slate-100 whitespace-nowrap shrink-0">
-                                  {skill.displayName}
-                                </span>
-                                <span className="text-[10px] font-mono text-slate-500 truncate">
-                                  {skill.relativePath}
-                                </span>
-                              </div>
-                              {skill.description && (
-                                <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                                  {skill.description}
-                                </p>
-                              )}
-                            </div>
+                            <PencilIcon size={14} />
+                          </IconButton>
+                          <IconButton
+                            size="xs"
+                            variant="danger"
+                            tooltip={
+                              skill.origin === 'repo'
+                                ? 'Unlink from central skills'
+                                : 'Delete skill'
+                            }
+                            onClick={() => void onDeleteSkill(skill.id)}
+                          >
+                            <TrashIcon size={14} />
+                          </IconButton>
+                          <Tooltip content={skill.enabled ? 'Disable skill' : 'Enable skill'}>
                             <button
                               type="button"
-                              onClick={() =>
-                                void onToggleRepoSkill(
-                                  repo.slug,
-                                  skill.relativePath,
-                                  skill.skillName,
-                                  !skill.enabled
-                                )
-                              }
-                              title={
-                                skill.enabled
-                                  ? 'Remove from Central Skills and unlink from harnesses'
-                                  : 'Add to Central Skills and sync to enabled harnesses'
-                              }
-                              className={`group inline-flex items-center justify-center gap-1.5 min-w-[118px] px-3 py-1.5 rounded-lg text-[11px] font-medium shrink-0 transition-colors cursor-pointer ${
-                                skill.enabled
-                                  ? 'bg-emerald-500/15 hover:bg-rose-500/20 text-emerald-300 hover:text-rose-200 border border-emerald-500/30 hover:border-rose-500/35'
-                                  : 'bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200 border border-indigo-500/30'
+                              role="switch"
+                              aria-checked={skill.enabled}
+                              onClick={() => void onToggleSkillEnabled(skill.id, !skill.enabled)}
+                              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ml-1 ${
+                                skill.enabled ? 'bg-indigo-500' : 'bg-slate-700'
                               }`}
                             >
-                              {skill.enabled ? (
-                                <>
-                                  <span className="inline-flex items-center gap-1.5 group-hover:hidden">
-                                    <Check className="w-3.5 h-3.5" />
-                                    In Central
-                                  </span>
-                                  <span className="hidden group-hover:inline-flex items-center gap-1.5">
-                                    <X className="w-3.5 h-3.5" />
-                                    Remove
-                                  </span>
-                                </>
-                              ) : (
-                                <>
-                                  <Plus className="w-3.5 h-3.5" />
-                                  Add to Central
-                                </>
-                              )}
+                              <span
+                                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                                  skill.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                                }`}
+                              />
                             </button>
-                          </div>
-                        ))}
+                          </Tooltip>
+                        </div>
                       </div>
-                    )}
+                      <Collapsible open={isExpanded}>
+                        {renderSkillFilesPanel(skill)}
+                      </Collapsible>
+                    </div>
+                  )
+                }
+
+                return (
+                  <div
+                    {...dragProps}
+                    onClick={handleRowClick}
+                    className={`rounded-xl border p-4 flex flex-col justify-between gap-3 transition-all cursor-pointer ${
+                      skill.enabled
+                        ? 'border-slate-800 bg-[#0e121c] hover:border-slate-700'
+                        : 'border-slate-800/60 bg-[#0b0e14] opacity-65 hover:opacity-90'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                          <motion.span
+                            animate={{ rotate: isExpanded ? 90 : 0 }}
+                            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                            className="inline-flex shrink-0 text-slate-400"
+                          >
+                            <ChevronRightIcon size={14} />
+                          </motion.span>
+                          <span className="text-sm font-semibold text-white truncate">
+                            {skill.displayName}
+                          </span>
+                          <span
+                            className={`text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0 ${
+                              !skill.enabled
+                                ? 'bg-slate-800 text-slate-400'
+                                : skill.origin === 'repo'
+                                  ? 'bg-sky-500/15 text-sky-300 border border-sky-500/25'
+                                  : 'bg-slate-800 text-slate-300'
+                            }`}
+                          >
+                            {!skill.enabled
+                              ? 'disabled'
+                              : skill.origin === 'repo'
+                                ? `repo: ${skill.repoSlug}`
+                                : 'local'}
+                          </span>
+                          {extraFileCount > 0 && (
+                            <Tooltip
+                              content={`${extraFileCount} supporting file${extraFileCount === 1 ? '' : 's'}`}
+                            >
+                              <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/25 shrink-0">
+                                +{extraFileCount} {extraFileCount === 1 ? 'file' : 'files'}
+                              </span>
+                            </Tooltip>
+                          )}
+                          {skillConflicts.length > 0 && (
+                            <Tooltip
+                              content={`Conflict in ${skillConflicts.map((c) => c.harnessName).join(', ')} — resolve`}
+                            >
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  onOpenConflicts()
+                                }}
+                                className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 shrink-0 cursor-pointer transition-colors"
+                              >
+                                <AlertTriangleIcon size={11} />
+                                {skillConflicts.length === 1
+                                  ? `Conflict (${skillConflicts[0].harnessName})`
+                                  : `${skillConflicts.length} conflicts`}
+                              </button>
+                            </Tooltip>
+                          )}
+                          {dupes.map((d) => (
+                            <span
+                              key={d.id}
+                              className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shrink-0"
+                            >
+                              <CopyIcon size={11} />
+                              Duplicate in {d.harnessName}
+                            </span>
+                          ))}
+                        </div>
+                        <Tooltip content={skill.enabled ? 'Disable skill' : 'Enable skill'}>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={skill.enabled}
+                            onClick={() => void onToggleSkillEnabled(skill.id, !skill.enabled)}
+                            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                              skill.enabled ? 'bg-indigo-500' : 'bg-slate-700'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                                skill.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                              }`}
+                            />
+                          </button>
+                        </Tooltip>
+                      </div>
+                      {skill.description && (
+                        <p
+                          className={`text-xs text-slate-400 mt-1.5 ${
+                            density === 'expanded' ? '' : 'line-clamp-2'
+                          }`}
+                        >
+                          {skill.description}
+                        </p>
+                      )}
+                      {density === 'expanded' && (
+                        <div className="text-[11px] font-mono text-slate-500 mt-2 break-all">
+                          {skill.skillPath}
+                        </div>
+                      )}
+                      {dupes.length > 0 && (
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                          {dupes.map((d) => (
+                            <IconButton
+                              key={d.id}
+                              size="sm"
+                              variant="subtle"
+                              disabled={replacingId === d.id}
+                              tooltip={
+                                replacingId === d.id
+                                  ? 'Replacing…'
+                                  : `Replace duplicate in ${d.harnessName} with link`
+                              }
+                              className="border-cyan-500/30 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25"
+                              onClick={async () => {
+                                setReplacingId(d.id)
+                                try {
+                                  await onReplaceDuplicate(d.id)
+                                } finally {
+                                  setReplacingId(null)
+                                }
+                              }}
+                            >
+                              <LinkIcon size={14} animate={replacingId === d.id} />
+                            </IconButton>
+                          ))}
+                        </div>
+                      )}
+                      <Collapsible open={isExpanded} className="-mx-4 mt-3">
+                        {renderSkillFilesPanel(skill)}
+                      </Collapsible>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-800/70">
+                      <span className="text-[11px] font-mono text-slate-500 truncate">
+                        {skill.id}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {moveControl}
+                        <IconButton
+                          size="sm"
+                          variant={copiedSkillId === skill.id ? 'success' : 'ghost'}
+                          active={copiedSkillId === skill.id}
+                          tooltip={
+                            copiedSkillId === skill.id
+                              ? 'Copied path'
+                              : `Copy path: ${skill.skillPath}`
+                          }
+                          onClick={() => void handleCopySkillPath(skill.id, skill.skillPath)}
+                        >
+                          {copiedSkillId === skill.id ? (
+                            <CheckIcon size={14} />
+                          ) : (
+                            <CopyIcon size={14} />
+                          )}
+                        </IconButton>
+                        <IconButton
+                          size="sm"
+                          tooltip="Edit SKILL.md"
+                          onClick={() => void handleOpenEditor(skill.id)}
+                        >
+                          <PencilIcon size={14} />
+                        </IconButton>
+                        <IconButton
+                          size="sm"
+                          variant="danger"
+                          tooltip={
+                            skill.origin === 'repo'
+                              ? 'Unlink from central skills'
+                              : 'Delete skill'
+                          }
+                          onClick={() => void onDeleteSkill(skill.id)}
+                        >
+                          <TrashIcon size={14} />
+                        </IconButton>
+                      </div>
+                    </div>
                   </div>
-                  )}
-                </div>
                 )
-              })}
-            </div>
-          )}
-        </div>
-      )}
+              }}
+            />
+
+            {allCentralSkills.length === 0 && groupsConfig.groups.length === 0 && (
+              <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
+                <BookOpenIcon size={28} className="text-slate-600 mx-auto" />
+                <div className="text-sm font-medium text-slate-300">No central skills</div>
+              </div>
+            )}
+          </FadeSlide>
+        ) : (
+          <FadeSlide key="tab-repos" direction="up" distance={6} duration={0.18} className="space-y-4">
+            {/* Clone bar */}
+            <form
+              onSubmit={(e) => void handleClone(e)}
+              className="rounded-xl border border-slate-800 bg-[#0e121c] p-3.5 flex flex-wrap items-center gap-2.5"
+            >
+              <input
+                type="text"
+                value={repoUrl}
+                onChange={(e) => setRepoUrl(e.target.value)}
+                placeholder="https://github.com/owner/agent-skills.git (or git@...)"
+                className="flex-1 min-w-[260px] rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
+              <IconButton
+                type="submit"
+                variant="primary"
+                size="md"
+                disabled={cloning || !repoUrl.trim()}
+                tooltip={cloning ? 'Cloning repository…' : 'Shallow clone repo'}
+              >
+                {cloning ? <RefreshCwIcon size={16} animate /> : <DownloadIcon size={16} />}
+              </IconButton>
+            </form>
+
+            {/* Cloned repos list */}
+            {repos.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
+                <GitBranchIcon size={28} className="text-slate-600 mx-auto" />
+                <div className="text-sm font-medium text-slate-300">No cloned repositories</div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {repos.map((repo) => {
+                  const isCollapsed = Boolean(collapsedRepos[repo.slug])
+                  const enabledInRepo = repo.skills.filter((s) => s.enabled).length
+                  const stage = repoStage[repo.slug] ?? 'idle'
+                  const busy = stage === 'checking' || stage === 'pulling'
+                  const hasUpdates = stage === 'updates-available'
+                  const upToDate = stage === 'up-to-date'
+                  const updateTooltip =
+                    stage === 'checking'
+                      ? 'Checking for updates…'
+                      : stage === 'pulling'
+                        ? 'Pulling updates…'
+                        : hasUpdates
+                          ? 'Download updates'
+                          : upToDate
+                            ? 'Up to date (click to re-check)'
+                            : 'Check for updates'
+
+                  return (
+                    <div
+                      key={repo.slug}
+                      className="rounded-xl border border-slate-800 bg-[#0e121c] overflow-hidden"
+                    >
+                      <div
+                        className={`px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 bg-[#111622] transition-colors ${
+                          isCollapsed ? '' : 'border-b border-slate-800/80'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCollapsedRepos((prev) => ({ ...prev, [repo.slug]: !prev[repo.slug] }))
+                          }
+                          className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
+                        >
+                          <motion.span
+                            animate={{ rotate: isCollapsed ? 0 : 90 }}
+                            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                            className="inline-flex text-slate-400 group-hover:text-slate-200 shrink-0"
+                          >
+                            <ChevronRightIcon size={16} />
+                          </motion.span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-sm font-semibold text-white">{repo.slug}</span>
+                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
+                                {repo.branch} @ {repo.commitShort || 'HEAD'}
+                              </span>
+                              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
+                                {enabledInRepo}/{repo.skills.length}
+                              </span>
+                            </div>
+                            <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
+                              {repo.remoteUrl}
+                            </div>
+                          </div>
+                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <IconButton
+                            size="sm"
+                            variant={hasUpdates ? 'primary' : upToDate ? 'success' : 'subtle'}
+                            active={hasUpdates || upToDate}
+                            disabled={busy}
+                            tooltip={updateTooltip}
+                            onClick={() => void handleCheckOrPull(repo.slug)}
+                          >
+                            {hasUpdates ? (
+                              <DownloadIcon size={15} />
+                            ) : upToDate ? (
+                              <CheckIcon size={15} />
+                            ) : (
+                              <RefreshCwIcon size={15} animate={busy} />
+                            )}
+                          </IconButton>
+                          <IconButton
+                            size="sm"
+                            variant="danger"
+                            tooltip="Remove cloned repo"
+                            onClick={() => void onRemoveRepo(repo.slug)}
+                          >
+                            <TrashIcon size={15} />
+                          </IconButton>
+                        </div>
+                      </div>
+
+                      <Collapsible open={!isCollapsed}>
+                        <div className="p-4">
+                          {repo.skills.length === 0 ? (
+                            <div className="text-xs text-slate-500">No SKILL.md folders found</div>
+                          ) : (
+                            <div className="space-y-2">
+                              {repo.skills.map((skill) => (
+                                <div
+                                  key={`${repo.slug}:${skill.relativePath}`}
+                                  className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition-colors ${
+                                    skill.enabled
+                                      ? 'border-emerald-500/25 bg-emerald-950/15'
+                                      : 'border-slate-800/80 bg-[#0b0e14] hover:border-slate-700'
+                                  }`}
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-xs font-medium text-slate-100 whitespace-nowrap shrink-0">
+                                        {skill.displayName}
+                                      </span>
+                                      <span className="text-[10px] font-mono text-slate-500 truncate">
+                                        {skill.relativePath}
+                                      </span>
+                                    </div>
+                                    {skill.description && (
+                                      <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                                        {skill.description}
+                                      </p>
+                                    )}
+                                  </div>
+                                  <IconButton
+                                    size="sm"
+                                    variant={skill.enabled ? 'success' : 'primary'}
+                                    active={skill.enabled}
+                                    tooltip={
+                                      skill.enabled
+                                        ? 'Remove from central skills'
+                                        : 'Add to central skills'
+                                    }
+                                    onClick={() =>
+                                      void onToggleRepoSkill(
+                                        repo.slug,
+                                        skill.relativePath,
+                                        skill.skillName,
+                                        !skill.enabled
+                                      )
+                                    }
+                                  >
+                                    {skill.enabled ? <CheckIcon size={14} /> : <PlusIcon size={14} />}
+                                  </IconButton>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </Collapsible>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </FadeSlide>
+        )}
+      </AnimatePresence>
 
       {/* Create Local Skill Modal */}
-      {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <form
-            onSubmit={(e) => void handleCreate(e)}
-            className="w-full max-w-lg rounded-2xl border border-slate-800 bg-[#111622] shadow-2xl overflow-hidden"
-          >
-            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-[#0e121c]">
-              <h3 className="text-sm font-semibold text-white">Create Local Skill</h3>
-              <button
-                type="button"
-                onClick={() => setShowCreateModal(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+      <AnimatedModal
+        open={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        maxWidthClass="max-w-lg"
+        ariaLabel="Create Local Skill"
+      >
+        <form
+          onSubmit={(e) => void handleCreate(e)}
+          className="rounded-2xl border border-slate-800 bg-[#111622] shadow-2xl overflow-hidden"
+        >
+          <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-[#0e121c]">
+            <h3 className="text-sm font-semibold text-white">New Local Skill</h3>
+            <IconButton
+              size="xs"
+              tooltip="Close"
+              onClick={() => setShowCreateModal(false)}
+            >
+              <XIcon size={16} />
+            </IconButton>
+          </div>
+          <div className="p-5 space-y-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">Name</label>
+              <input
+                required
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="code-review-checklist"
+                className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
             </div>
-            <div className="p-5 space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">Skill Name</label>
-                <input
-                  required
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="e.g. code-review-checklist"
-                  className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">Description</label>
-                <input
-                  value={newDesc}
-                  onChange={(e) => setNewDesc(e.target.value)}
-                  placeholder="When should agents activate this skill?"
-                  className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Instructions (Markdown)
-                </label>
-                <textarea
-                  rows={7}
-                  value={newBody}
-                  onChange={(e) => setNewBody(e.target.value)}
-                  placeholder="# Instructions&#10;&#10;Describe the steps and conventions..."
-                  className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">Description</label>
+              <input
+                value={newDesc}
+                onChange={(e) => setNewDesc(e.target.value)}
+                placeholder="When should agents activate this skill?"
+                className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
             </div>
-            <div className="px-5 py-3.5 border-t border-slate-800 bg-[#0e121c] flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowCreateModal(false)}
-                className="px-3.5 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-slate-800 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white cursor-pointer"
-              >
-                Create Skill
-              </button>
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                Instructions (Markdown)
+              </label>
+              <textarea
+                rows={7}
+                value={newBody}
+                onChange={(e) => setNewBody(e.target.value)}
+                placeholder="# Instructions&#10;&#10;Describe the steps and conventions..."
+                className="w-full rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 focus:outline-none focus:border-indigo-500 transition-colors"
+              />
             </div>
-          </form>
-        </div>
-      )}
+          </div>
+          <div className="px-5 py-3.5 border-t border-slate-800 bg-[#0e121c] flex justify-end items-center gap-2">
+            <IconButton
+              size="md"
+              tooltip="Cancel"
+              onClick={() => setShowCreateModal(false)}
+            >
+              <XIcon size={15} />
+            </IconButton>
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer"
+            >
+              <CheckIcon size={14} />
+              Create
+            </button>
+          </div>
+        </form>
+      </AnimatedModal>
 
       {/* Inline Skill File Editor Modal */}
       {editingFile && (
