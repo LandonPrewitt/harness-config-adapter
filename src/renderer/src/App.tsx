@@ -76,6 +76,7 @@ export default function App(): React.JSX.Element {
   const [forceOnboarding, setForceOnboarding] = useState(false)
   const [updateState, setUpdateState] = useState<AppUpdateState | null>(null)
   const [toast, setToast] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
 
   useEffect(() => {
     void window.api.getUpdateState().then(setUpdateState).catch(() => {})
@@ -115,6 +116,16 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     void refresh()
   }, [refresh])
+
+  const handleManualRefresh = useCallback(async () => {
+    setRefreshing(true)
+    try {
+      await refresh()
+      notify('success', 'Refreshed configurations from disk')
+    } finally {
+      setRefreshing(false)
+    }
+  }, [notify, refresh])
 
   const drainAutoSync = useCallback(async () => {
     if (syncRunningRef.current || manualPreviewOpenRef.current) return
@@ -458,14 +469,29 @@ export default function App(): React.JSX.Element {
       <aside className="w-60 shrink-0 border-r border-slate-800/80 bg-[#0d111a] flex flex-col justify-between p-4">
         <div className="space-y-6">
           {/* Brand */}
-          <div className="flex items-center gap-2.5 px-2 pt-1">
-            <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20">
-              <Layers className="w-4 h-4" />
+          <div className="flex items-center justify-between gap-2 px-2 pt-1">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20 shrink-0">
+                <Layers className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-white leading-tight truncate">
+                  Harness Adapter
+                </div>
+                <div className="text-[11px] text-slate-500">Global Config Hub</div>
+              </div>
             </div>
-            <div>
-              <div className="text-sm font-semibold text-white leading-tight">Harness Adapter</div>
-              <div className="text-[11px] text-slate-500">Global Config Hub</div>
-            </div>
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={() => void handleManualRefresh()}
+              title="Refresh configurations from disk"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 border border-transparent hover:border-slate-700/80 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-indigo-300' : ''}`}
+              />
+            </button>
           </div>
 
           {/* Nav */}
@@ -783,6 +809,12 @@ export default function App(): React.JSX.Element {
               await window.api.saveSkill(id, content)
               await refresh()
               notify('success', `Saved ${id}/SKILL.md`)
+            }}
+            onReadSkillFile={(id, relPath) => window.api.readSkillFile(id, relPath)}
+            onSaveSkillFile={async (id, relPath, content) => {
+              await window.api.saveSkillFile(id, relPath, content)
+              await refresh()
+              notify('success', `Saved ${id}/${relPath}`)
             }}
             onToggleSkillEnabled={handleToggleSkillEnabled}
             onDeleteSkill={async (id) => {

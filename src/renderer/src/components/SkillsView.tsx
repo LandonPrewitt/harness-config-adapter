@@ -9,6 +9,9 @@ import {
   Download,
   Edit3,
   EyeOff,
+  FileCode2,
+  FileText,
+  Folder,
   FolderGit2,
   FolderInput,
   FolderOpen,
@@ -49,6 +52,8 @@ interface SkillsViewProps {
   onCreateSkill: (input: { name: string; description: string; instructions: string }) => Promise<void>
   onReadSkill: (skillId: string) => Promise<string>
   onSaveSkill: (skillId: string, content: string) => Promise<void>
+  onReadSkillFile: (skillId: string, relativePath: string) => Promise<string>
+  onSaveSkillFile: (skillId: string, relativePath: string, content: string) => Promise<void>
   onToggleSkillEnabled: (skillId: string, enabled: boolean) => Promise<void>
   onDeleteSkill: (skillId: string) => Promise<void>
   onImportDiscovered: (assetId: string, mode?: TransferMode) => Promise<void>
@@ -82,6 +87,8 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
   onCreateSkill,
   onReadSkill,
   onSaveSkill,
+  onReadSkillFile,
+  onSaveSkillFile,
   onToggleSkillEnabled,
   onDeleteSkill,
   onImportDiscovered,
@@ -130,9 +137,16 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
   const [newDesc, setNewDesc] = useState('')
   const [newBody, setNewBody] = useState('')
 
-  const [editingSkillId, setEditingSkillId] = useState<string | null>(null)
+  const [editingFile, setEditingFile] = useState<{ skillId: string; relativePath: string } | null>(
+    null
+  )
   const [editingContent, setEditingContent] = useState('')
   const [savingEdit, setSavingEdit] = useState(false)
+  const [expandedSkills, setExpandedSkills] = useState<Record<string, boolean>>({})
+
+  const toggleSkillExpanded = (skillId: string): void => {
+    setExpandedSkills((prev) => ({ ...prev, [skillId]: !prev[skillId] }))
+  }
 
   const [repoUrl, setRepoUrl] = useState('')
   const [cloning, setCloning] = useState(false)
@@ -140,6 +154,19 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
     Record<string, 'idle' | 'checking' | 'up-to-date' | 'updates-available' | 'pulling'>
   >({})
   const [collapsedRepos, setCollapsedRepos] = useState<Record<string, boolean>>({})
+  const [copiedSkillId, setCopiedSkillId] = useState<string | null>(null)
+
+  const handleCopySkillPath = async (skillId: string, skillPath: string): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(skillPath)
+      setCopiedSkillId(skillId)
+      window.setTimeout(() => {
+        setCopiedSkillId((prev) => (prev === skillId ? null : prev))
+      }, 1500)
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  }
 
   const handleCreate = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
@@ -151,21 +178,122 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
     setShowCreateModal(false)
   }
 
-  const handleOpenEditor = async (skillId: string): Promise<void> => {
-    const content = await onReadSkill(skillId)
-    setEditingSkillId(skillId)
+  const handleOpenEditor = async (skillId: string, relativePath = 'SKILL.md'): Promise<void> => {
+    const content =
+      relativePath === 'SKILL.md'
+        ? await onReadSkill(skillId)
+        : await onReadSkillFile(skillId, relativePath)
+    setEditingFile({ skillId, relativePath })
     setEditingContent(content)
   }
 
   const handleSaveEditor = async (): Promise<void> => {
-    if (!editingSkillId) return
+    if (!editingFile) return
     setSavingEdit(true)
     try {
-      await onSaveSkill(editingSkillId, editingContent)
-      setEditingSkillId(null)
+      if (editingFile.relativePath === 'SKILL.md') {
+        await onSaveSkill(editingFile.skillId, editingContent)
+      } else {
+        await onSaveSkillFile(editingFile.skillId, editingFile.relativePath, editingContent)
+      }
+      setEditingFile(null)
     } finally {
       setSavingEdit(false)
     }
+  }
+
+  const formatFileSize = (bytes: number): string => {
+    if (bytes < 1024) return `${bytes} B`
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  }
+
+  const renderSkillFilesPanel = (skill: CentralSkillSummary & { enabled: boolean }): React.ReactNode => {
+    const files = skill.files ?? []
+    const grouped = new Map<string, typeof files>()
+    for (const file of files) {
+      const slashIdx = file.relativePath.lastIndexOf('/')
+      const dirKey = slashIdx === -1 ? '' : file.relativePath.slice(0, slashIdx)
+      const list = grouped.get(dirKey) ?? []
+      list.push(file)
+      grouped.set(dirKey, list)
+    }
+    const dirKeys = Array.from(grouped.keys()).sort((a, b) => {
+      if (a === '') return -1
+      if (b === '') return 1
+      return a.localeCompare(b, undefined, { sensitivity: 'base' })
+    })
+
+    return (
+      <div className="border-t border-slate-800/70 bg-[#0a0d14] px-4 py-3 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Skill Files ({files.length})
+          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              void onOpenPath(skill.skillPath)
+            }}
+            className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-indigo-300 transition-colors cursor-pointer"
+          >
+            <FolderOpen className="w-3 h-3" />
+            Open Folder
+          </button>
+        </div>
+
+        {files.length === 0 ? (
+          <div className="text-[11px] text-slate-500">No files found in this skill directory.</div>
+        ) : (
+          <div className="space-y-2">
+            {dirKeys.map((dirKey) => {
+              const dirFiles = grouped.get(dirKey) ?? []
+              return (
+                <div key={dirKey || '__root__'} className="space-y-1">
+                  {dirKey && (
+                    <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400 pt-0.5">
+                      <Folder className="w-3 h-3 text-indigo-400/80 shrink-0" />
+                      <span>{dirKey}/</span>
+                    </div>
+                  )}
+                  <div className={dirKey ? 'pl-4 space-y-1' : 'space-y-1'}>
+                    {dirFiles.map((file) => {
+                      const isMd = /\.(md|mdx|markdown)$/i.test(file.name)
+                      return (
+                        <button
+                          key={file.relativePath}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void handleOpenEditor(skill.id, file.relativePath)
+                          }}
+                          className="w-full flex items-center justify-between gap-3 rounded-lg border border-slate-800/70 bg-[#0e121c] hover:border-indigo-500/40 hover:bg-slate-900/70 px-2.5 py-1.5 text-left transition-colors cursor-pointer group"
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            {isMd ? (
+                              <FileText className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                            ) : (
+                              <FileCode2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                            )}
+                            <span className="text-xs font-mono text-slate-200 group-hover:text-white truncate">
+                              {file.name}
+                            </span>
+                          </span>
+                          <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                            {formatFileSize(file.sizeBytes)}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    )
   }
 
   const handleClone = async (e: React.FormEvent): Promise<void> => {
@@ -428,18 +556,50 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
             normalLayout="grid"
             onChangeConfig={onChangeGroups}
             createTriggerRef={createGroupRef}
+            getGroupCopyPath={(_group, groupSkills) => {
+              const repoSlugs = new Set(
+                groupSkills
+                  .filter((s) => s.origin === 'repo' && s.repoSlug)
+                  .map((s) => s.repoSlug as string)
+              )
+              if (
+                groupSkills.length > 0 &&
+                repoSlugs.size === 1 &&
+                groupSkills.every((s) => s.origin === 'repo')
+              ) {
+                const slug = Array.from(repoSlugs)[0]
+                const repo = repos.find((r) => r.slug === slug)
+                if (repo?.repoPath) return repo.repoPath
+              }
+              return skillsDirPath
+            }}
             renderItem={(skill, { moveControl, dragProps }) => {
               const dupes = duplicatesBySkillId.get(skill.id.toLowerCase()) ?? []
               const skillConflicts = conflictsBySkillId.get(skill.id.toLowerCase()) ?? []
+              const isExpanded = Boolean(expandedSkills[skill.id])
+              const extraFileCount = Math.max(0, (skill.files?.length ?? 1) - 1)
+              const handleRowClick = (e: React.MouseEvent<HTMLDivElement>): void => {
+                dragProps.onClick?.(e)
+                if (e.shiftKey || e.ctrlKey || e.metaKey) return
+                if ((e.target as HTMLElement).closest('button, a, input')) return
+                toggleSkillExpanded(skill.id)
+              }
               if (density === 'compact') {
                 return (
                   <div
                     {...dragProps}
-                    className={`px-3.5 py-2 flex items-center justify-between gap-3 transition-colors ${
+                    onClick={handleRowClick}
+                    className={`transition-colors ${
                       skill.enabled ? '' : 'opacity-60 hover:opacity-90'
                     }`}
                   >
+                    <div className="px-3.5 py-2 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-900/40">
                     <div className="flex items-center gap-2 min-w-0 flex-1">
+                      {isExpanded ? (
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                      )}
                       <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
                         {skill.displayName}
                       </span>
@@ -458,6 +618,14 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                             ? skill.repoSlug
                             : 'local'}
                       </span>
+                      {extraFileCount > 0 && (
+                        <span
+                          title={`${extraFileCount} supporting file${extraFileCount === 1 ? '' : 's'} — click to view`}
+                          className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/25 shrink-0"
+                        >
+                          +{extraFileCount} {extraFileCount === 1 ? 'file' : 'files'}
+                        </span>
+                      )}
                       {skillConflicts.length > 0 && (
                         <button
                           type="button"
@@ -521,6 +689,26 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                       )}
                       {moveControl}
                       <button
+                        type="button"
+                        onClick={() => void handleCopySkillPath(skill.id, skill.skillPath)}
+                        title={
+                          copiedSkillId === skill.id
+                            ? 'Copied path!'
+                            : `Copy path: ${skill.skillPath}`
+                        }
+                        className={`p-1 rounded transition-colors cursor-pointer ${
+                          copiedSkillId === skill.id
+                            ? 'text-emerald-300 bg-emerald-500/15'
+                            : 'hover:bg-slate-800 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {copiedSkillId === skill.id ? (
+                          <Check className="w-3.5 h-3.5" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                      <button
                         onClick={() => void handleOpenEditor(skill.id)}
                         title="Edit SKILL.md"
                         className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
@@ -552,6 +740,8 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                         />
                       </button>
                     </div>
+                    </div>
+                    {isExpanded && renderSkillFilesPanel(skill)}
                   </div>
                 )
               }
@@ -559,7 +749,8 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
               return (
                 <div
                   {...dragProps}
-                  className={`rounded-xl border p-4 flex flex-col justify-between gap-3 transition-all ${
+                  onClick={handleRowClick}
+                  className={`rounded-xl border p-4 flex flex-col justify-between gap-3 transition-all cursor-pointer ${
                     skill.enabled
                       ? 'border-slate-800 bg-[#0e121c] hover:border-slate-700'
                       : 'border-slate-800/60 bg-[#0b0e14] opacity-65 hover:opacity-90'
@@ -568,6 +759,11 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                        {isExpanded ? (
+                          <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        ) : (
+                          <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                        )}
                         <span className="text-sm font-semibold text-white truncate">
                           {skill.displayName}
                         </span>
@@ -586,6 +782,14 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                               ? `repo: ${skill.repoSlug}`
                               : 'local'}
                         </span>
+                        {extraFileCount > 0 && (
+                          <span
+                            title={`${extraFileCount} supporting file${extraFileCount === 1 ? '' : 's'} — click to view`}
+                            className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/25 shrink-0"
+                          >
+                            +{extraFileCount} {extraFileCount === 1 ? 'file' : 'files'}
+                          </span>
+                        )}
                         {skillConflicts.length > 0 && (
                           <button
                             type="button"
@@ -667,6 +871,9 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                         ))}
                       </div>
                     )}
+                    {isExpanded && (
+                      <div className="-mx-4 mt-3">{renderSkillFilesPanel(skill)}</div>
+                    )}
                   </div>
 
                   <div className="flex items-center justify-between pt-2 border-t border-slate-800/70">
@@ -675,6 +882,26 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                     </span>
                     <div className="flex items-center gap-1.5">
                       {moveControl}
+                      <button
+                        type="button"
+                        onClick={() => void handleCopySkillPath(skill.id, skill.skillPath)}
+                        title={
+                          copiedSkillId === skill.id
+                            ? 'Copied path!'
+                            : `Copy path: ${skill.skillPath}`
+                        }
+                        className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                          copiedSkillId === skill.id
+                            ? 'text-emerald-300 bg-emerald-500/15'
+                            : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                        }`}
+                      >
+                        {copiedSkillId === skill.id ? (
+                          <Check className="w-3.5 h-3.5" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
                       <button
                         onClick={() => void handleOpenEditor(skill.id)}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
@@ -1010,16 +1237,18 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
         </div>
       )}
 
-      {/* Inline Skill Editor Modal */}
-      {editingSkillId && (
+      {/* Inline Skill File Editor Modal */}
+      {editingFile && (
         <MarkdownEditorModal
-          title={`${editingSkillId}/SKILL.md`}
+          key={`${editingFile.skillId}:${editingFile.relativePath}`}
+          title={`${editingFile.skillId}/${editingFile.relativePath}`}
           value={editingContent}
           saving={savingEdit}
-          saveLabel="Save SKILL.md"
+          saveLabel={`Save ${editingFile.relativePath.split('/').pop() ?? editingFile.relativePath}`}
+          isMarkdown={/\.(md|mdx|markdown)$/i.test(editingFile.relativePath)}
           onChange={setEditingContent}
           onSave={handleSaveEditor}
-          onClose={() => setEditingSkillId(null)}
+          onClose={() => setEditingFile(null)}
         />
       )}
     </div>

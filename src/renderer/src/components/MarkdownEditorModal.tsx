@@ -6,6 +6,7 @@ interface MarkdownEditorModalProps {
   value: string
   saving: boolean
   saveLabel?: string
+  isMarkdown?: boolean
   onChange: (next: string) => void
   onSave: () => Promise<void>
   onClose: () => void
@@ -378,14 +379,17 @@ export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
   value,
   saving,
   saveLabel = 'Save Changes',
+  isMarkdown = true,
   onChange,
   onSave,
   onClose
 }) => {
   const [mode, setMode] = useState<EditorMode>(() => {
+    if (!isMarkdown) return 'edit'
     const saved = window.localStorage.getItem('hca:md-editor-mode')
     return saved === 'edit' || saved === 'split' || saved === 'preview' ? saved : 'split'
   })
+  const effectiveMode: EditorMode = isMarkdown ? mode : 'edit'
 
   const handleModeChange = (next: EditorMode): void => {
     setMode(next)
@@ -399,33 +403,35 @@ export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
           <h3 className="text-sm font-semibold text-white font-mono">{title}</h3>
 
           <div className="flex items-center gap-3">
-            <div
-              role="group"
-              aria-label="Editor mode"
-              className="inline-flex items-center rounded-lg border border-slate-800 bg-[#0b0e14] p-0.5"
-            >
-              {(
-                [
-                  ['edit', 'Edit', <Edit3 key="e" className="w-3.5 h-3.5" />],
-                  ['split', 'Split', <Columns2 key="s" className="w-3.5 h-3.5" />],
-                  ['preview', 'Preview', <Eye key="p" className="w-3.5 h-3.5" />]
-                ] as const
-              ).map(([key, label, icon]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => handleModeChange(key)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                    mode === key
-                      ? 'bg-indigo-500/20 text-indigo-200 border border-indigo-500/30'
-                      : 'text-slate-400 hover:text-slate-200 border border-transparent'
-                  }`}
-                >
-                  {icon}
-                  {label}
-                </button>
-              ))}
-            </div>
+            {isMarkdown && (
+              <div
+                role="group"
+                aria-label="Editor mode"
+                className="inline-flex items-center rounded-lg border border-slate-800 bg-[#0b0e14] p-0.5"
+              >
+                {(
+                  [
+                    ['edit', 'Edit', <Edit3 key="e" className="w-3.5 h-3.5" />],
+                    ['split', 'Split', <Columns2 key="s" className="w-3.5 h-3.5" />],
+                    ['preview', 'Preview', <Eye key="p" className="w-3.5 h-3.5" />]
+                  ] as const
+                ).map(([key, label, icon]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => handleModeChange(key)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                      mode === key
+                        ? 'bg-indigo-500/20 text-indigo-200 border border-indigo-500/30'
+                        : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                    }`}
+                  >
+                    {icon}
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <button
               onClick={onClose}
@@ -438,10 +444,10 @@ export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
 
         <div
           className={`p-5 flex-1 min-h-0 grid gap-4 ${
-            mode === 'split' ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'
+            effectiveMode === 'split' ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'
           }`}
         >
-          {(mode === 'edit' || mode === 'split') && (
+          {(effectiveMode === 'edit' || effectiveMode === 'split') && (
             <textarea
               value={value}
               onChange={(e) => onChange(e.target.value)}
@@ -449,7 +455,9 @@ export const MarkdownEditorModal: React.FC<MarkdownEditorModalProps> = ({
               className="w-full h-full resize-none rounded-lg bg-[#0b0e14] border border-slate-800 p-3.5 text-xs font-mono text-slate-100 leading-relaxed focus:outline-none focus:border-indigo-500"
             />
           )}
-          {(mode === 'preview' || mode === 'split') && <MarkdownPreview content={value} />}
+          {(effectiveMode === 'preview' || effectiveMode === 'split') && (
+            <MarkdownPreview content={value} />
+          )}
         </div>
 
         <div className="px-5 py-3.5 border-t border-slate-800 bg-[#0e121c] flex justify-end gap-2">

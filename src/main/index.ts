@@ -54,8 +54,10 @@ import {
   deleteCentralSkill,
   ensureCentralRoot,
   listDisabledSkills,
+  readSkillFile,
   readSkillMarkdown,
   saveCanonicalMcp,
+  saveSkillFile,
   saveSkillMarkdown,
   setSkillEnabled
 } from './sources/localAssets'
@@ -240,6 +242,19 @@ function registerIpcHandlers(): void {
     const settings = await loadSettings()
     return saveSkillMarkdown(settings.centralRoot, skillId, content)
   })
+
+  ipcMain.handle('skills:readFile', async (_e, skillId: string, relativePath: string) => {
+    const settings = await loadSettings()
+    return readSkillFile(settings.centralRoot, skillId, relativePath)
+  })
+
+  ipcMain.handle(
+    'skills:saveFile',
+    async (_e, skillId: string, relativePath: string, content: string) => {
+      const settings = await loadSettings()
+      return saveSkillFile(settings.centralRoot, skillId, relativePath, content)
+    }
+  )
 
   ipcMain.handle('skills:setEnabled', async (_e, skillId: string, enabled: boolean) => {
     const settings = await loadSettings()

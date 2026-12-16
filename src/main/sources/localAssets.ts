@@ -3,6 +3,12 @@ import path from 'node:path'
 import os from 'node:os'
 import { parseSkillFrontmatter } from './gitSources'
 
+export interface SkillFileEntry {
+  relativePath: string
+  name: string
+  sizeBytes: number
+}
+
 export interface CentralSkillSummary {
   id: string
   displayName: string
@@ -10,6 +16,44 @@ export interface CentralSkillSummary {
   skillPath: string
   origin: 'local' | 'repo'
   repoSlug?: string
+  files?: SkillFileEntry[]
+}
+
+const IGNORED_SKILL_ENTRIES = new Set(['.git', 'node_modules', '__pycache__', '.DS_Store'])
+
+async function listSkillFiles(skillDir: string): Promise<SkillFileEntry[]> {
+  const files: SkillFileEntry[] = []
+  const MAX_FILES = 200
+  const MAX_DEPTH = 6
+
+  async function walk(dir: string, relPrefix: string, depth: number): Promise<void> {
+    if (depth > MAX_DEPTH || files.length >= MAX_FILES) return
+    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => [])
+    for (const entry of entries) {
+      if (files.length >= MAX_FILES) break
+      if (IGNORED_SKILL_ENTRIES.has(entry.name)) continue
+      const full = path.join(dir, entry.name)
+      const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name
+      if (entry.isDirectory()) {
+        await walk(full, rel, depth + 1)
+      } else if (entry.isFile() || entry.isSymbolicLink()) {
+        const stat = await fs.stat(full).catch(() => null)
+        if (!stat) continue
+        if (stat.isDirectory()) {
+          await walk(full, rel, depth + 1)
+        } else if (stat.isFile()) {
+          files.push({ relativePath: rel, name: entry.name, sizeBytes: stat.size })
+        }
+      }
+    }
+  }
+
+  await walk(skillDir, '', 0)
+  return files.sort((a, b) => {
+    if (a.relativePath === 'SKILL.md') return -1
+    if (b.relativePath === 'SKILL.md') return 1
+    return a.relativePath.localeCompare(b.relativePath, undefined, { sensitivity: 'base' })
+  })
 }
 
 export interface CanonicalMcpEntry {
@@ -90,6 +134,7 @@ export async function listCentralSkills(centralRoot: string): Promise<CentralSki
     const content = await fs.readFile(skillMdPath, 'utf8').catch(() => null)
     if (content === null) continue
     const { displayName, description } = parseSkillFrontmatter(content, entry.name)
+    const files = await listSkillFiles(resolvedDir)
 
     skills.push({
       id: entry.name,
@@ -97,7 +142,8 @@ export async function listCentralSkills(centralRoot: string): Promise<CentralSki
       description,
       skillPath: fullPath,
       origin,
-      repoSlug
+      repoSlug,
+      files
     })
   }
 
@@ -164,13 +210,15 @@ export async function listDisabledSkills(centralRoot: string): Promise<CentralSk
     const content = await fs.readFile(skillMdPath, 'utf8').catch(() => null)
     if (content === null) continue
     const { displayName, description } = parseSkillFrontmatter(content, entry.name)
+    const files = await listSkillFiles(fullPath)
 
     skills.push({
       id: entry.name,
       displayName,
       description,
       skillPath: fullPath,
-      origin: 'local'
+      origin: 'local',
+      files
     })
   }
 
@@ -244,6 +292,57 @@ export async function setSkillEnabled(
     await fs.rename(disabledPath, activePath)
     await recordRepoUnlinkIntent(centralRoot, cleanId, false)
   }
+}
+
+async function resolveSkillDir(centralRoot: string, skillId: string): Promise<string> {
+  const cleanId = validateSkillId(skillId)
+  const activeDir = path.join(centralRoot, 'skills', cleanId)
+  const activeExists = await fs.lstat(activeDir).then(() => true, () => false)
+  if (activeExists) return fs.realpath(activeDir).catch(() => path.resolve(activeDir))
+  const disabledDir = path.join(centralRoot, '.disabled', 'skills', cleanId)
+  const disabledExists = await fs.lstat(disabledDir).then(() => true, () => false)
+  if (disabledExists) return fs.realpath(disabledDir).catch(() => path.resolve(disabledDir))
+  throw new Error(`Skill "${cleanId}" was not found.`)
+}
+
+async function resolveSkillFilePath(
+  centralRoot: string,
+  skillId: string,
+  relativePath: string
+): Promise<string> {
+  const skillDir = await resolveSkillDir(centralRoot, skillId)
+  const cleanedRel = relativePath.trim().replace(/^[/\\]+/, '')
+  if (!cleanedRel) {
+    throw new Error('File path is required.')
+  }
+  const resolvedTarget = path.resolve(skillDir, cleanedRel)
+  const normalizedRoot = path.resolve(skillDir)
+  if (
+    resolvedTarget !== normalizedRoot &&
+    !resolvedTarget.toLowerCase().startsWith(normalizedRoot.toLowerCase() + path.sep)
+  ) {
+    throw new Error('Invalid file path outside skill directory.')
+  }
+  return resolvedTarget
+}
+
+export async function readSkillFile(
+  centralRoot: string,
+  skillId: string,
+  relativePath: string
+): Promise<string> {
+  const targetPath = await resolveSkillFilePath(centralRoot, skillId, relativePath)
+  return fs.readFile(targetPath, 'utf8')
+}
+
+export async function saveSkillFile(
+  centralRoot: string,
+  skillId: string,
+  relativePath: string,
+  content: string
+): Promise<void> {
+  const targetPath = await resolveSkillFilePath(centralRoot, skillId, relativePath)
+  await fs.writeFile(targetPath, content, 'utf8')
 }
 
 export async function readSkillMarkdown(centralRoot: string, skillId: string): Promise<string> {

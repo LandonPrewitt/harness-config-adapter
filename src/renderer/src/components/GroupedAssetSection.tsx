@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   Folder,
   FolderInput,
   FolderOpen,
@@ -12,7 +13,7 @@ import {
   Trash2,
   X
 } from 'lucide-react'
-import type { AssetGroupSection, SectionGroupsConfig } from '@shared/ipc'
+import type { AssetGroup, AssetGroupSection, SectionGroupsConfig } from '@shared/ipc'
 import type { ViewDensity } from './ViewDensityToggle'
 import {
   assignAssetToGroup,
@@ -43,6 +44,7 @@ export interface GroupedAssetSectionProps<T> {
   normalLayout?: 'grid' | 'list'
   onChangeConfig: (next: SectionGroupsConfig) => Promise<void>
   renderItem: (item: T, helpers: GroupedItemRenderHelpers) => React.ReactNode
+  getGroupCopyPath?: (group: AssetGroup, subtreeItems: T[]) => string | null
   createTriggerRef?: React.MutableRefObject<(() => void) | null>
 }
 
@@ -280,8 +282,10 @@ export function GroupedAssetSection<T>({
   normalLayout = 'list',
   onChangeConfig,
   renderItem,
+  getGroupCopyPath,
   createTriggerRef
 }: GroupedAssetSectionProps<T>): React.JSX.Element {
+  const [copiedGroupId, setCopiedGroupId] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
     readCollapsedState(section)
   )
@@ -543,6 +547,26 @@ export function GroupedAssetSection<T>({
     setRenameValue('')
     if (!trimmed) return
     await onChangeConfig(renameGroup(config, groupId, trimmed))
+  }
+
+  const collectSubtreeItems = (node: GroupTreeNode): T[] => {
+    const out: T[] = [...(itemsByGroup.get(node.group.id) ?? [])]
+    for (const child of node.children) {
+      out.push(...collectSubtreeItems(child))
+    }
+    return out
+  }
+
+  const handleCopyGroupPath = async (groupId: string, targetPath: string): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(targetPath)
+      setCopiedGroupId(groupId)
+      window.setTimeout(() => {
+        setCopiedGroupId((prev) => (prev === groupId ? null : prev))
+      }, 1500)
+    } catch {
+      // Ignore clipboard permission errors
+    }
   }
 
   const handleDeleteGroup = async (groupId: string): Promise<void> => {
@@ -875,6 +899,25 @@ export function GroupedAssetSection<T>({
 
           {!isRenaming && (
             <div className="flex items-center gap-1 shrink-0">
+              {(() => {
+                const copyPath = getGroupCopyPath?.(group, collectSubtreeItems(node)) ?? null
+                if (!copyPath) return null
+                const isCopied = copiedGroupId === group.id
+                return (
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyGroupPath(group.id, copyPath)}
+                    title={isCopied ? 'Copied path!' : `Copy path: ${copyPath}`}
+                    className={`p-1 rounded transition-colors cursor-pointer ${
+                      isCopied
+                        ? 'text-emerald-300 bg-emerald-500/15'
+                        : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                    }`}
+                  >
+                    {isCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  </button>
+                )
+              })()}
               <button
                 type="button"
                 onClick={() => {
@@ -941,44 +984,6 @@ export function GroupedAssetSection<T>({
 
   return (
     <div ref={rootRef} className="space-y-3.5">
-      {hasGroups && selectedIds.size > 0 && (
-        <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-500/40 bg-[#141a2b]/95 backdrop-blur px-3.5 py-2 shadow-lg">
-          <div className="flex items-center gap-2 text-xs text-indigo-100">
-            <span className="font-semibold px-2 py-0.5 rounded-full bg-indigo-500/25 text-indigo-200">
-              {selectedIds.size} selected
-            </span>
-            <span className="text-slate-400 hidden sm:inline">
-              Drag any selected item into a group, or Shift+Click to extend selection
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <MoveToGroupButton
-              currentGroupId={null}
-              options={groupOptions}
-              label={`Move ${selectedIds.size} to group`}
-              title={`Move ${selectedIds.size} selected items to a group`}
-              onSelect={(nextGroupId) => {
-                if (nextGroupId !== null) expandGroup(nextGroupId)
-                const ids = Array.from(selectedIds)
-                setSelectedIds(new Set())
-                lastSelectedIdRef.current = null
-                void onChangeConfig(assignAssetsToGroup(config, ids, nextGroupId))
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedIds(new Set())
-                lastSelectedIdRef.current = null
-              }}
-              className="px-2 py-1 rounded-md text-xs text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-            >
-              Clear
-            </button>
-          </div>
-        </div>
-      )}
-
       {creatingParentId === null && renderCreateForm('New group name...')}
 
       {tree.length > 0 && (

@@ -19,7 +19,9 @@ import {
   ensureCentralRoot,
   listCentralSkills,
   readCanonicalMcps,
-  saveCanonicalMcp
+  readSkillFile,
+  saveCanonicalMcp,
+  saveSkillFile
 } from '../../src/main/sources/localAssets'
 
 const tempDirs: string[] = []
@@ -196,5 +198,35 @@ describe('localAssets store', () => {
       'multi-line'
     )
     expect(newlineStarted.description).toBe('Starts on the next line and continues here.')
+  })
+
+  it('lists supporting skill files and reads/saves them while blocking path traversal', async () => {
+    const root = await makeTempDir()
+    await ensureCentralRoot(root)
+
+    const created = await createLocalSkill(root, {
+      name: 'feature-workflow',
+      description: 'Workflow with config',
+      instructions: '# Workflow'
+    })
+
+    await fs.writeFile(path.join(created.skillPath, 'config.yaml'), 'mode: strict\n', 'utf8')
+    await fs.mkdir(path.join(created.skillPath, 'scripts'), { recursive: true })
+    await fs.writeFile(path.join(created.skillPath, 'scripts', 'run.py'), 'print("ok")\n', 'utf8')
+
+    const listed = await listCentralSkills(root)
+    expect(listed[0].files?.map((f) => f.relativePath)).toEqual([
+      'SKILL.md',
+      'config.yaml',
+      'scripts/run.py'
+    ])
+
+    expect(await readSkillFile(root, created.id, 'config.yaml')).toBe('mode: strict\n')
+    await saveSkillFile(root, created.id, 'config.yaml', 'mode: relaxed\n')
+    expect(await readSkillFile(root, created.id, 'config.yaml')).toBe('mode: relaxed\n')
+
+    await expect(readSkillFile(root, created.id, '../mcps.json')).rejects.toThrow(
+      /outside skill directory/i
+    )
   })
 })

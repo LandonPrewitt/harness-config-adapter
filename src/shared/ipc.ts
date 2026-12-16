@@ -4,7 +4,11 @@ import type {
   RepoPullResult,
   RepoUpdateCheckResult
 } from '../main/sources/gitSources'
-import type { CanonicalMcpEntry, CentralSkillSummary } from '../main/sources/localAssets'
+import type {
+  CanonicalMcpEntry,
+  CentralSkillSummary,
+  SkillFileEntry
+} from '../main/sources/localAssets'
 import type {
   CentralPluginSummary,
   ClonedPluginRepo,
@@ -20,6 +24,7 @@ export type {
   RepoUpdateCheckResult,
   CanonicalMcpEntry,
   CentralSkillSummary,
+  SkillFileEntry,
   CentralPluginSummary,
   ClonedPluginRepo,
   DiscoveredRepoPlugin,
@@ -245,6 +250,8 @@ export interface AdapterApi {
   }) => Promise<CentralSkillSummary>
   readSkill: (skillId: string) => Promise<string>
   saveSkill: (skillId: string, content: string) => Promise<void>
+  readSkillFile: (skillId: string, relativePath: string) => Promise<string>
+  saveSkillFile: (skillId: string, relativePath: string, content: string) => Promise<void>
   setSkillEnabled: (skillId: string, enabled: boolean) => Promise<void>
   deleteSkill: (skillId: string) => Promise<void>
   createInstruction: (input: { name: string; content: string }) => Promise<InstructionFileSummary>

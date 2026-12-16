@@ -45,6 +45,10 @@ const api: AdapterApi = {
   readSkill: (skillId: string) => ipcRenderer.invoke('skills:read', skillId),
   saveSkill: (skillId: string, content: string) =>
     ipcRenderer.invoke('skills:save', skillId, content),
+  readSkillFile: (skillId: string, relativePath: string) =>
+    ipcRenderer.invoke('skills:readFile', skillId, relativePath),
+  saveSkillFile: (skillId: string, relativePath: string, content: string) =>
+    ipcRenderer.invoke('skills:saveFile', skillId, relativePath, content),
   setSkillEnabled: (skillId: string, enabled: boolean) =>
     ipcRenderer.invoke('skills:setEnabled', skillId, enabled),
   deleteSkill: (skillId: string) => ipcRenderer.invoke('skills:delete', skillId),
