@@ -37,6 +37,7 @@ import { GroupedAssetSection } from './GroupedAssetSection'
 interface SkillsViewProps {
   skills: CentralSkillSummary[]
   disabledSkills: CentralSkillSummary[]
+  skillsDirPath: string
   repos: ClonedSourceRepo[]
   discoveredAssets: DiscoveredHarnessAsset[]
   conflicts: ConflictItem[]
@@ -69,6 +70,7 @@ interface SkillsViewProps {
 export const SkillsView: React.FC<SkillsViewProps> = ({
   skills,
   disabledSkills,
+  skillsDirPath,
   repos,
   discoveredAssets,
   conflicts,
@@ -214,6 +216,15 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void onOpenPath(skillsDirPath)}
+            title={`Open ${skillsDirPath}`}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700/80 transition-colors cursor-pointer"
+          >
+            <FolderOpen className="w-3.5 h-3.5 text-slate-300" />
+            Open Folder
+          </button>
           {subTab === 'skills' && (
             <button
               type="button"

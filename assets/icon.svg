@@ -1,34 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
   <defs>
-    <linearGradient id="bg" x1="24" y1="20" x2="232" y2="236" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#171e31"/>
-      <stop offset="100%" stop-color="#0b0e14"/>
-    </linearGradient>
-    <linearGradient id="accent" x1="48" y1="44" x2="212" y2="212" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#818cf8"/>
-      <stop offset="50%" stop-color="#6366f1"/>
-      <stop offset="100%" stop-color="#22d3ee"/>
-    </linearGradient>
-    <linearGradient id="hub" x1="96" y1="96" x2="160" y2="160" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#a5b4fc"/>
-      <stop offset="100%" stop-color="#22d3ee"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366f1"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
     </linearGradient>
   </defs>
-
-  <!-- Rounded dark emblem -->
-  <rect x="12" y="12" width="232" height="232" rx="52" fill="url(#bg)" stroke="url(#accent)" stroke-opacity="0.45" stroke-width="6"/>
-
-  <!-- Spokes connecting central hub to 4 harness nodes -->
-  <path d="M128 128 L72 72 M128 128 L184 72 M128 128 L72 184 M128 128 L184 184"
-        stroke="url(#accent)" stroke-width="10" stroke-linecap="round" stroke-opacity="0.85"/>
-
-  <!-- Outer harness nodes -->
-  <circle cx="72" cy="72" r="18" fill="#0f172a" stroke="#818cf8" stroke-width="7"/>
-  <circle cx="184" cy="72" r="18" fill="#0f172a" stroke="#38bdf8" stroke-width="7"/>
-  <circle cx="72" cy="184" r="18" fill="#0f172a" stroke="#6366f1" stroke-width="7"/>
-  <circle cx="184" cy="184" r="18" fill="#0f172a" stroke="#22d3ee" stroke-width="7"/>
-
-  <!-- Central canonical hub -->
-  <circle cx="128" cy="128" r="34" fill="url(#hub)"/>
-  <circle cx="128" cy="128" r="14" fill="#0b0e14"/>
+  <rect x="0" y="0" width="256" height="256" rx="64" fill="url(#bg)"/>
+  <g transform="translate(64 64) scale(5.3333333)" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/>
+    <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/>
+    <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/>
+  </g>
 </svg>

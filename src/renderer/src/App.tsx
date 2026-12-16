@@ -763,6 +763,7 @@ export default function App(): React.JSX.Element {
           <SkillsView
             skills={scan.skills}
             disabledSkills={disabledSkills}
+            skillsDirPath={`${settings.centralRoot.replace(/[\\/]+$/, '')}${settings.centralRoot.includes('\\') ? '\\' : '/'}skills`}
             repos={scan.repos}
             discoveredAssets={discoveredAssets}
             conflicts={conflicts.filter((c) => c.kind === 'skill')}
