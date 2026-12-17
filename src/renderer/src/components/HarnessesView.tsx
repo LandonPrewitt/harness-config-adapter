@@ -1,3 +1,4 @@
+import { LocationLink } from './ui/LocationLink'
 import React, { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Info } from 'lucide-react'
@@ -15,6 +16,7 @@ import {
   Collapsible,
   FadeSlide,
   IconButton,
+  InlineSyncIndicator,
   Select,
   Tooltip,
   type SelectOption
@@ -44,6 +46,7 @@ const MCP_FORMAT_OPTIONS: SelectOption[] = [
 
 interface HarnessesViewProps {
   harnesses: HarnessStatus[]
+  pendingHarnesses: ReadonlyMap<string, boolean>
   density: ViewDensity
   onDensityChange: (next: ViewDensity) => void
   onToggle: (harnessId: string, enabled: boolean) => Promise<void>
@@ -56,6 +59,7 @@ interface HarnessesViewProps {
 
 export const HarnessesView: React.FC<HarnessesViewProps> = ({
   harnesses,
+  pendingHarnesses,
   density,
   onDensityChange,
   onToggle,
@@ -98,6 +102,7 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
     outOfSyncActive.length > 0 && dismissedVersionFingerprint !== versionWarningFingerprint
 
   const filtered = filterByEnabledStatus(harnesses, statusFilter, (h) => h.enabled)
+    .map((h) => ({ ...h, enabled: pendingHarnesses.get(h.id) ?? h.enabled }))
     .filter((h) => {
       if (filter === 'detected') return h.detected
       if (filter !== 'all') return h.category === filter
@@ -313,11 +318,13 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
                         <TrashIcon size={14} />
                       </IconButton>
                     )}
+                    <InlineSyncIndicator syncing={pendingHarnesses.has(h.id)} />
                     <Tooltip content={h.enabled ? 'Disable sync' : 'Enable sync'}>
                       <button
                         type="button"
                         role="switch"
                         aria-checked={h.enabled}
+                        disabled={pendingHarnesses.has(h.id)}
                         aria-label={`Toggle ${h.name}`}
                         onClick={() => void onToggle(h.id, !h.enabled)}
                         className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
@@ -325,11 +332,10 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
                         }`}
                       >
                         <motion.span
-                          layout
+                          initial={false}
+                          animate={{ x: h.enabled ? 18 : 4 }}
                           transition={{ type: 'spring', stiffness: 500, damping: 32 }}
-                          className={`inline-block h-3.5 w-3.5 rounded-full bg-white ${
-                            h.enabled ? 'translate-x-4.5' : 'translate-x-1'
-                          }`}
+                          className="inline-block h-3.5 w-3.5 rounded-full bg-white"
                         />
                       </button>
                     </Tooltip>
@@ -376,35 +382,37 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
                       <div className="mt-2 space-y-1">
                         <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400">
                           <span className="text-slate-500">Skills:</span>
-                          <span className="truncate">{h.skillsPath}</span>
+                          <LocationLink path={h.skillsPath} />
                         </div>
                         {h.mcpConfigPath && (
                           <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400">
                             <span className="text-slate-500">MCP:</span>
-                            <span className="truncate">{h.mcpConfigPath}</span>
+                            <LocationLink path={h.mcpConfigPath} />
                           </div>
                         )}
                         {h.instructionsPath && (
                           <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400">
                             <span className="text-slate-500">Instructions:</span>
-                            <span className="truncate">{h.instructionsPath}</span>
+                            <LocationLink path={h.instructionsPath} />
                           </div>
                         )}
                         {h.agentsPath && (
                           <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400">
                             <span className="text-slate-500">Agents:</span>
-                            <span className="truncate">{h.agentsPath}</span>
+                            <LocationLink path={h.agentsPath} />
                           </div>
                         )}
                       </div>
                     </div>
 
                     {/* Toggle */}
+                    <InlineSyncIndicator syncing={pendingHarnesses.has(h.id)} />
                     <Tooltip content={h.enabled ? 'Disable sync' : 'Enable sync'}>
                       <button
                         type="button"
                         role="switch"
                         aria-checked={h.enabled}
+                        disabled={pendingHarnesses.has(h.id)}
                         aria-label={`Toggle ${h.name}`}
                         onClick={() => void onToggle(h.id, !h.enabled)}
                         className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
@@ -412,11 +420,10 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
                         }`}
                       >
                         <motion.span
-                          layout
+                          initial={false}
+                          animate={{ x: h.enabled ? 18 : 4 }}
                           transition={{ type: 'spring', stiffness: 500, damping: 32 }}
-                          className={`inline-block h-3.5 w-3.5 rounded-full bg-white ${
-                            h.enabled ? 'translate-x-4.5' : 'translate-x-1'
-                          }`}
+                          className="inline-block h-3.5 w-3.5 rounded-full bg-white"
                         />
                       </button>
                     </Tooltip>

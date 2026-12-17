@@ -1,3 +1,4 @@
+import { LocationLink } from './ui/LocationLink'
 import React, { useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import {
@@ -771,7 +772,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
 
                         {density === 'expanded' && (
                           <div className="text-[11px] font-mono text-slate-500 break-all">
-                            {plugin.pluginPath}
+                            <LocationLink path={plugin.pluginPath} wrap />
                           </div>
                         )}
 
@@ -991,7 +992,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                                       </span>
                                       {renderComponentBadges(plugin)}
                                       <span className="text-[10px] font-mono text-slate-500 truncate">
-                                        {plugin.relativePath}
+                                        <LocationLink path={plugin.relativePath} basePath={repo.repoPath} />
                                       </span>
                                     </div>
                                     {plugin.description && (
@@ -1153,7 +1154,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                           density === 'expanded' ? 'break-all' : 'truncate'
                         }`}
                       >
-                        {asset.sourcePath}
+                        <LocationLink path={asset.sourcePath} />
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">

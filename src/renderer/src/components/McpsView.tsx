@@ -1,3 +1,4 @@
+import { LocationLink } from './ui/LocationLink'
 import React, { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
@@ -236,7 +237,7 @@ export const McpsView: React.FC<McpsViewProps> = ({
                   <span className="text-[11px] font-mono text-slate-500 truncate min-w-0 flex-1">
                     {server.transport === 'stdio'
                       ? `${server.command ?? ''} ${(server.args ?? []).join(' ')}`.trim()
-                      : server.url}
+                      : server.url && <LocationLink url={server.url} />}
                   </span>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
@@ -314,7 +315,7 @@ export const McpsView: React.FC<McpsViewProps> = ({
                 >
                   {server.transport === 'stdio'
                     ? `${server.command ?? ''} ${(server.args ?? []).join(' ')}`.trim()
-                    : server.url}
+                    : server.url && <LocationLink url={server.url} />}
                 </div>
                 {density === 'expanded' && server.env && Object.keys(server.env).length > 0 && (
                   <div className="text-[11px] font-mono text-slate-500 pt-1">
@@ -456,10 +457,12 @@ export const McpsView: React.FC<McpsViewProps> = ({
                       />
                     )}
                     <div className="text-xs font-mono text-slate-400 truncate">
-                      {asset.detail || asset.description}
+                      {asset.detail && /^https?:\/\//i.test(asset.detail) ? (
+                        <LocationLink url={asset.detail} />
+                      ) : (asset.detail || asset.description)}
                     </div>
                     <div className="text-[11px] font-mono text-slate-500 truncate">
-                      {asset.sourcePath}
+                      <LocationLink path={asset.sourcePath} />
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">

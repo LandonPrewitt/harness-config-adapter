@@ -1,3 +1,4 @@
+import { LocationLink } from './ui/LocationLink'
 import React, { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { AlertTriangle, CheckCircle2, GitBranch } from 'lucide-react'
@@ -9,7 +10,7 @@ import type {
   HarnessStatus,
   TransferMode
 } from '@shared/ipc'
-import { AnimatedModal, Collapsible, FadeSlide, IconButton, PasteUrlButton } from './ui'
+import { AnimatedModal, Collapsible, FadeSlide, IconButton, InlineSyncIndicator, PasteUrlButton } from './ui'
 import { HarnessLogo } from './HarnessLogo'
 import {
   ArrowRightIcon,
@@ -31,6 +32,7 @@ interface OnboardingModalProps {
   settings: AppSettings
   configRepoStatus?: ConfigRepoStatus | null
   harnesses: HarnessStatus[]
+  pendingHarnesses: ReadonlyMap<string, boolean>
   discoveredAssets: DiscoveredHarnessAsset[]
   onPickCentralRoot: () => Promise<void>
   onResetCentralRoot: () => Promise<void>
@@ -43,14 +45,16 @@ interface OnboardingModalProps {
 
 const HoverActionButton: React.FC<{
   onClick: () => void
+  disabled?: boolean
   className: string
   children: React.ReactNode
-}> = ({ onClick, className, children }) => {
+}> = ({ onClick, disabled, className, children }) => {
   const [hovered, setHovered] = useState(false)
   return (
     <IconHoverContext.Provider value={hovered}>
       <motion.button
         type="button"
+        disabled={disabled}
         onClick={onClick}
         whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.97 }}
@@ -70,6 +74,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   settings,
   configRepoStatus,
   harnesses,
+  pendingHarnesses,
   discoveredAssets,
   onPickCentralRoot,
   onResetCentralRoot,
@@ -157,7 +162,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   </div>
                   <div className="flex items-center gap-2">
                     <div className="flex-1 min-w-0 font-mono text-xs text-slate-200 bg-slate-900/90 border border-slate-800 rounded-lg px-3 py-2.5 break-all">
-                      {settings.centralRoot}
+                      <LocationLink path={settings.centralRoot} wrap />
                     </div>
                     <IconButton
                       tooltip="Choose custom folder"
@@ -169,7 +174,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     </IconButton>
                     {settings.isCustomCentralRoot && (
                       <IconButton
-                        tooltip="Reset to ~/.agents"
+                        tooltip="Reset to default folder"
                         variant="ghost"
                         size="md"
                         onClick={() => void onResetCentralRoot()}
@@ -313,16 +318,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
                 <div className="max-h-56 overflow-y-auto space-y-2 pr-1">
                   {harnesses
-                    .slice()
+                    .map((h) => ({ ...h, enabled: pendingHarnesses.get(h.id) ?? h.enabled }))
                     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
                     .map((h) => (
-                      <button
+                      <div
                         key={h.id}
-                        type="button"
-                        role="switch"
-                        aria-checked={h.enabled}
-                        onClick={() => void onToggleHarness(h.id, !h.enabled)}
-                        className="w-full text-left flex items-center justify-between gap-3 rounded-xl border border-slate-800/90 bg-[#0b0e14] px-3.5 py-2.5 hover:border-slate-700 transition-colors cursor-pointer"
+                        className="relative w-full text-left flex items-center justify-between gap-3 rounded-xl border border-slate-800/90 bg-[#0b0e14] px-3.5 py-2.5 hover:border-slate-700 transition-colors cursor-pointer"
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
@@ -335,11 +336,18 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                             )}
                           </div>
                           <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
-                            {h.skillsPath}
+                            <LocationLink path={h.skillsPath} />
                           </div>
                         </div>
-                        <span
-                          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+                        <InlineSyncIndicator syncing={pendingHarnesses.has(h.id)} className="ml-auto" />
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-label={h.name}
+                          aria-checked={h.enabled}
+                          disabled={pendingHarnesses.has(h.id)}
+                          onClick={() => void onToggleHarness(h.id, !h.enabled)}
+                          className={`inline-flex after:absolute after:inset-0 h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
                             h.enabled
                               ? 'bg-indigo-500 border-indigo-400/50'
                               : 'bg-slate-800 border-slate-700'
@@ -352,8 +360,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                               h.enabled ? 'ml-[18px]' : 'ml-0.5'
                             }`}
                           />
-                        </span>
-                      </button>
+                        </button>
+                      </div>
                     ))}
                 </div>
               </FadeSlide>
@@ -477,8 +485,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             <div className="flex items-center gap-2">
               {step < 2 ? (
                 <HoverActionButton
+                  disabled={pendingHarnesses.size > 0}
                   onClick={() => setStep((s) => (s + 1) as 0 | 1 | 2)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                 >
                   Continue
                   <ArrowRightIcon size={14} />

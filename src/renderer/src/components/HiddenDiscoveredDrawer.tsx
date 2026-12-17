@@ -1,3 +1,4 @@
+import { LocationLink } from './ui/LocationLink'
 import React, { useState } from 'react'
 import { Package } from 'lucide-react'
 import { motion } from 'motion/react'
@@ -72,7 +73,7 @@ export const HiddenDiscoveredDrawer: React.FC<HiddenDiscoveredDrawerProps> = ({
         {asset.description && (
           <div className="text-[11px] text-slate-400 truncate">{asset.description}</div>
         )}
-        <div className="text-[11px] font-mono text-slate-500 truncate">{asset.sourcePath}</div>
+        <div className="text-[11px] font-mono text-slate-500 truncate"><LocationLink path={asset.sourcePath} /></div>
       </div>
 
       <div className="flex items-center gap-1 shrink-0">

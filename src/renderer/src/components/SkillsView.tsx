@@ -1,3 +1,4 @@
+import { LocationLink } from './ui/LocationLink'
 import React, { useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import type {
@@ -201,7 +202,6 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
     Record<string, 'idle' | 'checking' | 'up-to-date' | 'updates-available' | 'pulling'>
   >({})
   const [expandedRepos, setExpandedRepos] = useState<Record<string, boolean>>({})
-  const [copiedSkillId, setCopiedSkillId] = useState<string | null>(null)
 
   const allSkillIds = allCentralSkills.map((s) => s.id)
   const repoSlugs = repos.map((r) => r.slug)
@@ -227,18 +227,6 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
       setExpandedSkills(buildCollapsedAllByKeyMap())
     } else if (subTab === 'repos') {
       setExpandedRepos(buildCollapsedAllByKeyMap())
-    }
-  }
-
-  const handleCopySkillPath = async (skillId: string, skillPath: string): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(skillPath)
-      setCopiedSkillId(skillId)
-      window.setTimeout(() => {
-        setCopiedSkillId((prev) => (prev === skillId ? null : prev))
-      }, 1500)
-    } catch {
-      // Ignore clipboard permission errors
     }
   }
 
@@ -586,7 +574,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                         <p className="text-xs text-slate-400">{asset.description}</p>
                       )}
                       <div className="text-[11px] font-mono text-slate-500 truncate">
-                        {asset.sourcePath}
+                        <LocationLink path={asset.sourcePath} />
                       </div>
                     </div>
 
@@ -852,23 +840,13 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                             </IconButton>
                           )}
                           {moveControl}
-                          <IconButton
+                          <CopyUrlButton
+                            url={skill.skillPath}
+                            tooltip={`Copy path: ${skill.skillPath}`}
+                            copiedTooltip="Copied path"
                             size="xs"
-                            variant={copiedSkillId === skill.id ? 'success' : 'ghost'}
-                            active={copiedSkillId === skill.id}
-                            tooltip={
-                              copiedSkillId === skill.id
-                                ? 'Copied path'
-                                : `Copy path: ${skill.skillPath}`
-                            }
-                            onClick={() => void handleCopySkillPath(skill.id, skill.skillPath)}
-                          >
-                            {copiedSkillId === skill.id ? (
-                              <CheckIcon size={14} />
-                            ) : (
-                              <CopyIcon size={14} />
-                            )}
-                          </IconButton>
+                            iconSize={14}
+                          />
                           <IconButton
                             size="xs"
                             tooltip="Edit SKILL.md"
@@ -1023,7 +1001,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                       )}
                       {density === 'expanded' && (
                         <div className="text-[11px] font-mono text-slate-500 mt-2 break-all">
-                          {skill.skillPath}
+                          <LocationLink path={skill.skillPath} hideCopy wrap />
                         </div>
                       )}
                       {dupes.length > 0 && (
@@ -1065,23 +1043,13 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                       </span>
                       <div className="flex items-center gap-1">
                         {moveControl}
-                        <IconButton
+                        <CopyUrlButton
+                          url={skill.skillPath}
+                          tooltip={`Copy path: ${skill.skillPath}`}
+                          copiedTooltip="Copied path"
                           size="sm"
-                          variant={copiedSkillId === skill.id ? 'success' : 'ghost'}
-                          active={copiedSkillId === skill.id}
-                          tooltip={
-                            copiedSkillId === skill.id
-                              ? 'Copied path'
-                              : `Copy path: ${skill.skillPath}`
-                          }
-                          onClick={() => void handleCopySkillPath(skill.id, skill.skillPath)}
-                        >
-                          {copiedSkillId === skill.id ? (
-                            <CheckIcon size={14} />
-                          ) : (
-                            <CopyIcon size={14} />
-                          )}
-                        </IconButton>
+                          iconSize={14}
+                        />
                         <IconButton
                           size="sm"
                           tooltip="Edit SKILL.md"
@@ -1272,7 +1240,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                                         {skill.displayName}
                                       </span>
                                       <span className="text-[10px] font-mono text-slate-500 truncate">
-                                        {skill.relativePath}
+                                        <LocationLink path={skill.relativePath} basePath={repo.repoPath} />
                                       </span>
                                     </div>
                                     {skill.description && (

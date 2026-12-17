@@ -1,3 +1,4 @@
+import { LocationLink } from './ui/LocationLink'
 import React, { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { AlertTriangle, CheckCircle2, FileJson, GitBranch } from 'lucide-react'
@@ -271,7 +272,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {settings.isCustomCentralRoot && (
               <IconButton
                 size="md"
-                tooltip="Reset to ~/.agents"
+                tooltip="Reset to default folder"
                 onClick={() => void onResetCentralRoot()}
               >
                 <RotateCcwIcon size={15} />
@@ -281,7 +282,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <div className="font-mono text-xs text-slate-200 bg-[#0b0e14] border border-slate-800 rounded-lg px-3.5 py-2.5 break-all">
-          {settings.centralRoot}
+          <LocationLink path={settings.centralRoot} wrap />
         </div>
       </div>
 
@@ -301,7 +302,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {configRepoStatus?.hasManifest && (
               <span className="inline-flex items-center gap-1 text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 shrink-0">
                 <FileJson className="w-3 h-3 text-indigo-300 shrink-0" aria-hidden="true" />
-                <span>sources.json</span>
+                <LocationLink path="sources.json" basePath={settings.centralRoot} />
               </span>
             )}
             {configRepoStatus?.needsRestore && (

@@ -1,3 +1,4 @@
+import { LocationLink } from './ui/LocationLink'
 import React, { useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import {
@@ -57,7 +58,7 @@ export const ConflictsView: React.FC<ConflictsViewProps> = ({ conflicts, onResol
                       </span>
                     </div>
                     <div className="text-[11px] font-mono text-slate-500 truncate">
-                      {conflict.targetPath}
+                      <LocationLink path={conflict.targetPath} />
                     </div>
                   </div>
 

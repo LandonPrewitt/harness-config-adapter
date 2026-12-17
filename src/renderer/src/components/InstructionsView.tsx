@@ -1,3 +1,4 @@
+import { LocationLink } from './ui/LocationLink'
 import React, { useRef, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import type {
@@ -290,7 +291,7 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                     </span>
                   )}
                 </div>
-                <div className="text-[11px] font-mono text-slate-500 truncate">{item.filePath}</div>
+                <div className="text-[11px] font-mono text-slate-500 truncate"><LocationLink path={item.filePath} /></div>
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
@@ -419,7 +420,7 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                       <p className="text-xs text-slate-400">{asset.description}</p>
                     )}
                     <div className="text-[11px] font-mono text-slate-500 truncate">
-                      {asset.sourcePath}
+                      <LocationLink path={asset.sourcePath} />
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">

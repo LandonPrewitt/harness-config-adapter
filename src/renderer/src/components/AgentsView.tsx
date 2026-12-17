@@ -1,3 +1,4 @@
+import { LocationLink } from './ui/LocationLink'
 import React, { useRef, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import type {
@@ -327,7 +328,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                 )}
                 {density === 'expanded' && (
                   <div className="text-[11px] font-mono text-slate-500 mt-2 break-all">
-                    {item.filePath}
+                    <LocationLink path={item.filePath} wrap />
                   </div>
                 )}
               </div>
@@ -443,7 +444,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                       <p className="text-xs text-slate-400">{asset.description}</p>
                     )}
                     <div className="text-[11px] font-mono text-slate-500 truncate">
-                      {asset.sourcePath}
+                      <LocationLink path={asset.sourcePath} />
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">

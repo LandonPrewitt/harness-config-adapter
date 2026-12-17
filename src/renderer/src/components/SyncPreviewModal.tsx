@@ -1,3 +1,4 @@
+import { LocationLink } from './ui/LocationLink'
 import React, { useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import type { ConflictResolutionAction, SyncPlanItem, SyncPlanPreview } from '@shared/ipc'
@@ -164,11 +165,9 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
               <span className="text-sm font-medium text-slate-100">{item.assetId}</span>
               <span className="text-xs text-slate-500">→ {item.harnessName}</span>
             </div>
-            <Tooltip content={item.targetPath} side="top" className="max-w-full">
-              <div className="text-[11px] font-mono text-slate-500 truncate mt-1 max-w-full">
-                {item.targetPath}
-              </div>
-            </Tooltip>
+            <div className="text-[11px] font-mono text-slate-500 mt-1">
+              <LocationLink path={item.targetPath} />
+            </div>
             <div className="text-xs text-slate-400 mt-0.5">{getActionDescription(item)}</div>
           </div>
 

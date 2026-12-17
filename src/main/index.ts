@@ -1,3 +1,4 @@
+import { locateInFileManager } from './fileManager'
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -188,10 +189,20 @@ function registerIpcHandlers(): void {
   })
 
   ipcMain.handle('system:openPath', async (_e, targetPath: string) => {
-    await shell.openPath(targetPath)
+    const location = await locateInFileManager(targetPath)
+    if (location.select) return shell.showItemInFolder(location.path)
+    const error = await shell.openPath(location.path)
+    if (error) throw new Error(error)
   })
 
-  ipcMain.handle('shell:openExternalUrl', async (_e, rawUrl: string) => {
+  ipcMain.handle('shell:openExternalUrl', async (_e, rawUrl: string, kind = 'git') => {
+    if (kind === 'web') {
+      const url = new URL(rawUrl)
+      if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Unsupported URL')
+      url.username = ''
+      url.password = ''
+      return shell.openExternal(url.href)
+    }
     if (typeof rawUrl !== 'string') return
     const safeUrl = normalizeGitRepoWebUrl(rawUrl)
     if (!safeUrl) return

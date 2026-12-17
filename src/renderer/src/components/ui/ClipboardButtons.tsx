@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { normalizeGitRepoWebUrl } from '@shared/gitUrl'
 import { CheckIcon, ClipboardPasteIcon, CopyIcon } from '../icons/AnimatedIcons'
@@ -24,10 +25,14 @@ async function writeTextToClipboard(text: string): Promise<boolean> {
     textarea.style.position = 'fixed'
     textarea.style.opacity = '0'
     document.body.appendChild(textarea)
-    textarea.select()
-    const ok = document.execCommand('copy')
-    document.body.removeChild(textarea)
-    return ok
+    const previous = document.activeElement
+    try {
+      textarea.select()
+      return document.execCommand('copy')
+    } finally {
+      textarea.remove()
+      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true })
+    }
   } catch {
     return false
   }
@@ -56,72 +61,107 @@ export const CopyUrlButton: React.FC<CopyUrlButtonProps> = ({
   className = '',
   disabled = false
 }) => {
-  const [copied, setCopied] = useState(false)
-  const timerRef = useRef<number | null>(null)
+  return (
+    <ClipboardAction
+      action="copy"
+      run={async () => (await writeTextToClipboard(url)) ? null : 'Could not copy'}
+      successLabel={copiedTooltip}
+      {...{ tooltip, tooltipSide, size, iconSize, variant, className }}
+      disabled={disabled || !url.trim()}
+    />
+  )
+}
+
+interface ClipboardActionProps extends Omit<CopyUrlButtonProps, 'url' | 'copiedTooltip'> {
+  action: 'copy' | 'paste'
+  run: () => Promise<string | null>
+  successLabel: string
+}
+
+const ClipboardAction: React.FC<ClipboardActionProps> = ({
+  action, run, successLabel, tooltip, tooltipSide, size, iconSize, variant, className, disabled
+}) => {
+  const [status, setStatus] = useState<'idle' | 'pending' | 'success' | 'error'>('idle')
+  const [error, setError] = useState('')
+  const pending = status === 'pending'
+  const success = status === 'success'
 
   useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current)
-      }
+    if (status !== 'success' && status !== 'error') return
+    const timer = window.setTimeout(() => setStatus('idle'), success ? 1500 : 3000)
+    return () => window.clearTimeout(timer)
+  }, [status, success])
+
+  const handleClick = async (event: React.MouseEvent<HTMLButtonElement>): Promise<void> => {
+    event.stopPropagation()
+    if (pending) return
+    setStatus('pending')
+    try {
+      const message = await run()
+      if (message) setError(message)
+      setStatus(message ? 'error' : 'success')
+    } catch {
+      setError(`Could not ${action}`)
+      setStatus('error')
     }
-  }, [])
-
-  const handleCopy = async (e: React.MouseEvent<HTMLButtonElement>): Promise<void> => {
-    e.stopPropagation()
-    const trimmed = url.trim()
-    if (!trimmed) return
-
-    const ok = await writeTextToClipboard(trimmed)
-    if (!ok) return
-
-    setCopied(true)
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current)
-    }
-    timerRef.current = window.setTimeout(() => {
-      setCopied(false)
-      timerRef.current = null
-    }, 1500)
   }
 
   return (
-    <IconButton
-      size={size}
-      variant={copied ? 'success' : variant}
-      active={copied}
-      disabled={disabled || !url.trim()}
-      tooltip={copied ? copiedTooltip : tooltip}
-      tooltipSide={tooltipSide}
-      className={className}
-      onClick={(e) => void handleCopy(e)}
-    >
-      <AnimatePresence mode="wait" initial={false}>
-        {copied ? (
+    <>
+      <IconButton
+        size={size}
+        variant={success ? 'success' : variant}
+        active={success}
+        disabled={disabled}
+        aria-busy={pending}
+        aria-disabled={pending || disabled}
+        tooltip={success ? successLabel : tooltip}
+        tooltipSide={tooltipSide}
+        className={`relative ${className}`}
+        onClick={(event) => void handleClick(event)}
+      >
+        <AnimatePresence mode="popLayout" initial={false}>
           <motion.span
-            key="copied"
+            key={pending ? 'pending' : success ? 'success' : action}
             initial={{ opacity: 0, scale: 0.7 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.7 }}
             transition={ICON_SWAP_TRANSITION}
             className="inline-flex"
           >
-            <CheckIcon size={iconSize} animate />
+            {pending ? (
+              <span
+                className="animate-spin rounded-full border-2 border-current border-t-transparent"
+                style={{ width: iconSize, height: iconSize }}
+              />
+            ) : success ? (
+              <CheckIcon size={iconSize} animate />
+            ) : action === 'copy' ? (
+              <CopyIcon size={iconSize} />
+            ) : (
+              <ClipboardPasteIcon size={iconSize} />
+            )}
           </motion.span>
-        ) : (
-          <motion.span
-            key="copy"
-            initial={{ opacity: 0, scale: 0.7 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.7 }}
-            transition={ICON_SWAP_TRANSITION}
-            className="inline-flex"
-          >
-            <CopyIcon size={iconSize} />
-          </motion.span>
-        )}
-      </AnimatePresence>
-    </IconButton>
+        </AnimatePresence>
+      </IconButton>
+      {!!error && typeof document !== 'undefined' && createPortal(
+        <AnimatePresence>
+          {status === 'error' && (
+            <motion.div
+              role="alert"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 6 }}
+              transition={ICON_SWAP_TRANSITION}
+              className="pointer-events-none fixed bottom-6 left-1/2 z-[10000] -translate-x-1/2 rounded-lg border border-rose-400/30 bg-slate-900 px-3 py-2 text-xs text-rose-200 shadow-xl"
+            >
+              {error}
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
+    </>
   )
 }
 
@@ -167,7 +207,6 @@ export const RepoUrlLink: React.FC<RepoUrlLinkProps> = ({
 }
 
 export interface PasteUrlButtonProps {
-
   onPaste: (url: string) => void
   tooltip?: string
   pastedTooltip?: string
@@ -190,75 +229,17 @@ export const PasteUrlButton: React.FC<PasteUrlButtonProps> = ({
   className = '',
   disabled = false
 }) => {
-  const [pasted, setPasted] = useState(false)
-  const timerRef = useRef<number | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current)
-      }
-    }
-  }, [])
-
-  const handlePaste = async (e: React.MouseEvent<HTMLButtonElement>): Promise<void> => {
-    e.stopPropagation()
-    try {
-      if (!navigator.clipboard?.readText) return
-      const raw = await navigator.clipboard.readText()
-      const text = raw.trim()
-      if (!text) return
-
-      onPaste(text)
-      setPasted(true)
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current)
-      }
-      timerRef.current = window.setTimeout(() => {
-        setPasted(false)
-        timerRef.current = null
-      }, 1200)
-    } catch {
-      // Ignore clipboard read permission errors gracefully
-    }
-  }
-
   return (
-    <IconButton
-      size={size}
-      variant={pasted ? 'success' : variant}
-      active={pasted}
-      disabled={disabled}
-      tooltip={pasted ? pastedTooltip : tooltip}
-      tooltipSide={tooltipSide}
-      className={className}
-      onClick={(e) => void handlePaste(e)}
-    >
-      <AnimatePresence mode="wait" initial={false}>
-        {pasted ? (
-          <motion.span
-            key="pasted"
-            initial={{ opacity: 0, scale: 0.7 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.7 }}
-            transition={ICON_SWAP_TRANSITION}
-            className="inline-flex"
-          >
-            <CheckIcon size={iconSize} animate />
-          </motion.span>
-        ) : (
-          <motion.span
-            key="paste"
-            initial={{ opacity: 0, scale: 0.7 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.7 }}
-            transition={ICON_SWAP_TRANSITION}
-            className="inline-flex"
-          >
-            <ClipboardPasteIcon size={iconSize} />
-          </motion.span>
-        )}
-      </AnimatePresence>
-    </IconButton>
+    <ClipboardAction
+      action="paste"
+      run={async () => {
+        const text = (await navigator.clipboard.readText()).trim()
+        if (!text) return 'No text to paste'
+        onPaste(text)
+        return null
+      }}
+      successLabel={pastedTooltip}
+      {...{ tooltip, tooltipSide, size, iconSize, variant, className, disabled }}
+    />
   )
 }

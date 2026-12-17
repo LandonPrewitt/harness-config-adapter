@@ -1,3 +1,4 @@
+import { LocationLink } from './components/ui/LocationLink'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { AlertTriangle, Info } from 'lucide-react'
@@ -175,6 +176,8 @@ const SyncCtaButton: React.FC<{
 export default function App(): React.JSX.Element {
   const [tab, setTab] = useState<TabKey>('overview')
   const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [pendingHarnesses, setPendingHarnesses] = useState(new Map<string, boolean>())
+  const harnessSaveQueue = useRef(Promise.resolve())
   const [scan, setScan] = useState<ScanResult | null>(null)
   const [loading, setLoading] = useState(true)
   const [syncPlan, setSyncPlan] = useState<SyncPlanPreview | null>(null)
@@ -437,13 +440,13 @@ export default function App(): React.JSX.Element {
     if (!picked) return
     await window.api.updateCentralRoot(picked)
     await refresh()
-    notify('success', `Central directory updated to ${picked}`)
+    notify('success', 'Central directory updated')
   }
 
   const handleResetCentralRoot = async (): Promise<void> => {
     await window.api.updateCentralRoot(null)
     await refresh()
-    notify('success', 'Central directory reset to default ~/.agents')
+    notify('success', 'Central directory reset to default')
   }
 
   const handleSyncConfigManifest = async (): Promise<{ ok: boolean; message: string }> => {
@@ -509,8 +512,30 @@ export default function App(): React.JSX.Element {
   }
 
   const handleToggleHarness = async (harnessId: string, enabled: boolean): Promise<void> => {
-    await window.api.setHarnessEnabled(harnessId, enabled)
-    await refresh()
+    if (pendingHarnesses.has(harnessId)) return
+    setPendingHarnesses((prev) => new Map(prev).set(harnessId, enabled))
+
+    // Each save reads and rewrites the settings file, so keep rapid changes in order.
+    harnessSaveQueue.current = harnessSaveQueue.current.then(async () => {
+      try {
+        const saved = await window.api.setHarnessEnabled(harnessId, enabled)
+        setSettings(saved)
+        setScan((prev) => prev && {
+          ...prev,
+          harnesses: prev.harnesses.map((h) => h.id === harnessId ? { ...h, enabled } : h)
+        })
+        await refresh()
+      } catch {
+        notify('error', 'Could not save the harness setting.')
+      } finally {
+        setPendingHarnesses((prev) => {
+          const next = new Map(prev)
+          next.delete(harnessId)
+          return next
+        })
+      }
+    })
+    await harnessSaveQueue.current
   }
 
   const handleAddCustomHarness = async (def: Omit<CustomHarnessDefinition, 'id'>): Promise<void> => {
@@ -1102,7 +1127,9 @@ export default function App(): React.JSX.Element {
                   <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-4">
                     <div className="text-xs text-slate-400">MCP Servers</div>
                     <div className="text-2xl font-semibold text-white mt-1">{scan.mcps.length}</div>
-                    <div className="text-[11px] text-slate-500 mt-1">mcps.json</div>
+                    <div className="text-[11px] text-slate-500 mt-1">
+                      <LocationLink path="mcps.json" basePath={settings.centralRoot} />
+                    </div>
                   </div>
                   <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-4">
                     <div className="text-xs text-slate-400">Conflicts</div>
@@ -1126,7 +1153,7 @@ export default function App(): React.JSX.Element {
                     <div className="min-w-0">
                       <div className="text-xs font-medium text-slate-300">Central Directory</div>
                       <div className="text-xs font-mono text-slate-400 truncate">
-                        {settings.centralRoot}
+                        <LocationLink path={settings.centralRoot} />
                       </div>
                     </div>
                   </div>
@@ -1255,6 +1282,7 @@ export default function App(): React.JSX.Element {
             harnesses={scan.harnesses}
             density={viewDensity}
             onDensityChange={handleDensityChange}
+            pendingHarnesses={pendingHarnesses}
             onToggle={handleToggleHarness}
             onRescan={() => refresh({ refreshVersions: true })}
             onAddCustom={handleAddCustomHarness}
@@ -1619,6 +1647,7 @@ export default function App(): React.JSX.Element {
         onPickCentralRoot={handlePickCentralRoot}
         onResetCentralRoot={handleResetCentralRoot}
         onCloneConfigRepo={(url) => handleCloneConfigRepo(url, false)}
+        pendingHarnesses={pendingHarnesses}
         onToggleHarness={handleToggleHarness}
         onImportAsset={handleImportDiscovered}
         onRescan={() => refresh({ refreshVersions: true })}
@@ -1649,7 +1678,7 @@ export default function App(): React.JSX.Element {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-            className={`fixed bottom-5 right-5 z-50 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-xl backdrop-blur-md ${
+            className={`fixed bottom-5 right-5 z-[10000] rounded-xl border px-4 py-2.5 text-xs font-medium shadow-xl backdrop-blur-md ${
               toast.kind === 'error'
                 ? 'border-rose-500/35 bg-rose-950/90 text-rose-200'
                 : 'border-emerald-500/35 bg-emerald-950/90 text-emerald-200'

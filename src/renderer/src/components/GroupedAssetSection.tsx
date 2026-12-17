@@ -4,7 +4,6 @@ import { AnimatePresence, motion } from 'motion/react'
 import {
   CheckIcon,
   ChevronRightIcon,
-  CopyIcon,
   FolderIcon,
   FolderInputIcon,
   FolderOpenIcon,
@@ -15,6 +14,7 @@ import {
   XIcon
 } from './icons/AnimatedIcons'
 import { Collapsible, FadeSlide, IconButton } from './ui/MotionPrimitives'
+import { CopyUrlButton } from './ui/ClipboardButtons'
 import { Tooltip } from './ui/Tooltip'
 import type { AssetGroup, AssetGroupSection, SectionGroupsConfig } from '@shared/ipc'
 import type { ViewDensity } from './ViewDensityToggle'
@@ -332,7 +332,6 @@ export function GroupedAssetSection<T>({
   onGroupsCollapseStateChange,
   hideEmptyGroups = false
 }: GroupedAssetSectionProps<T>): React.JSX.Element {
-  const [copiedGroupId, setCopiedGroupId] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
     readCollapsedState(section)
   )
@@ -638,18 +637,6 @@ export function GroupedAssetSection<T>({
       out.push(...collectSubtreeItems(child))
     }
     return out
-  }
-
-  const handleCopyGroupPath = async (groupId: string, targetPath: string): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(targetPath)
-      setCopiedGroupId(groupId)
-      window.setTimeout(() => {
-        setCopiedGroupId((prev) => (prev === groupId ? null : prev))
-      }, 1500)
-    } catch {
-      // Ignore clipboard permission errors
-    }
   }
 
   const handleDeleteGroup = async (groupId: string): Promise<void> => {
@@ -1010,17 +997,13 @@ export function GroupedAssetSection<T>({
               {(() => {
                 const copyPath = getGroupCopyPath?.(group, collectSubtreeItems(node)) ?? null
                 if (!copyPath) return null
-                const isCopied = copiedGroupId === group.id
                 return (
-                  <IconButton
-                    onClick={() => void handleCopyGroupPath(group.id, copyPath)}
-                    tooltip={isCopied ? 'Copied!' : `Copy path: ${copyPath}`}
-                    variant={isCopied ? 'success' : 'ghost'}
-                    active={isCopied}
+                  <CopyUrlButton
+                    url={copyPath}
+                    tooltip={`Copy path: ${copyPath}`}
                     size="xs"
-                  >
-                    {isCopied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
-                  </IconButton>
+                    iconSize={14}
+                  />
                 )
               })()}
               <IconButton
