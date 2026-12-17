@@ -33,6 +33,7 @@ import type {
   HarnessStatus
 } from '@shared/ipc'
 import { HarnessVersionBadge } from './HarnessVersionBadge'
+import { HarnessLogo } from './HarnessLogo'
 
 export function countMissingConfigSources(status: ConfigRepoStatus | null): number {
   if (!status) return 0
@@ -535,7 +536,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                     return (
                       <tr key={row.harness} className="hover:bg-slate-900/40 transition-colors">
-                        <td className="px-3 py-2 font-medium text-slate-100">{row.harness}</td>
+                        <td className="px-3 py-2 font-medium text-slate-100">
+                          {row.harnessIds.length <= 2 ? (
+                            <div className="flex items-center gap-2">
+                              <span className="inline-flex items-center gap-1 shrink-0">
+                                {row.harnessIds.map((id) => (
+                                  <HarnessLogo key={id} harnessId={id} size={15} />
+                                ))}
+                              </span>
+                              <span>{row.harness}</span>
+                            </div>
+                          ) : (
+                            <div className="space-y-1.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {row.harnessIds.map((id) => (
+                                  <HarnessLogo key={id} harnessId={id} size={14} />
+                                ))}
+                              </div>
+                              <div>{row.harness}</div>
+                            </div>
+                          )}
+                        </td>
                         <td className="px-3 py-2 font-mono text-[11px] text-slate-400">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span>{row.targetEra}</span>

@@ -10,6 +10,7 @@ import type {
   TransferMode
 } from '@shared/ipc'
 import { AnimatedModal, Collapsible, FadeSlide, IconButton, PasteUrlButton } from './ui'
+import { HarnessLogo } from './HarnessLogo'
 import {
   ArrowRightIcon,
   CheckCircleIcon,
@@ -325,6 +326,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
+                            <HarnessLogo harnessId={h.id} name={h.name} size={18} />
                             <span className="text-sm font-medium text-slate-100">{h.name}</span>
                             {h.detected && (
                               <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/20">

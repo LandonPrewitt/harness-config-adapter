@@ -27,6 +27,7 @@ import {
   type EnabledStatusFilter
 } from './StatusFilterToggle'
 import { HarnessVersionBadge } from './HarnessVersionBadge'
+import { HarnessLogo } from './HarnessLogo'
 import {
   formatOutOfSyncSummary,
   getOutOfSyncActiveHarnesses,
@@ -270,6 +271,7 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
                   }`}
                 >
                   <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <HarnessLogo harnessId={h.id} name={h.name} size={16} />
                     <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
                       {h.name}
                     </span>
@@ -351,6 +353,7 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
+                        <HarnessLogo harnessId={h.id} name={h.name} size={18} />
                         <span className="text-sm font-semibold text-white">{h.name}</span>
                         {h.enabled && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
