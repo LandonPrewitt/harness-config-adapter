@@ -9,7 +9,6 @@ import {
   FolderOpenIcon,
   FolderPlusIcon,
   GitBranchIcon,
-  PlusIcon,
   PuzzleIcon,
   RefreshCwIcon,
   SparklesIcon,
@@ -22,6 +21,7 @@ import {
   FadeSlide,
   IconButton,
   PasteUrlButton,
+  RepoItemToggleButton,
   RepoUrlLink,
   Tooltip
 } from './ui'
@@ -986,15 +986,10 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                                       </p>
                                     )}
                                   </div>
-                                  <IconButton
-                                    size="sm"
-                                    variant={plugin.enabled ? 'success' : 'primary'}
-                                    active={plugin.enabled}
-                                    tooltip={
-                                      plugin.enabled
-                                        ? 'Remove from central'
-                                        : 'Add to central'
-                                    }
+                                  <RepoItemToggleButton
+                                    enabled={plugin.enabled}
+                                    removeTooltip="Remove from central plugins"
+                                    addTooltip="Add to central plugins"
                                     onClick={() =>
                                       void onToggleRepoPlugin(
                                         repo.slug,
@@ -1003,13 +998,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                                         !plugin.enabled
                                       )
                                     }
-                                  >
-                                    {plugin.enabled ? (
-                                      <CheckIcon size={14} />
-                                    ) : (
-                                      <PlusIcon size={14} />
-                                    )}
-                                  </IconButton>
+                                  />
                                 </div>
                               ))}
                             </div>

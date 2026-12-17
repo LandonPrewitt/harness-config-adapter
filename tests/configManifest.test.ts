@@ -19,7 +19,12 @@ import {
   setRepoSkillEnabled
 } from '../src/main/sources/gitSources'
 import { runGitCommand } from '../src/main/sources/gitUpdate'
-import { ensureCentralRoot, listCentralSkills } from '../src/main/sources/localAssets'
+import {
+  ensureCentralRoot,
+  listCentralSkills,
+  listDisabledSkills,
+  setSkillEnabled
+} from '../src/main/sources/localAssets'
 import {
   clonePluginRepo,
   listCentralPlugins,
@@ -147,6 +152,8 @@ describe('configManifest', () => {
     await cloneRepository(centralRoot, skillRemote.fileUrl, 'skills-repo')
     await setRepoSkillEnabled(centralRoot, 'skills-repo', 'skills/zeta-skill', 'zeta-skill', true)
     await setRepoSkillEnabled(centralRoot, 'skills-repo', 'skills/alpha-skill', 'alpha-skill', true)
+    // Disable alpha-skill in central so its link lives under .disabled/skills/
+    await setSkillEnabled(centralRoot, 'alpha-skill', false)
 
     await clonePluginRepo(centralRoot, pluginRemote.fileUrl, 'plugins-repo')
     await setRepoPluginEnabled(centralRoot, 'plugins-repo', 'plugins/beta-plug', 'beta-plug', true)
@@ -164,7 +171,7 @@ describe('configManifest', () => {
           url: skillRemote.fileUrl,
           commitSha: skillRemote.firstSha,
           enabledSkills: [
-            { skillName: 'alpha-skill', relativePath: 'skills/alpha-skill' },
+            { skillName: 'alpha-skill', relativePath: 'skills/alpha-skill', disabled: true },
             { skillName: 'zeta-skill', relativePath: 'skills/zeta-skill' }
           ]
         }
@@ -191,7 +198,9 @@ describe('configManifest', () => {
     expect(gitignore).toContain('.sources/')
     expect(gitignore).toContain('.plugin-sources/')
     expect(gitignore).toContain('skills/alpha-skill/')
+    expect(gitignore).toContain('.disabled/skills/alpha-skill/')
     expect(gitignore).toContain('skills/zeta-skill/')
+    expect(gitignore).toContain('.disabled/skills/zeta-skill/')
     expect(gitignore).toContain('plugins/alpha-plug/')
     expect(gitignore).toContain('.disabled/plugins/alpha-plug/')
     expect(gitignore).toContain('plugins/beta-plug/')
@@ -273,7 +282,7 @@ describe('configManifest', () => {
     const centralRoot = path.join(tmp, 'central')
     await ensureCentralRoot(centralRoot)
 
-    const skillRemote = await createSkillRemote(tmp, 'pinned-skills', ['pinned-skill'])
+    const skillRemote = await createSkillRemote(tmp, 'pinned-skills', ['pinned-skill', 'disabled-skill'])
     // Push a second commit to advance HEAD past firstSha
     await fs.writeFile(
       path.join(skillRemote.workDir, 'skills', 'pinned-skill', 'SKILL.md'),
@@ -292,7 +301,10 @@ describe('configManifest', () => {
           slug: 'pinned-skills',
           url: skillRemote.fileUrl,
           commitSha: skillRemote.firstSha,
-          enabledSkills: [{ skillName: 'pinned-skill', relativePath: 'skills/pinned-skill' }]
+          enabledSkills: [
+            { skillName: 'pinned-skill', relativePath: 'skills/pinned-skill' },
+            { skillName: 'disabled-skill', relativePath: 'skills/disabled-skill', disabled: true }
+          ]
         },
         {
           slug: 'broken-repo',
@@ -319,7 +331,7 @@ describe('configManifest', () => {
     const result = await restoreFromManifest(centralRoot)
     expect(result.clonedSkillRepos).toEqual(['pinned-skills'])
     expect(result.clonedPluginRepos).toEqual(['restore-plugins'])
-    expect(result.restoredSkillLinks).toEqual(['pinned-skill'])
+    expect(result.restoredSkillLinks).toEqual(['pinned-skill', 'disabled-skill'])
     expect(result.restoredPluginLinks).toEqual(['active-p', 'disabled-p'])
     expect(result.errors).toHaveLength(1)
     expect(result.errors[0].target).toBe('broken-repo')
@@ -336,6 +348,11 @@ describe('configManifest', () => {
       { id: 'pinned-skill', description: 'Skill pinned-skill v1' }
     ])
 
+    const disabledSkills = await listDisabledSkills(centralRoot)
+    expect(disabledSkills.map((s) => ({ id: s.id, origin: s.origin, repoSlug: s.repoSlug }))).toEqual([
+      { id: 'disabled-skill', origin: 'repo', repoSlug: 'pinned-skills' }
+    ])
+
     const activePlugins = await listCentralPlugins(centralRoot)
     expect(activePlugins.map((p) => p.id)).toEqual(['active-p'])
 
@@ -349,6 +366,7 @@ describe('configManifest', () => {
     // .gitignore should be updated with managed entries
     const gitignore = await fs.readFile(path.join(centralRoot, '.gitignore'), 'utf8')
     expect(gitignore).toContain('skills/pinned-skill/')
+    expect(gitignore).toContain('.disabled/skills/disabled-skill/')
     expect(gitignore).toContain('plugins/active-p/')
     expect(gitignore).toContain('.disabled/plugins/disabled-p/')
   }, 20_000)

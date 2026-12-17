@@ -8,6 +8,7 @@ import { listPluginRepos, setRepoPluginEnabled } from './pluginsStore'
 export interface ManifestSkillLink {
   skillName: string
   relativePath: string
+  disabled?: boolean
 }
 
 export interface ManifestSkillRepoEntry {
@@ -45,7 +46,12 @@ export interface ConfigRepoStatus {
   totalPluginRepos: number
   missingSkillRepos: ManifestSkillRepoEntry[]
   missingPluginRepos: ManifestPluginRepoEntry[]
-  missingSkillLinks: Array<{ slug: string; skillName: string; relativePath: string }>
+  missingSkillLinks: Array<{
+    slug: string
+    skillName: string
+    relativePath: string
+    disabled?: boolean
+  }>
   missingPluginLinks: Array<{
     slug: string
     pluginName: string
@@ -162,7 +168,12 @@ function parseSkillRepoEntry(raw: unknown): ManifestSkillRepoEntry | null {
       const skillName = typeof item.skillName === 'string' ? item.skillName.trim() : ''
       const relativePath = typeof item.relativePath === 'string' ? item.relativePath.trim() : ''
       if (skillName && relativePath) {
-        enabledSkills.push({ skillName, relativePath })
+        const disabled = item.disabled === true ? true : undefined
+        enabledSkills.push({
+          skillName,
+          relativePath,
+          ...(disabled ? { disabled: true } : {})
+        })
       }
     }
   }
@@ -241,6 +252,7 @@ function buildManagedGitignoreBlock(manifest: ConfigSourcesManifest | null): str
     for (const repo of manifest.skillRepos) {
       for (const skill of repo.enabledSkills) {
         dynamicLines.add(`skills/${skill.skillName}/`)
+        dynamicLines.add(`.disabled/skills/${skill.skillName}/`)
       }
     }
     for (const repo of manifest.pluginRepos) {
@@ -313,13 +325,36 @@ export async function syncConfigManifest(centralRoot: string): Promise<ConfigSou
   for (const repo of skillRepoList) {
     const url = repo.remoteUrl.trim()
     if (!url) continue
-    const enabledSkills = repo.skills
-      .filter((skill) => skill.enabled)
-      .map((skill) => ({
+
+    const enabledSkills: ManifestSkillLink[] = []
+    for (const skill of repo.skills) {
+      if (!skill.enabled) continue
+      const targetDir =
+        skill.relativePath === '.' ? repo.repoPath : path.resolve(repo.repoPath, skill.relativePath)
+      const realTargetDir = await fs.realpath(targetDir).catch(() => path.resolve(targetDir))
+      const normalizedTarget = normalizePathForCompare(realTargetDir)
+
+      const activeTarget = await resolveLinkTarget(
+        path.join(centralRoot, 'skills', skill.skillName)
+      )
+      const disabledTarget = await resolveLinkTarget(
+        path.join(centralRoot, '.disabled', 'skills', skill.skillName)
+      )
+
+      const isActive =
+        activeTarget !== null && normalizePathForCompare(activeTarget) === normalizedTarget
+      const isDisabled =
+        !isActive &&
+        disabledTarget !== null &&
+        normalizePathForCompare(disabledTarget) === normalizedTarget
+
+      enabledSkills.push({
         skillName: skill.skillName,
-        relativePath: skill.relativePath
-      }))
-      .sort((a, b) => a.skillName.localeCompare(b.skillName))
+        relativePath: skill.relativePath,
+        ...(isDisabled ? { disabled: true } : {})
+      })
+    }
+    enabledSkills.sort((a, b) => a.skillName.localeCompare(b.skillName))
 
     skillRepos.push({
       slug: repo.slug,
@@ -445,7 +480,9 @@ export async function getConfigRepoStatus(centralRoot: string): Promise<ConfigRe
     for (const skill of repo.enabledSkills) {
       const targetDir =
         skill.relativePath === '.' ? repoPath : path.resolve(repoPath, skill.relativePath)
-      const linkPath = path.join(centralRoot, 'skills', skill.skillName)
+      const linkPath = skill.disabled
+        ? path.join(centralRoot, '.disabled', 'skills', skill.skillName)
+        : path.join(centralRoot, 'skills', skill.skillName)
       const [realLinkTarget, realTargetDir] = await Promise.all([
         resolveLinkTarget(linkPath),
         fs.realpath(targetDir).catch(() => null)
@@ -458,7 +495,8 @@ export async function getConfigRepoStatus(centralRoot: string): Promise<ConfigRe
         missingSkillLinks.push({
           slug: repo.slug,
           skillName: skill.skillName,
-          relativePath: skill.relativePath
+          relativePath: skill.relativePath,
+          ...(skill.disabled ? { disabled: true } : {})
         })
       }
     }
@@ -548,20 +586,22 @@ async function cloneWithOptionalPin(
   }
 }
 
-async function restoreDisabledPluginLink(
+async function restoreDisabledLink(
   centralRoot: string,
+  category: 'skills' | 'plugins',
   repoPath: string,
   relativePath: string,
-  pluginName: string
+  itemName: string
 ): Promise<void> {
-  const cleanName = validateSafeSegment(pluginName, 'plugin name')
+  const label = category === 'skills' ? 'skill' : 'plugin'
+  const cleanName = validateSafeSegment(itemName, `${label} name`)
   const targetDir = relativePath === '.' ? repoPath : path.resolve(repoPath, relativePath)
   const normalizedRepo = path.resolve(repoPath)
   if (targetDir !== normalizedRepo && !targetDir.startsWith(normalizedRepo + path.sep)) {
-    throw new Error('Invalid plugin path outside repository root.')
+    throw new Error(`Invalid ${label} path outside repository root.`)
   }
 
-  const disabledLinkPath = path.join(centralRoot, '.disabled', 'plugins', cleanName)
+  const disabledLinkPath = path.join(centralRoot, '.disabled', category, cleanName)
   await removeBrokenSymlinkIfPresent(disabledLinkPath)
 
   if (await pathExists(disabledLinkPath)) {
@@ -573,7 +613,7 @@ async function restoreDisabledPluginLink(
     ) {
       return
     }
-    throw new Error(`Disabled plugin "${cleanName}" already exists in .disabled/plugins/.`)
+    throw new Error(`Disabled ${label} "${cleanName}" already exists in .disabled/${category}/.`)
   }
 
   await createDirectoryLink(targetDir, disabledLinkPath)
@@ -616,11 +656,13 @@ export async function restoreFromManifest(centralRoot: string): Promise<ConfigRe
         const cleanSkillName = validateSafeSegment(skill.skillName, 'skill name')
         const targetDir =
           skill.relativePath === '.' ? destPath : path.resolve(destPath, skill.relativePath)
-        const linkPath = path.join(centralRoot, 'skills', cleanSkillName)
-        await removeBrokenSymlinkIfPresent(linkPath)
+        const expectedLinkPath = skill.disabled
+          ? path.join(centralRoot, '.disabled', 'skills', cleanSkillName)
+          : path.join(centralRoot, 'skills', cleanSkillName)
+        await removeBrokenSymlinkIfPresent(expectedLinkPath)
 
         const [realLinkTarget, realTargetDir] = await Promise.all([
-          resolveLinkTarget(linkPath),
+          resolveLinkTarget(expectedLinkPath),
           fs.realpath(targetDir).catch(() => null)
         ])
         if (
@@ -631,14 +673,24 @@ export async function restoreFromManifest(centralRoot: string): Promise<ConfigRe
           continue
         }
 
-        await setRepoSkillEnabled(
-          centralRoot,
-          cleanSlug,
-          skill.relativePath,
-          cleanSkillName,
-          true,
-          { skipManifestSync: true }
-        )
+        if (skill.disabled) {
+          await restoreDisabledLink(
+            centralRoot,
+            'skills',
+            destPath,
+            skill.relativePath,
+            cleanSkillName
+          )
+        } else {
+          await setRepoSkillEnabled(
+            centralRoot,
+            cleanSlug,
+            skill.relativePath,
+            cleanSkillName,
+            true,
+            { skipManifestSync: true }
+          )
+        }
         result.restoredSkillLinks.push(cleanSkillName)
       } catch (err) {
         result.errors.push({
@@ -692,8 +744,9 @@ export async function restoreFromManifest(centralRoot: string): Promise<ConfigRe
         }
 
         if (plugin.disabled) {
-          await restoreDisabledPluginLink(
+          await restoreDisabledLink(
             centralRoot,
+            'plugins',
             destPath,
             plugin.relativePath,
             cleanPluginName

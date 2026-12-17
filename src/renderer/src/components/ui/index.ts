@@ -6,6 +6,10 @@ export {
   type PasteUrlButtonProps,
   type RepoUrlLinkProps
 } from './ClipboardButtons'
+export {
+  RepoItemToggleButton,
+  type RepoItemToggleButtonProps
+} from './RepoItemToggleButton'
 export { Tooltip, type TooltipProps, type TooltipSide } from './Tooltip'
 export { Select, type SelectOption, type SelectProps } from './Select'
 export {

@@ -39,6 +39,7 @@ import {
   FadeSlide,
   IconButton,
   PasteUrlButton,
+  RepoItemToggleButton,
   RepoUrlLink,
   Tooltip
 } from './ui'
@@ -1222,15 +1223,10 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                                       </p>
                                     )}
                                   </div>
-                                  <IconButton
-                                    size="sm"
-                                    variant={skill.enabled ? 'success' : 'primary'}
-                                    active={skill.enabled}
-                                    tooltip={
-                                      skill.enabled
-                                        ? 'Remove from central skills'
-                                        : 'Add to central skills'
-                                    }
+                                  <RepoItemToggleButton
+                                    enabled={skill.enabled}
+                                    removeTooltip="Remove from central skills"
+                                    addTooltip="Add to central skills"
                                     onClick={() =>
                                       void onToggleRepoSkill(
                                         repo.slug,
@@ -1239,9 +1235,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                                         !skill.enabled
                                       )
                                     }
-                                  >
-                                    {skill.enabled ? <CheckIcon size={14} /> : <PlusIcon size={14} />}
-                                  </IconButton>
+                                  />
                                 </div>
                               ))}
                             </div>

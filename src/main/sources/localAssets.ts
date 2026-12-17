@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
+import { safeSyncConfigManifest } from './configManifest'
 import { parseSkillFrontmatter } from './gitSources'
 
 export interface SkillFileEntry {
@@ -98,20 +99,54 @@ export async function ensureCentralRoot(centralRoot: string): Promise<void> {
   }
 }
 
-export async function listCentralSkills(centralRoot: string): Promise<CentralSkillSummary[]> {
-  const skillsDir = path.join(centralRoot, 'skills')
-  await fs.mkdir(skillsDir, { recursive: true })
+async function resolveLinkTarget(linkPath: string): Promise<string | null> {
+  try {
+    const stat = await fs.lstat(linkPath)
+    if (!stat.isSymbolicLink()) return null
+    return await fs.realpath(linkPath)
+  } catch {
+    return null
+  }
+}
+
+async function createDirectoryLink(targetPath: string, linkPath: string): Promise<void> {
+  await fs.mkdir(path.dirname(linkPath), { recursive: true })
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+  await fs.symlink(targetPath, linkPath, linkType)
+}
+
+async function moveSkillEntry(fromPath: string, toPath: string): Promise<void> {
+  const stat = await fs.lstat(fromPath)
+  await fs.mkdir(path.dirname(toPath), { recursive: true })
+  if (stat.isSymbolicLink()) {
+    const target = await resolveLinkTarget(fromPath)
+    if (!target) {
+      await fs.unlink(fromPath)
+      return
+    }
+    await createDirectoryLink(target, toPath)
+    await fs.unlink(fromPath)
+    return
+  }
+  await fs.rename(fromPath, toPath)
+}
+
+async function scanCentralSkillsDir(
+  centralRoot: string,
+  dir: string
+): Promise<CentralSkillSummary[]> {
+  await fs.mkdir(dir, { recursive: true })
   const rawSourcesDir = path.join(centralRoot, '.sources')
   const realSourcesDir = await fs.realpath(rawSourcesDir).catch(() => path.resolve(rawSourcesDir))
   const norm = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p)
   const sourcesDir = norm(path.resolve(realSourcesDir))
 
-  const entries = await fs.readdir(skillsDir, { withFileTypes: true }).catch(() => [])
+  const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => [])
   const skills: CentralSkillSummary[] = []
 
   for (const entry of entries) {
     if (entry.name.startsWith('.')) continue
-    const fullPath = path.join(skillsDir, entry.name)
+    const fullPath = path.join(dir, entry.name)
     const lstat = await fs.lstat(fullPath).catch(() => null)
     if (!lstat) continue
 
@@ -122,6 +157,8 @@ export async function listCentralSkills(centralRoot: string): Promise<CentralSki
     if (lstat.isSymbolicLink()) {
       const realTarget = await fs.realpath(fullPath).catch(() => null)
       if (!realTarget) continue
+      const targetStat = await fs.stat(realTarget).catch(() => null)
+      if (!targetStat?.isDirectory()) continue
       resolvedDir = realTarget
       const normalizedTarget = norm(path.resolve(realTarget))
       if (normalizedTarget.startsWith(sourcesDir + path.sep)) {
@@ -151,6 +188,10 @@ export async function listCentralSkills(centralRoot: string): Promise<CentralSki
   }
 
   return skills.sort((a, b) => a.id.localeCompare(b.id))
+}
+
+export async function listCentralSkills(centralRoot: string): Promise<CentralSkillSummary[]> {
+  return scanCentralSkillsDir(centralRoot, path.join(centralRoot, 'skills'))
 }
 
 export async function createLocalSkill(
@@ -198,34 +239,7 @@ export async function createLocalSkill(
 }
 
 export async function listDisabledSkills(centralRoot: string): Promise<CentralSkillSummary[]> {
-  const disabledDir = path.join(centralRoot, '.disabled', 'skills')
-  await fs.mkdir(disabledDir, { recursive: true })
-  const entries = await fs.readdir(disabledDir, { withFileTypes: true }).catch(() => [])
-  const skills: CentralSkillSummary[] = []
-
-  for (const entry of entries) {
-    if (entry.name.startsWith('.')) continue
-    const fullPath = path.join(disabledDir, entry.name)
-    const lstat = await fs.lstat(fullPath).catch(() => null)
-    if (!lstat || !lstat.isDirectory()) continue
-
-    const skillMdPath = path.join(fullPath, 'SKILL.md')
-    const content = await fs.readFile(skillMdPath, 'utf8').catch(() => null)
-    if (content === null) continue
-    const { displayName, description } = parseSkillFrontmatter(content, entry.name)
-    const files = await listSkillFiles(fullPath)
-
-    skills.push({
-      id: entry.name,
-      displayName,
-      description,
-      skillPath: fullPath,
-      origin: 'local',
-      files
-    })
-  }
-
-  return skills.sort((a, b) => a.id.localeCompare(b.id))
+  return scanCentralSkillsDir(centralRoot, path.join(centralRoot, '.disabled', 'skills'))
 }
 
 async function recordRepoUnlinkIntent(
@@ -264,7 +278,8 @@ function validateSkillId(skillId: string): string {
 export async function setSkillEnabled(
   centralRoot: string,
   skillId: string,
-  enabled: boolean
+  enabled: boolean,
+  options?: { skipManifestSync?: boolean }
 ): Promise<void> {
   const cleanId = validateSkillId(skillId)
   await ensureCentralRoot(centralRoot)
@@ -275,16 +290,17 @@ export async function setSkillEnabled(
   if (!enabled) {
     const stat = await fs.lstat(activePath).catch(() => null)
     if (!stat) return
-    if (stat.isSymbolicLink()) {
-      await fs.unlink(activePath)
-      await recordRepoUnlinkIntent(centralRoot, cleanId, true)
-      return
-    }
     const alreadyDisabled = await fs.lstat(disabledPath).then(() => true, () => false)
     if (alreadyDisabled) {
       throw new Error(`Disabled skill "${cleanId}" already exists in .disabled/skills/.`)
     }
-    await fs.rename(activePath, disabledPath)
+    await moveSkillEntry(activePath, disabledPath)
+    if (stat.isSymbolicLink()) {
+      await recordRepoUnlinkIntent(centralRoot, cleanId, true)
+      if (!options?.skipManifestSync) {
+        await safeSyncConfigManifest(centralRoot)
+      }
+    }
   } else {
     const stat = await fs.lstat(disabledPath).catch(() => null)
     if (!stat) return
@@ -292,8 +308,11 @@ export async function setSkillEnabled(
     if (alreadyActive) {
       throw new Error(`An active skill named "${cleanId}" already exists.`)
     }
-    await fs.rename(disabledPath, activePath)
+    await moveSkillEntry(disabledPath, activePath)
     await recordRepoUnlinkIntent(centralRoot, cleanId, false)
+    if (stat.isSymbolicLink() && !options?.skipManifestSync) {
+      await safeSyncConfigManifest(centralRoot)
+    }
   }
 }
 
@@ -374,6 +393,7 @@ export async function saveSkillMarkdown(
 
 export async function deleteCentralSkill(centralRoot: string, skillId: string): Promise<void> {
   const cleanId = validateSkillId(skillId)
+  let removedSymlink = false
   for (const targetPath of [
     path.join(centralRoot, 'skills', cleanId),
     path.join(centralRoot, '.disabled', 'skills', cleanId)
@@ -383,9 +403,13 @@ export async function deleteCentralSkill(centralRoot: string, skillId: string): 
     if (stat.isSymbolicLink()) {
       await fs.unlink(targetPath)
       await recordRepoUnlinkIntent(centralRoot, cleanId, true)
+      removedSymlink = true
     } else {
       await fs.rm(targetPath, { recursive: true, force: true })
     }
+  }
+  if (removedSymlink) {
+    await safeSyncConfigManifest(centralRoot)
   }
 }
 

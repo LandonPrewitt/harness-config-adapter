@@ -177,12 +177,16 @@ export async function discoverSkillsInRepo(
       const skillName = rawName.toLowerCase().replace(/[^a-z0-9._-]+/g, '-')
       const { displayName, description } = parseSkillFrontmatter(content, rawName)
 
-      const linkPath = path.join(skillsDir, skillName)
-      const realLinkTarget = await resolveLinkTarget(linkPath)
       const realSkillDir = await fs.realpath(dir).catch(() => path.resolve(dir))
+      const normalizedRealDir = path.resolve(realSkillDir).toLowerCase()
+      const activeTarget = await resolveLinkTarget(path.join(skillsDir, skillName))
+      const disabledTarget = await resolveLinkTarget(
+        path.join(centralRoot, '.disabled', 'skills', skillName)
+      )
       const enabled =
-        realLinkTarget !== null &&
-        path.resolve(realLinkTarget).toLowerCase() === path.resolve(realSkillDir).toLowerCase()
+        (activeTarget !== null && path.resolve(activeTarget).toLowerCase() === normalizedRealDir) ||
+        (disabledTarget !== null &&
+          path.resolve(disabledTarget).toLowerCase() === normalizedRealDir)
 
       discovered.push({
         skillName,
@@ -337,10 +341,18 @@ export async function setRepoSkillEnabled(
   }
 
   const skillsDir = path.join(centralRoot, 'skills')
+  const disabledSkillsDir = path.join(centralRoot, '.disabled', 'skills')
   await fs.mkdir(skillsDir, { recursive: true })
   const linkPath = path.join(skillsDir, skillName)
+  const disabledLinkPath = path.join(disabledSkillsDir, skillName)
 
   if (enabled) {
+    if (await pathExists(disabledLinkPath)) {
+      const disabledStat = await fs.lstat(disabledLinkPath)
+      if (disabledStat.isSymbolicLink()) {
+        await fs.unlink(disabledLinkPath)
+      }
+    }
     if (await pathExists(linkPath)) {
       const existingTarget = await resolveLinkTarget(linkPath)
       const realTarget = await fs.realpath(targetDir).catch(() => targetDir)
@@ -360,11 +372,13 @@ export async function setRepoSkillEnabled(
     await createDirectoryLink(targetDir, linkPath)
     await updateRepoUnlinkIntent(centralRoot, skillName, false)
   } else {
-    if (await pathExists(linkPath)) {
-      const stat = await fs.lstat(linkPath)
-      if (stat.isSymbolicLink()) {
-        await fs.unlink(linkPath)
-        await updateRepoUnlinkIntent(centralRoot, skillName, true)
+    for (const p of [linkPath, disabledLinkPath]) {
+      if (await pathExists(p)) {
+        const stat = await fs.lstat(p)
+        if (stat.isSymbolicLink()) {
+          await fs.unlink(p)
+          await updateRepoUnlinkIntent(centralRoot, skillName, true)
+        }
       }
     }
   }
@@ -403,20 +417,24 @@ export async function removeRepository(centralRoot: string, slug: string): Promi
   if (!(await pathExists(repoPath))) return
 
   const realRepoPath = await fs.realpath(repoPath).catch(() => path.resolve(repoPath))
-  const skillsDir = path.join(centralRoot, 'skills')
-  const skillEntries = await fs.readdir(skillsDir, { withFileTypes: true }).catch(() => [])
-
-  for (const entry of skillEntries) {
-    const linkPath = path.join(skillsDir, entry.name)
-    const target = await resolveLinkTarget(linkPath)
-    if (
-      target &&
-      (path.resolve(target).toLowerCase() === path.resolve(realRepoPath).toLowerCase() ||
-        path.resolve(target)
-          .toLowerCase()
-          .startsWith(path.resolve(realRepoPath).toLowerCase() + path.sep))
-    ) {
-      await fs.unlink(linkPath).catch(() => undefined)
+  for (const dir of [
+    path.join(centralRoot, 'skills'),
+    path.join(centralRoot, '.disabled', 'skills')
+  ]) {
+    const skillEntries = await fs.readdir(dir, { withFileTypes: true }).catch(() => [])
+    for (const entry of skillEntries) {
+      const linkPath = path.join(dir, entry.name)
+      const target = await resolveLinkTarget(linkPath)
+      if (
+        target &&
+        (path.resolve(target).toLowerCase() === path.resolve(realRepoPath).toLowerCase() ||
+          path.resolve(target)
+            .toLowerCase()
+            .startsWith(path.resolve(realRepoPath).toLowerCase() + path.sep))
+      ) {
+        await fs.unlink(linkPath).catch(() => undefined)
+        await updateRepoUnlinkIntent(centralRoot, entry.name, true)
+      }
     }
   }
 
