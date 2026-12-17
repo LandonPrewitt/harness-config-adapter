@@ -172,6 +172,7 @@ export interface DiscoveredHarnessAsset {
   conflictId?: string
   duplicateHarnesses?: string[]
   isBuiltIn?: boolean
+  builtInReason?: string
   ignored?: boolean
 }
 
@@ -251,6 +252,7 @@ export interface AdapterApi {
   completeOnboarding: () => Promise<AppSettings>
   setAutoSyncOnToggle: (enabled: boolean) => Promise<AppSettings>
   setDiscoveredIgnored: (assetId: string, ignored: boolean) => Promise<AppSettings>
+  setDiscoveredIgnoredBatch: (assetIds: string[], ignored: boolean) => Promise<AppSettings>
   saveSectionGroups: (
     section: AssetGroupSection,
     config: SectionGroupsConfig

@@ -16,9 +16,12 @@ import {
   WandIcon
 } from './icons/AnimatedIcons'
 import {
+  BuiltInAssetBadge,
+  BuiltInAssetNotice,
   Collapsible,
   CopyUrlButton,
   FadeSlide,
+  HideAllBuiltInButton,
   IconButton,
   InlineSyncIndicator,
   PasteUrlButton,
@@ -42,7 +45,7 @@ import {
   type EnabledStatusFilter
 } from './StatusFilterToggle'
 import { CollapseExpandAllButton } from './CollapseExpandAllButton'
-import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
+import { HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
 import {
   GroupedAssetSection,
   type GroupedSectionCollapseHandle
@@ -80,6 +83,7 @@ interface PluginsViewProps {
   onRemovePluginRepo: (slug: string) => Promise<void>
   onOpenPath: (targetPath: string) => Promise<void>
   onSetIgnored: (assetId: string, ignored: boolean) => Promise<void>
+  onSetIgnoredBatch?: (assetIds: string[], ignored: boolean) => Promise<void>
 }
 
 function formatBadgeTone(format: PluginFormat): string {
@@ -226,7 +230,8 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
   onToggleRepoPlugin,
   onRemovePluginRepo,
   onOpenPath,
-  onSetIgnored
+  onSetIgnored,
+  onSetIgnoredBatch
 }) => {
   const [subTab, setSubTab] = useState<'central' | 'repos' | 'discovered'>('central')
   const [statusFilter, setStatusFilter] = useState<EnabledStatusFilter>('all')
@@ -240,6 +245,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
   const [expandedRepos, setExpandedRepos] = useState<Record<string, boolean>>({})
   const [expandedPlugins, setExpandedPlugins] = useState<Record<string, boolean>>({})
   const [fixingPluginId, setFixingPluginId] = useState<string | null>(null)
+  const [hidingAllBuiltIn, setHidingAllBuiltIn] = useState(false)
 
   const togglePluginExpanded = (pluginId: string): void => {
     setExpandedPlugins((prev) => ({ ...prev, [pluginId]: !prev[pluginId] }))
@@ -314,8 +320,9 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
     .sort((a, b) =>
       a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' })
     )
-  const visibleDiscovered = sortedDiscovered.filter((p) => !p.ignored && !p.isBuiltIn)
-  const hiddenDiscovered = sortedDiscovered.filter((p) => p.ignored || p.isBuiltIn)
+  const visibleDiscovered = sortedDiscovered.filter((p) => !p.ignored)
+  const hiddenDiscovered = sortedDiscovered.filter((p) => p.ignored)
+  const builtInVisible = visibleDiscovered.filter((p) => p.isBuiltIn)
 
   const handleClone = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
@@ -1020,6 +1027,30 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
           </FadeSlide>
         ) : (
           <FadeSlide key="discovered" direction="up" distance={4} duration={0.11} className="space-y-4">
+            {builtInVisible.length >= 2 && (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-sky-500/20 bg-sky-500/5 px-3.5 py-2">
+                <span className="text-xs text-sky-200/90">
+                  {builtInVisible.length} built-in harness plugin items detected — recommended to hide instead of centralizing.
+                </span>
+                <HideAllBuiltInButton
+                  count={builtInVisible.length}
+                  busy={hidingAllBuiltIn}
+                  onClick={async () => {
+                    setHidingAllBuiltIn(true)
+                    try {
+                      const ids = builtInVisible.map((a) => a.id)
+                      if (onSetIgnoredBatch) {
+                        await onSetIgnoredBatch(ids, true)
+                      } else {
+                        for (const id of ids) await onSetIgnored(id, true)
+                      }
+                    } finally {
+                      setHidingAllBuiltIn(false)
+                    }
+                  }}
+                />
+              </div>
+            )}
             {visibleDiscovered.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
                 <PuzzleIcon size={32} className="text-slate-600 mx-auto" />
@@ -1034,7 +1065,9 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                 {visibleDiscovered.map((asset) => (
                   <div
                     key={asset.id}
-                    className="px-3.5 py-2 flex items-center justify-between gap-3 hover:bg-slate-900/40 transition-colors"
+                    className={`px-3.5 py-2 flex items-center justify-between gap-3 transition-colors ${
+                      asset.isBuiltIn ? 'bg-sky-950/15 hover:bg-sky-950/25' : 'hover:bg-slate-900/40'
+                    }`}
                   >
                     <div className="flex items-center gap-2 min-w-0 flex-1">
                       <PuzzleIcon size={14} className="text-indigo-400 shrink-0" />
@@ -1044,6 +1077,12 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                       <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 shrink-0">
                         {asset.harnessName}
                       </span>
+                      {asset.isBuiltIn && (
+                        <BuiltInAssetBadge
+                          harnessName={asset.harnessName}
+                          reason={asset.builtInReason}
+                        />
+                      )}
                       <span className="text-[11px] text-slate-500 truncate min-w-0 flex-1 hidden lg:inline">
                         — {asset.description}
                       </span>
@@ -1051,7 +1090,13 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                     <div className="flex items-center gap-1 shrink-0">
                       <IconButton
                         size="xs"
-                        tooltip="Ignore (keep local)"
+                        variant={asset.isBuiltIn ? 'info' : 'ghost'}
+                        active={Boolean(asset.isBuiltIn)}
+                        tooltip={
+                          asset.isBuiltIn
+                            ? 'Hide from Discover (recommended for built-in)'
+                            : 'Ignore (keep local)'
+                        }
                         onClick={() => void onSetIgnored(asset.id, true)}
                       >
                         <EyeOffIcon size={14} />
@@ -1072,24 +1117,36 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                 {visibleDiscovered.map((asset) => (
                   <div
                     key={asset.id}
-                    className={`rounded-xl border border-slate-800 bg-[#0e121c] ${
+                    className={`rounded-xl border ${
                       density === 'expanded' ? 'p-5' : 'p-4'
-                    } flex flex-wrap items-center justify-between gap-4 hover:border-slate-700 transition-colors`}
+                    } flex flex-wrap items-center justify-between gap-4 transition-colors ${
+                      asset.isBuiltIn
+                        ? 'border-sky-500/25 bg-[#0e1420] hover:border-sky-500/40'
+                        : 'border-slate-800 bg-[#0e121c] hover:border-slate-700'
+                    }`}
                   >
-                    <div className="min-w-0 flex-1 space-y-1">
+                    <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex items-center gap-2 flex-wrap">
                         <PuzzleIcon size={16} className="text-indigo-400 shrink-0" />
                         <span className="text-sm font-semibold text-white">
                           {asset.displayName}
                         </span>
-                        {asset.isBuiltIn ? (
-                          <BuiltInBadge harnessName={asset.harnessName} />
-                        ) : (
-                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
-                            {asset.harnessName}
-                          </span>
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
+                          {asset.harnessName}
+                        </span>
+                        {asset.isBuiltIn && (
+                          <BuiltInAssetBadge
+                            harnessName={asset.harnessName}
+                            reason={asset.builtInReason}
+                          />
                         )}
                       </div>
+                      {asset.isBuiltIn && (
+                        <BuiltInAssetNotice
+                          harnessName={asset.harnessName}
+                          reason={asset.builtInReason}
+                        />
+                      )}
                       <p className="text-xs text-slate-400">{asset.description}</p>
                       <div
                         className={`text-[11px] font-mono text-slate-500 ${
@@ -1102,7 +1159,13 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                     <div className="flex items-center gap-1.5 shrink-0">
                       <IconButton
                         size="md"
-                        tooltip="Ignore (keep local)"
+                        variant={asset.isBuiltIn ? 'info' : 'ghost'}
+                        active={Boolean(asset.isBuiltIn)}
+                        tooltip={
+                          asset.isBuiltIn
+                            ? 'Hide from Discover (recommended for built-in)'
+                            : 'Ignore (keep local)'
+                        }
                         onClick={() => void onSetIgnored(asset.id, true)}
                       >
                         <EyeOffIcon size={15} />

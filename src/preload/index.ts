@@ -23,6 +23,8 @@ const api: AdapterApi = {
     ipcRenderer.invoke('settings:setAutoSyncOnToggle', enabled),
   setDiscoveredIgnored: (assetId: string, ignored: boolean) =>
     ipcRenderer.invoke('settings:setDiscoveredIgnored', assetId, ignored),
+  setDiscoveredIgnoredBatch: (assetIds: string[], ignored: boolean) =>
+    ipcRenderer.invoke('settings:setDiscoveredIgnoredBatch', assetIds, ignored),
   saveSectionGroups: (section: AssetGroupSection, config: SectionGroupsConfig) =>
     ipcRenderer.invoke('settings:saveSectionGroups', section, config),
   setHarnessEnabled: (harnessId: string, enabled: boolean) =>

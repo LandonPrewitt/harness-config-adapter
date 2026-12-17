@@ -17,6 +17,14 @@ export {
 export { Tooltip, type TooltipProps, type TooltipSide } from './Tooltip'
 export { Select, type SelectOption, type SelectProps } from './Select'
 export {
+  BuiltInAssetBadge,
+  BuiltInAssetNotice,
+  HideAllBuiltInButton,
+  type BuiltInAssetBadgeProps,
+  type BuiltInAssetNoticeProps,
+  type HideAllBuiltInButtonProps
+} from './BuiltInAssetBadge'
+export {
   AnimatedModal,
   Collapsible,
   FadeSlide,

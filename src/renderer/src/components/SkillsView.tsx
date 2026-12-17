@@ -34,9 +34,12 @@ import {
 } from './icons/AnimatedIcons'
 import {
   AnimatedModal,
+  BuiltInAssetBadge,
+  BuiltInAssetNotice,
   Collapsible,
   CopyUrlButton,
   FadeSlide,
+  HideAllBuiltInButton,
   IconButton,
   InlineSyncIndicator,
   PasteUrlButton,
@@ -51,7 +54,7 @@ import {
   type EnabledStatusFilter
 } from './StatusFilterToggle'
 import { CollapseExpandAllButton } from './CollapseExpandAllButton'
-import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
+import { HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
 import { MarkdownEditorModal } from './MarkdownEditorModal'
 import {
   GroupedAssetSection,
@@ -86,6 +89,7 @@ interface SkillsViewProps {
   onImportDiscovered: (assetId: string, mode?: TransferMode) => Promise<void>
   onReplaceDuplicate: (assetId: string) => Promise<void>
   onSetDiscoveredIgnored: (assetId: string, ignored: boolean) => Promise<void>
+  onSetDiscoveredIgnoredBatch?: (assetIds: string[], ignored: boolean) => Promise<void>
   onOpenPath: (targetPath: string) => Promise<void>
   onCloneRepo: (repoUrl: string) => Promise<void>
   onCheckRepoUpdates: (slug: string) => Promise<RepoUpdateCheckResult>
@@ -122,6 +126,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
   onImportDiscovered,
   onReplaceDuplicate,
   onSetDiscoveredIgnored,
+  onSetDiscoveredIgnoredBatch,
   onOpenPath,
   onCloneRepo,
   onCheckRepoUpdates,
@@ -138,8 +143,9 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
       a.id.localeCompare(b.id)
   )
   const discoveredSkillsAll = discoveredAssets.filter((a) => a.kind === 'skill')
-  const discoveredSkillsAndPlugins = discoveredSkillsAll.filter((a) => !a.ignored && !a.isBuiltIn)
-  const hiddenDiscoveredSkills = discoveredSkillsAll.filter((a) => a.ignored || a.isBuiltIn)
+  const discoveredSkillsAndPlugins = discoveredSkillsAll.filter((a) => !a.ignored)
+  const hiddenDiscoveredSkills = discoveredSkillsAll.filter((a) => a.ignored)
+  const builtInVisibleSkills = discoveredSkillsAndPlugins.filter((a) => a.isBuiltIn)
   const duplicatesBySkillId = new Map<string, DiscoveredHarnessAsset[]>()
   for (const asset of discoveredSkillsAndPlugins) {
     if (asset.alreadyInCentral) {
@@ -172,6 +178,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
   const collapseGroupsRef = useRef<GroupedSectionCollapseHandle | null>(null)
   const [importingId, setImportingId] = useState<string | null>(null)
   const [replacingId, setReplacingId] = useState<string | null>(null)
+  const [hidingAllBuiltIn, setHidingAllBuiltIn] = useState(false)
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [newName, setNewName] = useState('')
   const [newDesc, setNewDesc] = useState('')
@@ -501,6 +508,30 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
 
       {subTab === 'discovered' ? (
         <FadeSlide key="tab-discovered" direction="up" distance={4} duration={0.11} className="space-y-4">
+            {builtInVisibleSkills.length >= 2 && (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-sky-500/20 bg-sky-500/5 px-3.5 py-2">
+                <span className="text-xs text-sky-200/90">
+                  {builtInVisibleSkills.length} built-in harness skills detected — recommended to hide instead of centralizing.
+                </span>
+                <HideAllBuiltInButton
+                  count={builtInVisibleSkills.length}
+                  busy={hidingAllBuiltIn}
+                  onClick={async () => {
+                    setHidingAllBuiltIn(true)
+                    try {
+                      const ids = builtInVisibleSkills.map((a) => a.id)
+                      if (onSetDiscoveredIgnoredBatch) {
+                        await onSetDiscoveredIgnoredBatch(ids, true)
+                      } else {
+                        for (const id of ids) await onSetDiscoveredIgnored(id, true)
+                      }
+                    } finally {
+                      setHidingAllBuiltIn(false)
+                    }
+                  }}
+                />
+              </div>
+            )}
             {discoveredSkillsAndPlugins.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-800 bg-[#0e121c]/60 p-10 text-center space-y-2">
                 <SparklesIcon size={28} className="text-slate-600 mx-auto" />
@@ -511,20 +542,26 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                 {discoveredSkillsAndPlugins.map((asset) => (
                   <div
                     key={asset.id}
-                    className="rounded-xl border border-slate-800 bg-[#0e121c] p-4 flex flex-wrap items-center justify-between gap-4 hover:border-slate-700 transition-colors"
+                    className={`rounded-xl border p-4 flex flex-wrap items-center justify-between gap-4 transition-colors ${
+                      asset.isBuiltIn
+                        ? 'border-sky-500/25 bg-[#0e1420] hover:border-sky-500/40'
+                        : 'border-slate-800 bg-[#0e121c] hover:border-slate-700'
+                    }`}
                   >
-                    <div className="min-w-0 flex-1 space-y-1">
+                    <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
                           {asset.kind}
                         </span>
                         <span className="text-sm font-semibold text-white">{asset.displayName}</span>
-                        {asset.isBuiltIn ? (
-                          <BuiltInBadge harnessName={asset.harnessName} />
-                        ) : (
-                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
-                            {asset.harnessName}
-                          </span>
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
+                          {asset.harnessName}
+                        </span>
+                        {asset.isBuiltIn && (
+                          <BuiltInAssetBadge
+                            harnessName={asset.harnessName}
+                            reason={asset.builtInReason}
+                          />
                         )}
                         {asset.alreadyInCentral && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
@@ -539,6 +576,12 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                           </span>
                         )}
                       </div>
+                      {asset.isBuiltIn && (
+                        <BuiltInAssetNotice
+                          harnessName={asset.harnessName}
+                          reason={asset.builtInReason}
+                        />
+                      )}
                       {asset.description && (
                         <p className="text-xs text-slate-400">{asset.description}</p>
                       )}
@@ -550,7 +593,13 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                     <div className="flex items-center gap-1.5 shrink-0">
                       <IconButton
                         size="md"
-                        tooltip="Ignore (keep local in harness)"
+                        variant={asset.isBuiltIn ? 'info' : 'ghost'}
+                        active={Boolean(asset.isBuiltIn)}
+                        tooltip={
+                          asset.isBuiltIn
+                            ? 'Hide from Discover (recommended for built-in)'
+                            : 'Ignore (keep local in harness)'
+                        }
                         onClick={() => void onSetDiscoveredIgnored(asset.id, true)}
                       >
                         <EyeOffIcon size={15} />
@@ -596,12 +645,14 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                         <>
                           <IconButton
                             size="md"
-                            variant="primary"
+                            variant={asset.isBuiltIn ? 'subtle' : 'primary'}
                             disabled={importingId === asset.id}
                             tooltip={
                               importingId === asset.id
                                 ? 'Transferring…'
-                                : 'Move to central & link (recommended)'
+                                : asset.isBuiltIn
+                                  ? 'Move to central & link (not recommended for built-in)'
+                                  : 'Move to central & link (recommended)'
                             }
                             onClick={async () => {
                               setImportingId(asset.id)

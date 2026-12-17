@@ -46,38 +46,131 @@ function isSamePath(a: string, b: string): boolean {
     : path.resolve(a) === path.resolve(b)
 }
 
+export interface BuiltInDetectionResult {
+  isBuiltIn: boolean
+  reason?: string
+}
+
 const BUILTIN_NAME_PATTERN =
   /^(?:\.system|system|builtin|built-in|bundled|cache|marketplaces|official|default)$/i
 
-function detectBuiltInAsset(
+const GENERAL_BUILTIN_PATH_SEGMENTS = [
+  '/.system/',
+  '/builtin/',
+  '/built-in/',
+  '/bundled/',
+  '/prepackaged/',
+  '/preinstalled/',
+  '/default-skills/',
+  '/vendor/'
+] as const
+
+const HARNESS_DISPLAY_NAMES: Record<string, string> = {
+  'claude-code': 'Claude Code',
+  'codex-cli': 'OpenAI Codex CLI',
+  antigravity: 'Google Antigravity',
+  cursor: 'Cursor',
+  'gemini-cli': 'Gemini CLI',
+  opencode: 'OpenCode'
+}
+
+function formatBuiltInReason(harnessId: string, suffix?: string): string {
+  const label = HARNESS_DISPLAY_NAMES[harnessId.toLowerCase()] ?? 'this harness'
+  return suffix ? `Prepackaged with ${label} (${suffix})` : `Prepackaged with ${label}`
+}
+
+export function detectBuiltInAsset(
+  harnessId: string,
   kind: DiscoveredHarnessAsset['kind'],
   assetId: string,
   sourcePath: string,
   description?: string
-): boolean {
+): BuiltInDetectionResult {
+  const lowerHarness = harnessId.toLowerCase()
   const lowerId = assetId.toLowerCase()
   const lowerPath = sourcePath.toLowerCase().replace(/\\/g, '/')
+  const descLower = (description ?? '').toLowerCase()
+  const descPathLower = descLower.replace(/\\/g, '/')
 
-  if (BUILTIN_NAME_PATTERN.test(lowerId)) return true
-  if (
-    lowerPath.includes('/.system/') ||
-    lowerPath.includes('/builtin/') ||
-    lowerPath.includes('/built-in/') ||
-    lowerPath.includes('/bundled/')
-  ) {
-    return true
-  }
-  if (kind === 'plugin' && description) {
-    const descLower = description.toLowerCase()
+  // 1. Harness-specific prepackaged locations & metadata
+  if (lowerHarness === 'claude-code') {
     if (
-      descLower === '1 item found (cache)' ||
-      descLower.includes('known_marketplaces.json') ||
-      descLower.includes('plugin-directory-cache')
+      lowerPath.includes('/.claude/skills/synced/') ||
+      lowerPath.includes('/skills/synced/') ||
+      lowerPath.endsWith('/.claude/skills/synced')
     ) {
-      return true
+      return { isBuiltIn: true, reason: formatBuiltInReason(lowerHarness, 'synced') }
+    }
+    if (
+      lowerPath.includes('/.claude/plugins/cache/') ||
+      lowerPath.includes('/.claude/plugins/marketplaces/') ||
+      lowerPath.includes('/.claude/plugins/bundled/')
+    ) {
+      return { isBuiltIn: true, reason: formatBuiltInReason(lowerHarness) }
+    }
+    if (
+      kind === 'plugin' &&
+      (descLower === '1 item found (cache)' ||
+        descLower.includes('known_marketplaces.json') ||
+        descLower.includes('plugin-directory-cache') ||
+        descLower.includes('installed_plugins.json'))
+    ) {
+      return { isBuiltIn: true, reason: formatBuiltInReason(lowerHarness) }
     }
   }
-  return false
+
+  if (lowerHarness === 'codex-cli') {
+    if (lowerPath.includes('/.codex/skills/.system/') || lowerPath.includes('/.system/')) {
+      return { isBuiltIn: true, reason: formatBuiltInReason(lowerHarness) }
+    }
+  }
+
+  if (lowerHarness === 'antigravity') {
+    if (
+      lowerPath.includes('/antigravity-acp/builtin/') ||
+      lowerPath.includes('/.gemini/antigravity/builtin/') ||
+      lowerPath.includes('/builtin/')
+    ) {
+      return { isBuiltIn: true, reason: formatBuiltInReason(lowerHarness) }
+    }
+  }
+
+  if (lowerHarness === 'cursor') {
+    if (
+      lowerPath.includes('/skills-cursor/') ||
+      lowerPath.includes('/builtin/') ||
+      lowerPath.includes('/bundled/')
+    ) {
+      return { isBuiltIn: true, reason: formatBuiltInReason(lowerHarness) }
+    }
+  }
+
+  // 2. General cross-harness prepackaged patterns across all 5 kinds
+  if (BUILTIN_NAME_PATTERN.test(lowerId)) {
+    return { isBuiltIn: true, reason: formatBuiltInReason(lowerHarness) }
+  }
+
+  if (GENERAL_BUILTIN_PATH_SEGMENTS.some((seg) => lowerPath.includes(seg))) {
+    return { isBuiltIn: true, reason: formatBuiltInReason(lowerHarness) }
+  }
+
+  if (
+    kind === 'plugin' &&
+    (descLower === '1 item found (cache)' ||
+      descLower.includes('known_marketplaces.json') ||
+      descLower.includes('plugin-directory-cache'))
+  ) {
+    return { isBuiltIn: true, reason: formatBuiltInReason(lowerHarness) }
+  }
+
+  if (
+    kind === 'mcp' &&
+    GENERAL_BUILTIN_PATH_SEGMENTS.some((seg) => descPathLower.includes(seg))
+  ) {
+    return { isBuiltIn: true, reason: formatBuiltInReason(lowerHarness) }
+  }
+
+  return { isBuiltIn: false }
 }
 
 export async function discoverExternalAssets(
@@ -445,7 +538,15 @@ export async function discoverExternalAssets(
 
   // Annotate built-in status, user-ignored status, and cross-harness duplicates
   for (const item of results) {
-    item.isBuiltIn = detectBuiltInAsset(item.kind, item.assetId, item.sourcePath, item.description)
+    const builtIn = detectBuiltInAsset(
+      item.harnessId,
+      item.kind,
+      item.assetId,
+      item.sourcePath,
+      item.detail ? `${item.description} ${item.detail}` : item.description
+    )
+    item.isBuiltIn = builtIn.isBuiltIn
+    item.builtInReason = builtIn.reason
     item.ignored = ignoredSet.has(item.id)
   }
 

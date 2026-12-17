@@ -699,6 +699,21 @@ export default function App(): React.JSX.Element {
     notify('success', ignored ? 'Hidden — kept local in its harness.' : 'Restored to discovered list.')
   }
 
+  const handleSetDiscoveredIgnoredBatch = async (
+    assetIds: string[],
+    ignored: boolean
+  ): Promise<void> => {
+    if (assetIds.length === 0) return
+    await window.api.setDiscoveredIgnoredBatch(assetIds, ignored)
+    await refresh()
+    notify(
+      'success',
+      ignored
+        ? `Hidden ${assetIds.length} built-in item${assetIds.length === 1 ? '' : 's'} — kept local in harness.`
+        : `Restored ${assetIds.length} item${assetIds.length === 1 ? '' : 's'} to discovered list.`
+    )
+  }
+
   const handleSaveSectionGroups = async (
     section: AssetGroupSection,
     nextConfig: SectionGroupsConfig
@@ -1290,6 +1305,7 @@ export default function App(): React.JSX.Element {
             onImportDiscovered={handleImportDiscovered}
             onReplaceDuplicate={handleReplaceDuplicate}
             onSetDiscoveredIgnored={handleSetDiscoveredIgnored}
+            onSetDiscoveredIgnoredBatch={handleSetDiscoveredIgnoredBatch}
             onOpenPath={(p) => window.api.openPathInExplorer(p)}
             onCloneRepo={async (url) => {
               try {
@@ -1378,6 +1394,7 @@ export default function App(): React.JSX.Element {
             onImportDiscovered={handleImportDiscovered}
             onReplaceDuplicate={handleReplaceDuplicate}
             onSetDiscoveredIgnored={handleSetDiscoveredIgnored}
+            onSetDiscoveredIgnoredBatch={handleSetDiscoveredIgnoredBatch}
             onOpenPath={(p) => window.api.openPathInExplorer(p)}
           />
         )}
@@ -1414,6 +1431,7 @@ export default function App(): React.JSX.Element {
             onImportDiscovered={handleImportDiscovered}
             onReplaceDuplicate={handleReplaceDuplicate}
             onSetDiscoveredIgnored={handleSetDiscoveredIgnored}
+            onSetDiscoveredIgnoredBatch={handleSetDiscoveredIgnoredBatch}
             onOpenPath={(p) => window.api.openPathInExplorer(p)}
           />
         )}
@@ -1433,6 +1451,7 @@ export default function App(): React.JSX.Element {
             onImportDiscovered={handleImportDiscovered}
             onReplaceDuplicate={handleReplaceDuplicate}
             onSetDiscoveredIgnored={handleSetDiscoveredIgnored}
+            onSetDiscoveredIgnoredBatch={handleSetDiscoveredIgnoredBatch}
           />
         )}
 
@@ -1519,6 +1538,7 @@ export default function App(): React.JSX.Element {
             }}
             onOpenPath={(p) => window.api.openPathInExplorer(p)}
             onSetIgnored={handleSetDiscoveredIgnored}
+            onSetIgnoredBatch={handleSetDiscoveredIgnoredBatch}
             onFixPluginConfig={async (pluginId) => {
               try {
                 if (syncPromiseRef.current) await syncPromiseRef.current

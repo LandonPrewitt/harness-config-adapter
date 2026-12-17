@@ -16,7 +16,10 @@ import {
 } from './icons/AnimatedIcons'
 import {
   AnimatedModal,
+  BuiltInAssetBadge,
+  BuiltInAssetNotice,
   FadeSlide,
+  HideAllBuiltInButton,
   IconButton,
   InlineSyncIndicator,
   Select,
@@ -35,7 +38,7 @@ import {
   type EnabledStatusFilter
 } from './StatusFilterToggle'
 import { CollapseExpandAllButton } from './CollapseExpandAllButton'
-import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
+import { HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
 import {
   GroupedAssetSection,
   type GroupedSectionCollapseHandle
@@ -62,6 +65,7 @@ interface McpsViewProps {
   onImportDiscovered: (assetId: string) => Promise<void>
   onReplaceDuplicate: (assetId: string) => Promise<void>
   onSetDiscoveredIgnored: (assetId: string, ignored: boolean) => Promise<void>
+  onSetDiscoveredIgnoredBatch?: (assetIds: string[], ignored: boolean) => Promise<void>
 }
 
 export const McpsView: React.FC<McpsViewProps> = ({
@@ -77,13 +81,15 @@ export const McpsView: React.FC<McpsViewProps> = ({
   onDeleteMcp,
   onImportDiscovered,
   onReplaceDuplicate,
-  onSetDiscoveredIgnored
+  onSetDiscoveredIgnored,
+  onSetDiscoveredIgnoredBatch
 }) => {
   const sortedMcps = mcps
     .slice()
     .sort((a, b) => a.id.localeCompare(b.id, undefined, { sensitivity: 'base' }))
-  const visibleDiscovered = discoveredMcps.filter((a) => !a.ignored && !a.isBuiltIn)
-  const hiddenDiscovered = discoveredMcps.filter((a) => a.ignored || a.isBuiltIn)
+  const visibleDiscovered = discoveredMcps.filter((a) => !a.ignored)
+  const hiddenDiscovered = discoveredMcps.filter((a) => a.ignored)
+  const builtInVisible = visibleDiscovered.filter((a) => a.isBuiltIn)
   const createGroupRef = useRef<(() => void) | null>(null)
   const collapseGroupsRef = useRef<GroupedSectionCollapseHandle | null>(null)
   const hasCollapsible = hasAnyCollapsible([groupsConfig.groups.length])
@@ -95,6 +101,7 @@ export const McpsView: React.FC<McpsViewProps> = ({
   }
   const [importingId, setImportingId] = useState<string | null>(null)
   const [replacingId, setReplacingId] = useState<string | null>(null)
+  const [hidingAllBuiltIn, setHidingAllBuiltIn] = useState(false)
   const [statusFilter, setStatusFilter] = useState<EnabledStatusFilter>('all')
   const [showModal, setShowModal] = useState(false)
 
@@ -382,27 +389,52 @@ export const McpsView: React.FC<McpsViewProps> = ({
       <AnimatePresence>
         {visibleDiscovered.length > 0 && (
           <FadeSlide key="discovered-mcps" className="space-y-3 pt-2">
-            <div className="flex items-center gap-2">
-              <SparklesIcon size={16} className="text-indigo-400" />
-              <h2 className="text-sm font-semibold text-white">
-                Found in Harnesses ({visibleDiscovered.length})
-              </h2>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <SparklesIcon size={16} className="text-indigo-400" />
+                <h2 className="text-sm font-semibold text-white">
+                  Found in Harnesses ({visibleDiscovered.length})
+                </h2>
+              </div>
+              <HideAllBuiltInButton
+                count={builtInVisible.length}
+                busy={hidingAllBuiltIn}
+                onClick={async () => {
+                  setHidingAllBuiltIn(true)
+                  try {
+                    const ids = builtInVisible.map((a) => a.id)
+                    if (onSetDiscoveredIgnoredBatch) {
+                      await onSetDiscoveredIgnoredBatch(ids, true)
+                    } else {
+                      for (const id of ids) await onSetDiscoveredIgnored(id, true)
+                    }
+                  } finally {
+                    setHidingAllBuiltIn(false)
+                  }
+                }}
+              />
             </div>
             <div className="space-y-2.5">
               {visibleDiscovered.map((asset) => (
                 <div
                   key={asset.id}
-                  className="rounded-xl border border-indigo-500/25 bg-[#101522] p-4 flex flex-wrap items-center justify-between gap-4"
+                  className={`rounded-xl border p-4 flex flex-wrap items-center justify-between gap-4 transition-colors ${
+                    asset.isBuiltIn
+                      ? 'border-sky-500/25 bg-[#0e1420] hover:border-sky-500/40'
+                      : 'border-indigo-500/25 bg-[#101522]'
+                  }`}
                 >
-                  <div className="min-w-0 flex-1 space-y-1">
+                  <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-sm font-semibold text-white">{asset.displayName}</span>
-                      {asset.isBuiltIn ? (
-                        <BuiltInBadge harnessName={asset.harnessName} />
-                      ) : (
-                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
-                          {asset.harnessName}
-                        </span>
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
+                        {asset.harnessName}
+                      </span>
+                      {asset.isBuiltIn && (
+                        <BuiltInAssetBadge
+                          harnessName={asset.harnessName}
+                          reason={asset.builtInReason}
+                        />
                       )}
                       {asset.alreadyInCentral && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
@@ -417,6 +449,12 @@ export const McpsView: React.FC<McpsViewProps> = ({
                         </span>
                       )}
                     </div>
+                    {asset.isBuiltIn && (
+                      <BuiltInAssetNotice
+                        harnessName={asset.harnessName}
+                        reason={asset.builtInReason}
+                      />
+                    )}
                     <div className="text-xs font-mono text-slate-400 truncate">
                       {asset.detail || asset.description}
                     </div>
@@ -427,7 +465,13 @@ export const McpsView: React.FC<McpsViewProps> = ({
                   <div className="flex items-center gap-1.5 shrink-0">
                     <IconButton
                       size="md"
-                      tooltip="Ignore (keep local)"
+                      variant={asset.isBuiltIn ? 'info' : 'ghost'}
+                      active={Boolean(asset.isBuiltIn)}
+                      tooltip={
+                        asset.isBuiltIn
+                          ? 'Hide from Discover (recommended for built-in)'
+                          : 'Ignore (keep local)'
+                      }
                       onClick={() => void onSetDiscoveredIgnored(asset.id, true)}
                     >
                       <EyeOffIcon size={15} />
@@ -458,9 +502,15 @@ export const McpsView: React.FC<McpsViewProps> = ({
                     {asset.canImport && (
                       <IconButton
                         size="md"
-                        variant="primary"
+                        variant={asset.isBuiltIn ? 'subtle' : 'primary'}
                         disabled={importingId === asset.id}
-                        tooltip={importingId === asset.id ? 'Importing…' : 'Import to central'}
+                        tooltip={
+                          importingId === asset.id
+                            ? 'Importing…'
+                            : asset.isBuiltIn
+                              ? 'Import to central (not recommended for built-in)'
+                              : 'Import to central'
+                        }
                         onClick={async () => {
                           setImportingId(asset.id)
                           try {

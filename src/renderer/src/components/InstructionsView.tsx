@@ -20,7 +20,16 @@ import {
   TrashIcon,
   XIcon
 } from './icons/AnimatedIcons'
-import { AnimatedModal, FadeSlide, IconButton, InlineSyncIndicator, Tooltip } from './ui'
+import {
+  AnimatedModal,
+  BuiltInAssetBadge,
+  BuiltInAssetNotice,
+  FadeSlide,
+  HideAllBuiltInButton,
+  IconButton,
+  InlineSyncIndicator,
+  Tooltip
+} from './ui'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
 import {
   StatusFilterToggle,
@@ -28,7 +37,7 @@ import {
   type EnabledStatusFilter
 } from './StatusFilterToggle'
 import { CollapseExpandAllButton } from './CollapseExpandAllButton'
-import { BuiltInBadge, HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
+import { HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
 import { MarkdownEditorModal } from './MarkdownEditorModal'
 import {
   GroupedAssetSection,
@@ -52,6 +61,7 @@ interface InstructionsViewProps {
   onImportDiscovered: (assetId: string, mode?: TransferMode) => Promise<void>
   onReplaceDuplicate: (assetId: string) => Promise<void>
   onSetDiscoveredIgnored: (assetId: string, ignored: boolean) => Promise<void>
+  onSetDiscoveredIgnoredBatch?: (assetIds: string[], ignored: boolean) => Promise<void>
   onOpenPath: (targetPath: string) => Promise<void>
 }
 
@@ -71,6 +81,7 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
   onImportDiscovered,
   onReplaceDuplicate,
   onSetDiscoveredIgnored,
+  onSetDiscoveredIgnoredBatch,
   onOpenPath
 }) => {
   const sortedInstructions = instructions
@@ -80,8 +91,9 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
         a.filename.localeCompare(b.filename, undefined, { sensitivity: 'base' }) ||
         a.id.localeCompare(b.id)
     )
-  const visibleDiscovered = discoveredInstructions.filter((a) => !a.ignored && !a.isBuiltIn)
-  const hiddenDiscovered = discoveredInstructions.filter((a) => a.ignored || a.isBuiltIn)
+  const visibleDiscovered = discoveredInstructions.filter((a) => !a.ignored)
+  const hiddenDiscovered = discoveredInstructions.filter((a) => a.ignored)
+  const builtInVisible = visibleDiscovered.filter((a) => a.isBuiltIn)
   const createGroupRef = useRef<(() => void) | null>(null)
   const collapseGroupsRef = useRef<GroupedSectionCollapseHandle | null>(null)
   const hasCollapsible = hasAnyCollapsible([groupsConfig.groups.length])
@@ -93,6 +105,7 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
   }
   const [importingId, setImportingId] = useState<string | null>(null)
   const [replacingId, setReplacingId] = useState<string | null>(null)
+  const [hidingAllBuiltIn, setHidingAllBuiltIn] = useState(false)
   const [showCreate, setShowCreate] = useState(false)
   const [newName, setNewName] = useState('')
   const [newContent, setNewContent] = useState('')
@@ -341,28 +354,53 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
       <AnimatePresence>
         {visibleDiscovered.length > 0 && (
           <FadeSlide key="discovered-instructions" className="space-y-3 pt-2">
-            <div className="flex items-center gap-2">
-              <SparklesIcon size={16} className="text-indigo-400" />
-              <h2 className="text-sm font-semibold text-white">
-                Found in Harnesses ({visibleDiscovered.length})
-              </h2>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <SparklesIcon size={16} className="text-indigo-400" />
+                <h2 className="text-sm font-semibold text-white">
+                  Found in Harnesses ({visibleDiscovered.length})
+                </h2>
+              </div>
+              <HideAllBuiltInButton
+                count={builtInVisible.length}
+                busy={hidingAllBuiltIn}
+                onClick={async () => {
+                  setHidingAllBuiltIn(true)
+                  try {
+                    const ids = builtInVisible.map((a) => a.id)
+                    if (onSetDiscoveredIgnoredBatch) {
+                      await onSetDiscoveredIgnoredBatch(ids, true)
+                    } else {
+                      for (const id of ids) await onSetDiscoveredIgnored(id, true)
+                    }
+                  } finally {
+                    setHidingAllBuiltIn(false)
+                  }
+                }}
+              />
             </div>
             <div className="space-y-2.5">
               {visibleDiscovered.map((asset) => (
                 <div
                   key={asset.id}
-                  className="rounded-xl border border-indigo-500/25 bg-[#101522] p-4 flex flex-wrap items-center justify-between gap-4 transition-colors hover:border-indigo-500/40"
+                  className={`rounded-xl border p-4 flex flex-wrap items-center justify-between gap-4 transition-colors ${
+                    asset.isBuiltIn
+                      ? 'border-sky-500/25 bg-[#0e1420] hover:border-sky-500/40'
+                      : 'border-indigo-500/25 bg-[#101522] hover:border-indigo-500/40'
+                  }`}
                 >
-                  <div className="min-w-0 flex-1 space-y-1">
+                  <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-sm font-semibold text-white">{asset.displayName}</span>
                       <span className="text-[11px] font-mono text-slate-400">{asset.assetId}</span>
-                      {asset.isBuiltIn ? (
-                        <BuiltInBadge harnessName={asset.harnessName} />
-                      ) : (
-                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
-                          {asset.harnessName}
-                        </span>
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/25">
+                        {asset.harnessName}
+                      </span>
+                      {asset.isBuiltIn && (
+                        <BuiltInAssetBadge
+                          harnessName={asset.harnessName}
+                          reason={asset.builtInReason}
+                        />
                       )}
                       {asset.alreadyInCentral && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
@@ -371,6 +409,12 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                         </span>
                       )}
                     </div>
+                    {asset.isBuiltIn && (
+                      <BuiltInAssetNotice
+                        harnessName={asset.harnessName}
+                        reason={asset.builtInReason}
+                      />
+                    )}
                     {asset.description && (
                       <p className="text-xs text-slate-400">{asset.description}</p>
                     )}
@@ -381,7 +425,13 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                   <div className="flex items-center gap-1.5 shrink-0">
                     <IconButton
                       size="md"
-                      tooltip="Ignore (keep local in harness)"
+                      variant={asset.isBuiltIn ? 'info' : 'ghost'}
+                      active={Boolean(asset.isBuiltIn)}
+                      tooltip={
+                        asset.isBuiltIn
+                          ? 'Hide from Discover (recommended for built-in)'
+                          : 'Ignore (keep local in harness)'
+                      }
                       onClick={() => void onSetDiscoveredIgnored(asset.id, true)}
                     >
                       <EyeOffIcon size={15} />
@@ -421,12 +471,14 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                       <>
                         <IconButton
                           size="md"
-                          variant="primary"
+                          variant={asset.isBuiltIn ? 'subtle' : 'primary'}
                           disabled={importingId === asset.id}
                           tooltip={
                             importingId === asset.id
                               ? 'Transferring…'
-                              : 'Transfer to central'
+                              : asset.isBuiltIn
+                                ? 'Transfer to central (not recommended for built-in)'
+                                : 'Transfer to central'
                           }
                           onClick={async () => {
                             setImportingId(asset.id)

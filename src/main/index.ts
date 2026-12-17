@@ -10,6 +10,7 @@ import {
   saveSectionGroupsSetting,
   saveSettings,
   setAutoSyncOnToggleSetting,
+  setDiscoveredIgnoredBatchSetting,
   setDiscoveredIgnoredSetting,
   setHarnessEnabledSetting,
   unassignRepoAssetSetting,
@@ -156,6 +157,13 @@ function registerIpcHandlers(): void {
   ipcMain.handle('settings:setDiscoveredIgnored', async (_e, assetId: string, ignored: boolean) => {
     return setDiscoveredIgnoredSetting(assetId, ignored)
   })
+
+  ipcMain.handle(
+    'settings:setDiscoveredIgnoredBatch',
+    async (_e, assetIds: string[], ignored: boolean) => {
+      return setDiscoveredIgnoredBatchSetting(assetIds, ignored)
+    }
+  )
 
   ipcMain.handle(
     'settings:saveSectionGroups',

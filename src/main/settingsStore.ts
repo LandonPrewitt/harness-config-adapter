@@ -86,10 +86,19 @@ export async function setDiscoveredIgnoredSetting(
   assetId: string,
   ignored: boolean
 ): Promise<AppSettings> {
+  return setDiscoveredIgnoredBatchSetting([assetId], ignored)
+}
+
+export async function setDiscoveredIgnoredBatchSetting(
+  assetIds: string[],
+  ignored: boolean
+): Promise<AppSettings> {
   const current = await loadSettings()
   const existing = new Set(current.ignoredDiscoveredIds ?? [])
-  if (ignored) existing.add(assetId)
-  else existing.delete(assetId)
+  for (const assetId of assetIds) {
+    if (ignored) existing.add(assetId)
+    else existing.delete(assetId)
+  }
   return saveSettings({
     ...current,
     ignoredDiscoveredIds: Array.from(existing)

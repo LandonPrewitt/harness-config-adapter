@@ -1,20 +1,24 @@
 import React, { useState } from 'react'
+import { Package } from 'lucide-react'
 import { motion } from 'motion/react'
 import type { DiscoveredHarnessAsset, TransferMode } from '@shared/ipc'
 import {
   ChevronRightIcon,
   EyeIcon,
   FolderInputIcon,
-  FolderOpenIcon,
-  PackageIcon
+  FolderOpenIcon
 } from './icons/AnimatedIcons'
+import { BuiltInAssetBadge } from './ui/BuiltInAssetBadge'
 import { Collapsible, IconButton } from './ui/MotionPrimitives'
 import { Tooltip } from './ui/Tooltip'
 
-export const BuiltInBadge: React.FC<{ harnessName: string }> = ({ harnessName }) => (
-  <Tooltip content={`Bundled with ${harnessName} — kept local by default`}>
-    <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/35 shrink-0">
-      <PackageIcon size={11} />
+export const BuiltInBadge: React.FC<{ harnessName: string; reason?: string }> = ({
+  harnessName,
+  reason
+}) => (
+  <Tooltip content={reason || `Bundled with ${harnessName} — kept local by default`}>
+    <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-300 border border-sky-500/30 shrink-0">
+      <Package size={11} />
       {harnessName}
     </span>
   </Tooltip>
@@ -46,23 +50,22 @@ export const HiddenDiscoveredDrawer: React.FC<HiddenDiscoveredDrawerProps> = ({
       key={asset.id}
       className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 transition-all duration-200 ${
         asset.isBuiltIn
-          ? 'border-amber-500/25 border-l-2 border-l-amber-400/70 bg-amber-950/15'
+          ? 'border-sky-500/25 border-l-2 border-l-sky-400/70 bg-sky-950/15'
           : 'border-slate-800/70 bg-[#0b0e14]/80 opacity-85 hover:opacity-100'
       }`}
     >
       <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-xs font-semibold text-slate-100">{asset.displayName}</span>
-          {asset.isBuiltIn ? (
-            <BuiltInBadge harnessName={asset.harnessName} />
-          ) : (
-            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400">
-              {asset.harnessName}
-            </span>
+          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-400">
+            {asset.harnessName}
+          </span>
+          {asset.isBuiltIn && (
+            <BuiltInAssetBadge harnessName={asset.harnessName} reason={asset.builtInReason} />
           )}
           {asset.ignored && (
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">
-              Ignored
+              Hidden
             </span>
           )}
         </div>
@@ -144,10 +147,10 @@ export const HiddenDiscoveredDrawer: React.FC<HiddenDiscoveredDrawerProps> = ({
         >
           <ChevronRightIcon size={14} />
         </motion.span>
-        <span>Hidden &amp; Defaults ({items.length})</span>
+        <span>Hidden ({items.length})</span>
         {builtIns.length > 0 && (
-          <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-            <PackageIcon size={10} />
+          <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-sky-500/10 text-sky-300 border border-sky-500/30">
+            <Package size={10} />
             {builtIns.length}
           </span>
         )}
@@ -157,9 +160,9 @@ export const HiddenDiscoveredDrawer: React.FC<HiddenDiscoveredDrawerProps> = ({
         <div className="mt-3 space-y-4">
           {builtIns.length > 0 && (
             <div className="space-y-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300/90">
-                <PackageIcon size={13} />
-                Bundled ({builtIns.length})
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-sky-300/90">
+                <Package size={13} />
+                Built-in ({builtIns.length})
               </div>
               <div className="space-y-2">{builtIns.map(renderRow)}</div>
             </div>
