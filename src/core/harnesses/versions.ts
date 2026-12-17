@@ -52,20 +52,20 @@ export const HARNESS_VERSION_SPECS: Record<string, HarnessVersionSpec> = {
   // CLI & Terminal Agents
   'claude-code': {
     minVersion: '1.0.0',
-    maxVersion: '2.999.99',
-    displayRange: 'v1.x – v2.x',
+    maxVersion: '2.1.0',
+    displayRange: 'v1.0 – v2.1',
     cliCandidates: [{ bin: 'claude', args: ['--version'] }]
   },
   'codex-cli': {
     minVersion: '0.1.0',
-    maxVersion: '0.9999.99',
-    displayRange: 'v0.x',
+    maxVersion: '0.178.0',
+    displayRange: 'v0.1 – v0.178',
     cliCandidates: [{ bin: 'codex', args: ['--version'] }]
   },
   antigravity: {
     minVersion: '1.0.0',
-    maxVersion: '2.999.99',
-    displayRange: 'v1.x – v2.x',
+    maxVersion: '1.5.0',
+    displayRange: 'v1.0 – v1.5',
     cliCandidates: [
       { bin: 'agy', args: ['--version'] },
       { bin: 'antigravity', args: ['--version'] }
@@ -89,8 +89,8 @@ export const HARNESS_VERSION_SPECS: Record<string, HarnessVersionSpec> = {
   },
   opencode: {
     minVersion: '0.1.0',
-    maxVersion: '1.999.99',
-    displayRange: 'v0.x – v1.x',
+    maxVersion: '2.5.0',
+    displayRange: 'v0.1 – v2.5',
     cliCandidates: [{ bin: 'opencode', args: ['--version'] }]
   },
   pi: {
@@ -165,8 +165,8 @@ export const HARNESS_VERSION_SPECS: Record<string, HarnessVersionSpec> = {
   },
   'vscode-copilot': {
     minVersion: '1.99.0',
-    maxVersion: '1.9999.99',
-    displayRange: 'v1.99+',
+    maxVersion: '1.149.0',
+    displayRange: 'v1.99 – v1.149',
     cliCandidates: [{ bin: 'code', args: ['--version'] }],
     appMetadataPaths: {
       darwin: [
@@ -289,7 +289,7 @@ export function parseSemver(raw: string): ParsedSemver | null {
 }
 
 /**
- * Compares two parsed semantic versions.
+ * Compares two parsed semantic versions including patch.
  * Returns -1 if a < b, 0 if a === b, and 1 if a > b.
  */
 export function compareSemver(a: ParsedSemver, b: ParsedSemver): -1 | 0 | 1 {
@@ -300,14 +300,25 @@ export function compareSemver(a: ParsedSemver, b: ParsedSemver): -1 | 0 | 1 {
 }
 
 /**
- * Evaluates an installed version string against the declared supported range for `harnessId`.
+ * Compares two parsed semantic versions by major and minor only, ignoring patch.
+ * Returns -1 if a < b, 0 if a === b, and 1 if a > b.
+ */
+export function compareMajorMinor(a: ParsedSemver, b: ParsedSemver): -1 | 0 | 1 {
+  if (a.major !== b.major) return a.major < b.major ? -1 : 1
+  if (a.minor !== b.minor) return a.minor < b.minor ? -1 : 1
+  return 0
+}
+
+/**
+ * Evaluates an installed version string against the declared supported range for `harnessId`,
+ * comparing only major and minor versions (patch differences are ignored).
  *
  * Out-of-sync thresholds:
- * - Below `minVersion`:
+ * - Below `minVersion` (major.minor):
  *   - `'much-older'` if `min.major - inst.major >= 2`, OR (`min.major >= 1 && inst.major === 0`),
  *     OR (`min.major === 0 && inst.major === 0 && min.minor - inst.minor >= 20`).
  *   - Otherwise `'older'`.
- * - Above `maxVersion`:
+ * - Above `maxVersion` (major.minor):
  *   - `'much-newer'` if `inst.major - max.major >= 2`, OR (`max.major === 0 && inst.major >= 2`),
  *     OR (`inst.major === max.major && inst.minor - max.minor >= 20`).
  *   - Otherwise `'newer'`.
@@ -360,24 +371,24 @@ export function evaluateHarnessVersion(
   let status: HarnessVersionStatus
   let message: string | undefined
 
-  if (compareSemver(inst, min) < 0) {
+  if (compareMajorMinor(inst, min) < 0) {
     const isMuchOlder =
       min.major - inst.major >= 2 ||
       (min.major >= 1 && inst.major === 0) ||
       (min.major === 0 && inst.major === 0 && min.minor - inst.minor >= 20)
     status = isMuchOlder ? 'much-older' : 'older'
     message = isMuchOlder
-      ? `Installed v${inst.raw} is much older than supported (${spec.displayRange}) and may have incompatibilities.`
-      : `Installed v${inst.raw} is older than supported (${spec.displayRange}).`
-  } else if (compareSemver(inst, max) > 0) {
+      ? `Installed v${inst.raw} is much older than supported (${spec.displayRange}). Consider updating this harness to avoid compatibility issues.`
+      : `Installed v${inst.raw} is older than supported (${spec.displayRange}). Consider updating this harness.`
+  } else if (compareMajorMinor(inst, max) > 0) {
     const isMuchNewer =
       inst.major - max.major >= 2 ||
       (max.major === 0 && inst.major >= 2) ||
       (inst.major === max.major && inst.minor - max.minor >= 20)
     status = isMuchNewer ? 'much-newer' : 'newer'
     message = isMuchNewer
-      ? `Installed v${inst.raw} is much newer than supported (${spec.displayRange}) and may have incompatibilities.`
-      : `Installed v${inst.raw} is newer than supported (${spec.displayRange}).`
+      ? `Installed v${inst.raw} is much newer than supported (${spec.displayRange}); you may or may not encounter issues.`
+      : `Installed v${inst.raw} is newer than supported (${spec.displayRange}); you may or may not encounter issues.`
   } else {
     status = 'supported'
   }

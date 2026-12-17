@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Info } from 'lucide-react'
 import { FadeSlide, IconButton, Tooltip } from './components/ui'
 import {
   AlertTriangleIcon,
@@ -840,42 +840,19 @@ export default function App(): React.JSX.Element {
         <AnimatePresence>
           {showGlobalVersionBanner && (
             <motion.div
-              key={`version-warning-${versionWarningFingerprint}`}
+              key={`version-info-${versionWarningFingerprint}`}
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.18 }}
-              className={`mb-5 rounded-xl border px-4 py-2.5 flex items-center justify-between gap-4 ${
-                versionWarningSummary.severe
-                  ? 'border-rose-500/25 bg-rose-500/[0.07]'
-                  : 'border-amber-500/25 bg-amber-500/[0.07]'
-              }`}
+              className="mb-5 rounded-xl border border-sky-500/25 bg-sky-500/[0.07] px-4 py-2.5 flex items-center justify-between gap-4"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <AlertTriangle
-                  className={`w-4 h-4 shrink-0 ${
-                    versionWarningSummary.severe ? 'text-rose-400' : 'text-amber-400'
-                  }`}
-                  aria-hidden="true"
-                />
+                <Info className="w-4 h-4 shrink-0 text-sky-400" aria-hidden="true" />
                 <div className="min-w-0 text-xs truncate">
-                  <span
-                    className={
-                      versionWarningSummary.severe
-                        ? 'font-medium text-rose-100'
-                        : 'font-medium text-amber-100'
-                    }
-                  >
-                    {versionWarningSummary.headline}
-                  </span>
+                  <span className="font-medium text-sky-100">{versionWarningSummary.headline}</span>
                   {versionWarningSummary.detail && (
-                    <span
-                      className={
-                        versionWarningSummary.severe
-                          ? 'text-rose-200/75 ml-1.5'
-                          : 'text-amber-200/75 ml-1.5'
-                      }
-                    >
+                    <span className="text-sky-200/75 ml-1.5">
                       {outOfSyncActiveHarnesses.length > 1
                         ? `· ${versionWarningSummary.detail}`
                         : versionWarningSummary.detail}
@@ -886,7 +863,7 @@ export default function App(): React.JSX.Element {
               <div className="flex items-center gap-1 shrink-0">
                 <IconButton
                   tooltip="View harnesses"
-                  variant={versionWarningSummary.severe ? 'danger' : 'warning'}
+                  variant="info"
                   size="xs"
                   onClick={() => setTab('harnesses')}
                 >
@@ -894,7 +871,7 @@ export default function App(): React.JSX.Element {
                 </IconButton>
                 <IconButton
                   tooltip="Dismiss"
-                  variant={versionWarningSummary.severe ? 'danger' : 'warning'}
+                  variant="info"
                   size="xs"
                   onClick={() => setDismissedVersionFingerprint(versionWarningFingerprint)}
                 >

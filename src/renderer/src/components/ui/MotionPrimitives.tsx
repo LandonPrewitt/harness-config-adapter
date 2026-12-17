@@ -138,7 +138,14 @@ export const FadeSlide: React.FC<FadeSlideProps> = ({
   )
 }
 
-export type IconButtonVariant = 'ghost' | 'subtle' | 'primary' | 'danger' | 'success' | 'warning'
+export type IconButtonVariant =
+  | 'ghost'
+  | 'subtle'
+  | 'primary'
+  | 'danger'
+  | 'success'
+  | 'warning'
+  | 'info'
 export type IconButtonSize = 'xs' | 'sm' | 'md'
 
 export interface IconButtonProps
@@ -175,6 +182,10 @@ const VARIANT_CLASSES: Record<IconButtonVariant, { idle: string; active: string 
   warning: {
     idle: 'border-transparent text-amber-300 hover:text-amber-200 hover:bg-amber-500/15',
     active: 'border-amber-500/40 bg-amber-500/20 text-amber-200'
+  },
+  info: {
+    idle: 'border-transparent text-sky-300/80 hover:text-sky-200 hover:bg-sky-500/15',
+    active: 'border-sky-500/40 bg-sky-500/20 text-sky-200'
   }
 }
 

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { BUILT_IN_HARNESSES } from '../src/core/harnesses/registry'
 import {
   HARNESS_VERSION_SPECS,
+  compareMajorMinor,
   compareSemver,
   detectHarnessVersion,
   evaluateHarnessVersion,
@@ -113,27 +114,65 @@ describe('compareSemver', () => {
   })
 })
 
+describe('compareMajorMinor', () => {
+  it('orders versions by major and minor only, ignoring patch numbers', () => {
+    const v = (s: string) => parseSemver(s)!
+    expect(compareMajorMinor(v('2.1.0'), v('2.1.0'))).toBe(0)
+    expect(compareMajorMinor(v('2.1.0'), v('2.1.999'))).toBe(0)
+    expect(compareMajorMinor(v('2.1.5'), v('2.1.0'))).toBe(0)
+    expect(compareMajorMinor(v('2.0.99'), v('2.1.0'))).toBe(-1)
+    expect(compareMajorMinor(v('2.2.0'), v('2.1.999'))).toBe(1)
+    expect(compareMajorMinor(v('1.99.99'), v('2.0.0'))).toBe(-1)
+  })
+})
+
 describe('evaluateHarnessVersion', () => {
-  it('returns supported for versions within the declared range', () => {
-    const claude = evaluateHarnessVersion('claude-code', '2.1.4', 'cli')
+  it('returns supported for versions within the declared range including active installed versions', () => {
+    const claude = evaluateHarnessVersion('claude-code', '2.1.349', 'cli')
     expect(claude.status).toBe('supported')
-    expect(claude.installedVersion).toBe('2.1.4')
-    expect(claude.supportedRange).toBe('v1.x – v2.x')
+    expect(claude.installedVersion).toBe('2.1.349')
+    expect(claude.supportedRange).toBe('v1.0 – v2.1')
     expect(claude.detectedVia).toBe('cli')
     expect(claude.message).toBeUndefined()
     expect(claude.checkedAt).toBeTruthy()
 
-    expect(evaluateHarnessVersion('codex-cli', '0.112.0').status).toBe('supported')
-    expect(evaluateHarnessVersion('vscode-copilot', '1.99.3').status).toBe('supported')
+    expect(evaluateHarnessVersion('codex-cli', '0.178.0').status).toBe('supported')
+    expect(evaluateHarnessVersion('antigravity', '1.5.32').status).toBe('supported')
+    expect(evaluateHarnessVersion('opencode', '2.5.1').status).toBe('supported')
+    expect(evaluateHarnessVersion('vscode-copilot', '1.149.0').status).toBe('supported')
     expect(evaluateHarnessVersion('zed', '0.181.5').status).toBe('supported')
     expect(evaluateHarnessVersion('cline', '3.12.0').status).toBe('supported')
   })
 
-  it('returns older for versions slightly below the minimum', () => {
+  it('ignores patch numbers when comparing against minVersion and maxVersion', () => {
+    // Supported max for claude-code is 2.1.0; any 2.1.x patch must stay supported
+    expect(evaluateHarnessVersion('claude-code', '2.1.0').status).toBe('supported')
+    expect(evaluateHarnessVersion('claude-code', '2.1.5').status).toBe('supported')
+    expect(evaluateHarnessVersion('claude-code', '2.1.999').status).toBe('supported')
+    expect(evaluateHarnessVersion('claude-code', '2.2.0').status).toBe('newer')
+
+    // Explicit exact major.minor spec with non-zero patch (2.1.5 .. 2.1.5)
+    HARNESS_VERSION_SPECS['__test-patch-ignore__'] = {
+      minVersion: '2.1.5',
+      maxVersion: '2.1.5',
+      displayRange: 'v2.1'
+    }
+    try {
+      expect(evaluateHarnessVersion('__test-patch-ignore__', '2.1.0').status).toBe('supported')
+      expect(evaluateHarnessVersion('__test-patch-ignore__', '2.1.5').status).toBe('supported')
+      expect(evaluateHarnessVersion('__test-patch-ignore__', '2.1.999').status).toBe('supported')
+      expect(evaluateHarnessVersion('__test-patch-ignore__', '2.0.99').status).toBe('older')
+      expect(evaluateHarnessVersion('__test-patch-ignore__', '2.2.0').status).toBe('newer')
+    } finally {
+      delete HARNESS_VERSION_SPECS['__test-patch-ignore__']
+    }
+  })
+
+  it('returns older for versions slightly below the minimum and recommends updating', () => {
     const cline = evaluateHarnessVersion('cline', '2.5.0')
     expect(cline.status).toBe('older')
     expect(cline.message).toContain('older than supported')
-    expect(cline.message).not.toContain('incompatibilities')
+    expect(cline.message).toContain('Consider updating this harness')
 
     const zed = evaluateHarnessVersion('zed', '0.165.0')
     expect(zed.status).toBe('older')
@@ -142,11 +181,11 @@ describe('evaluateHarnessVersion', () => {
     expect(vscode.status).toBe('older')
   })
 
-  it('returns much-older for versions far below the minimum and warns about incompatibilities', () => {
+  it('returns much-older for versions far below the minimum and recommends updating', () => {
     const claude = evaluateHarnessVersion('claude-code', '0.9.5')
     expect(claude.status).toBe('much-older')
     expect(claude.message).toContain('much older')
-    expect(claude.message).toContain('incompatibilities')
+    expect(claude.message).toContain('Consider updating this harness')
 
     const cline = evaluateHarnessVersion('cline', '1.2.0')
     expect(cline.status).toBe('much-older')
@@ -155,24 +194,24 @@ describe('evaluateHarnessVersion', () => {
     expect(zed.status).toBe('much-older')
   })
 
-  it('returns newer for versions slightly above the maximum', () => {
-    const claude = evaluateHarnessVersion('claude-code', '3.0.0')
+  it('returns newer for versions slightly above the maximum with a calm info note', () => {
+    const claude = evaluateHarnessVersion('claude-code', '2.2.0')
     expect(claude.status).toBe('newer')
     expect(claude.message).toContain('newer than supported')
-    expect(claude.message).not.toContain('incompatibilities')
+    expect(claude.message).toContain('you may or may not encounter issues')
 
-    const codex = evaluateHarnessVersion('codex-cli', '1.0.0')
+    const codex = evaluateHarnessVersion('codex-cli', '0.180.0')
     expect(codex.status).toBe('newer')
 
     const cline = evaluateHarnessVersion('cline', '4.1.0')
     expect(cline.status).toBe('newer')
   })
 
-  it('returns much-newer for versions far above the maximum and warns about incompatibilities', () => {
-    const claude = evaluateHarnessVersion('claude-code', '4.0.0')
+  it('returns much-newer for versions far above the maximum with a calm info note', () => {
+    const claude = evaluateHarnessVersion('claude-code', '5.0.0')
     expect(claude.status).toBe('much-newer')
     expect(claude.message).toContain('much newer')
-    expect(claude.message).toContain('incompatibilities')
+    expect(claude.message).toContain('you may or may not encounter issues')
 
     const codex = evaluateHarnessVersion('codex-cli', '2.0.0')
     expect(codex.status).toBe('much-newer')
@@ -184,12 +223,12 @@ describe('evaluateHarnessVersion', () => {
   it('returns unknown for missing version, unparseable version, or unknown harness ID', () => {
     const missing = evaluateHarnessVersion('claude-code')
     expect(missing.status).toBe('unknown')
-    expect(missing.supportedRange).toBe('v1.x – v2.x')
+    expect(missing.supportedRange).toBe('v1.0 – v2.1')
     expect(missing.installedVersion).toBeUndefined()
 
     const malformed = evaluateHarnessVersion('claude-code', 'dev-build')
     expect(malformed.status).toBe('unknown')
-    expect(malformed.supportedRange).toBe('v1.x – v2.x')
+    expect(malformed.supportedRange).toBe('v1.0 – v2.1')
 
     const unknownHarness = evaluateHarnessVersion('custom-unknown-harness', '1.2.3')
     expect(unknownHarness.status).toBe('unknown')
@@ -282,6 +321,6 @@ describe('detectHarnessVersion (extension & app metadata probes)', () => {
       skipCli: true
     })
     expect(result.status).toBe('unknown')
-    expect(result.supportedRange).toBe('v1.x – v2.x')
+    expect(result.supportedRange).toBe('v1.0 – v2.1')
   })
 })

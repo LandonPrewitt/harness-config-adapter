@@ -4,6 +4,8 @@ import {
   formatOutOfSyncSummary,
   getOutOfSyncActiveHarnesses,
   getVersionWarningFingerprint,
+  isNewerVersionStatus,
+  isOlderVersionStatus,
   isOutOfSyncVersionStatus,
   isSevereVersionStatus
 } from '../../src/renderer/src/utils/harnessVersionWarnings'
@@ -52,6 +54,13 @@ describe('harnessVersionWarnings', () => {
     expect(isSevereVersionStatus('newer')).toBe(false)
     expect(isSevereVersionStatus('much-older')).toBe(true)
     expect(isSevereVersionStatus('much-newer')).toBe(true)
+
+    expect(isOlderVersionStatus('older')).toBe(true)
+    expect(isOlderVersionStatus('much-older')).toBe(true)
+    expect(isOlderVersionStatus('newer')).toBe(false)
+    expect(isNewerVersionStatus('newer')).toBe(true)
+    expect(isNewerVersionStatus('much-newer')).toBe(true)
+    expect(isNewerVersionStatus('older')).toBe(false)
   })
 
   it('filters only enabled harnesses that are out of sync and sorts them by name', () => {
@@ -90,31 +99,71 @@ describe('harnessVersionWarnings', () => {
     )
   })
 
-  it('formats concise summaries for single and multiple out-of-sync harnesses', () => {
-    const mild = formatOutOfSyncSummary([
+  it('formats calm info summaries for older, newer, and mixed out-of-sync harnesses', () => {
+    const singleOlder = formatOutOfSyncSummary([
       makeHarness('claude-code', 'Claude Code', true, {
         installedVersion: '0.9.0',
-        supportedRange: 'v1.x – v2.x',
+        supportedRange: 'v1.0 – v2.1',
         status: 'older'
       })
     ])
-    expect(mild.severe).toBe(false)
-    expect(mild.headline).toContain('Claude Code v0.9.0')
-    expect(mild.headline).toContain('older than supported')
-    expect(mild.detail).toBe('')
+    expect(singleOlder.severe).toBe(false)
+    expect(singleOlder.hasOlder).toBe(true)
+    expect(singleOlder.hasNewer).toBe(false)
+    expect(singleOlder.headline).toContain('Claude Code (v0.9.0)')
+    expect(singleOlder.headline).toContain('behind supported v1.0 – v2.1')
+    expect(singleOlder.headline).toContain('consider updating')
+    expect(singleOlder.detail).toBe('')
 
-    const severeSingle = formatOutOfSyncSummary([
-      makeHarness('claude-code', 'Claude Code', true, {
-        installedVersion: '5.0.0',
-        supportedRange: 'v1.x – v2.x',
-        status: 'much-newer'
+    const singleNewer = formatOutOfSyncSummary([
+      makeHarness('opencode', 'OpenCode', true, {
+        installedVersion: '3.0.0',
+        supportedRange: 'v0.1 – v2.5',
+        status: 'newer'
       })
     ])
-    expect(severeSingle.severe).toBe(true)
-    expect(severeSingle.headline).toContain('much newer than supported')
-    expect(severeSingle.detail).toContain('incompatibilities')
+    expect(singleNewer.hasOlder).toBe(false)
+    expect(singleNewer.hasNewer).toBe(true)
+    expect(singleNewer.headline).toContain('OpenCode (v3.0.0)')
+    expect(singleNewer.headline).toContain('newer than supported v0.1 – v2.5')
+    expect(singleNewer.headline).toContain('you may or may not encounter issues')
+    expect(singleNewer.detail).toBe('')
 
-    const multi = formatOutOfSyncSummary([
+    const multiOlder = formatOutOfSyncSummary([
+      makeHarness('claude-code', 'Claude Code', true, {
+        installedVersion: '0.9.0',
+        status: 'much-older'
+      }),
+      makeHarness('zed', 'Zed', true, {
+        installedVersion: '0.160.0',
+        status: 'older'
+      })
+    ])
+    expect(multiOlder.hasOlder).toBe(true)
+    expect(multiOlder.hasNewer).toBe(false)
+    expect(multiOlder.headline).toContain('2 active harnesses are behind supported versions')
+    expect(multiOlder.headline).toContain('consider updating')
+    expect(multiOlder.detail).toContain('Claude Code (v0.9.0)')
+    expect(multiOlder.detail).toContain('Zed (v0.160.0)')
+
+    const multiNewer = formatOutOfSyncSummary([
+      makeHarness('cursor', 'Cursor', true, {
+        installedVersion: '2.1.0',
+        status: 'newer'
+      }),
+      makeHarness('opencode', 'OpenCode', true, {
+        installedVersion: '3.0.0',
+        status: 'newer'
+      })
+    ])
+    expect(multiNewer.hasOlder).toBe(false)
+    expect(multiNewer.hasNewer).toBe(true)
+    expect(multiNewer.headline).toContain('2 active harnesses are newer than supported')
+    expect(multiNewer.headline).toContain('you may or may not encounter issues')
+    expect(multiNewer.detail).toContain('Cursor (v2.1.0)')
+    expect(multiNewer.detail).toContain('OpenCode (v3.0.0)')
+
+    const mixed = formatOutOfSyncSummary([
       makeHarness('claude-code', 'Claude Code', true, {
         installedVersion: '0.5.0',
         status: 'much-older'
@@ -124,10 +173,12 @@ describe('harnessVersionWarnings', () => {
         status: 'newer'
       })
     ])
-    expect(multi.severe).toBe(true)
-    expect(multi.headline).toContain('2 active harnesses out of sync')
-    expect(multi.headline).toContain('incompatibilities')
-    expect(multi.detail).toContain('Claude Code (v0.5.0, much older)')
-    expect(multi.detail).toContain('Cursor (v2.1.0, newer)')
+    expect(mixed.severe).toBe(true)
+    expect(mixed.hasOlder).toBe(true)
+    expect(mixed.hasNewer).toBe(true)
+    expect(mixed.headline).toContain('1 behind (consider updating)')
+    expect(mixed.headline).toContain('1 newer (may or may not encounter issues)')
+    expect(mixed.detail).toContain('Claude Code (v0.5.0, older)')
+    expect(mixed.detail).toContain('Cursor (v2.1.0, newer)')
   })
 })

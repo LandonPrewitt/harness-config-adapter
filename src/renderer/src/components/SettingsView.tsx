@@ -51,13 +51,13 @@ const COMPATIBILITY_LEDGER: Array<{
   supported: string
   mcpFormat: string
 }> = [
-  { harnessIds: ['claude-code'], harness: 'Claude Code', targetEra: 'v1.x / v2.x (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs, Plugins', mcpFormat: 'JSON (mcpServers)' },
-  { harnessIds: ['codex-cli'], harness: 'OpenAI Codex CLI', targetEra: 'v0.x (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs, Plugins', mcpFormat: 'TOML (mcp_servers)' },
-  { harnessIds: ['opencode'], harness: 'OpenCode', targetEra: 'v0.x / v1.x (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs (jsonc/json), Plugins', mcpFormat: 'JSONC / JSON (mcp)' },
+  { harnessIds: ['claude-code'], harness: 'Claude Code', targetEra: 'v1.0 – v2.1 (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs, Plugins', mcpFormat: 'JSON (mcpServers)' },
+  { harnessIds: ['codex-cli'], harness: 'OpenAI Codex CLI', targetEra: 'v0.1 – v0.178 (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs, Plugins', mcpFormat: 'TOML (mcp_servers)' },
+  { harnessIds: ['opencode'], harness: 'OpenCode', targetEra: 'v0.1 – v2.5 (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs (jsonc/json), Plugins', mcpFormat: 'JSONC / JSON (mcp)' },
   { harnessIds: ['gemini-cli'], harness: 'Gemini CLI', targetEra: 'v0.x (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs, Plugins', mcpFormat: 'JSON (mcpServers)' },
-  { harnessIds: ['antigravity'], harness: 'Google Antigravity', targetEra: 'v1.x / v2.x (2026)', supported: 'Skills, Agents, MCPs, Plugins', mcpFormat: 'JSON (mcpServers)' },
+  { harnessIds: ['antigravity'], harness: 'Google Antigravity', targetEra: 'v1.0 – v1.5 (2026)', supported: 'Skills, Agents, MCPs, Plugins', mcpFormat: 'JSON (mcpServers)' },
   { harnessIds: ['cursor'], harness: 'Cursor', targetEra: 'v0.45+ / v1.x (2025–2026)', supported: 'Skills, Agents, MCPs, Plugins', mcpFormat: 'JSON (mcpServers)' },
-  { harnessIds: ['vscode-copilot'], harness: 'VS Code / GitHub Copilot', targetEra: 'v1.99+ (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs', mcpFormat: 'JSON (servers)' },
+  { harnessIds: ['vscode-copilot'], harness: 'VS Code / GitHub Copilot', targetEra: 'v1.99 – v1.149 (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs', mcpFormat: 'JSON (servers)' },
   { harnessIds: ['windsurf'], harness: 'Windsurf', targetEra: 'v1.x (2025–2026)', supported: 'Skills, MCPs', mcpFormat: 'JSON (mcpServers)' },
   { harnessIds: ['zed'], harness: 'Zed', targetEra: 'v0.175+ (2025–2026)', supported: 'Skills, MCPs', mcpFormat: 'JSON (context_servers)' },
   { harnessIds: ['goose'], harness: 'Goose (Block)', targetEra: 'v1.x (2025–2026)', supported: 'Skills, MCPs', mcpFormat: 'YAML (extensions)' },

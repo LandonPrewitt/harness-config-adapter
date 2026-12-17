@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { AlertTriangle } from 'lucide-react'
+import { Info } from 'lucide-react'
 import {
   CheckCircleIcon,
   FolderOpenIcon,
@@ -163,7 +163,7 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
         </div>
       </div>
 
-      {/* Subtle dismissible version compatibility warning */}
+      {/* Subtle dismissible version info panel */}
       <AnimatePresence>
         {showVersionWarning && (
           <FadeSlide
@@ -172,38 +172,13 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
             distance={6}
             duration={0.16}
           >
-            <div
-              className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-3 ${
-                versionSummary.severe
-                  ? 'border-rose-500/25 bg-rose-500/[0.07]'
-                  : 'border-amber-500/25 bg-amber-500/[0.07]'
-              }`}
-            >
+            <div className="rounded-xl border border-sky-500/25 bg-sky-500/[0.07] px-3.5 py-2.5 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <AlertTriangle
-                  className={`w-4 h-4 shrink-0 ${
-                    versionSummary.severe ? 'text-rose-400' : 'text-amber-400'
-                  }`}
-                  aria-hidden="true"
-                />
+                <Info className="w-4 h-4 shrink-0 text-sky-400" aria-hidden="true" />
                 <div className="min-w-0 text-xs leading-snug">
-                  <span
-                    className={
-                      versionSummary.severe
-                        ? 'font-medium text-rose-100'
-                        : 'font-medium text-amber-100'
-                    }
-                  >
-                    {versionSummary.headline}
-                  </span>
+                  <span className="font-medium text-sky-100">{versionSummary.headline}</span>
                   {versionSummary.detail && (
-                    <span
-                      className={
-                        versionSummary.severe
-                          ? 'text-rose-200/75 ml-1.5'
-                          : 'text-amber-200/75 ml-1.5'
-                      }
-                    >
+                    <span className="text-sky-200/75 ml-1.5">
                       {outOfSyncActive.length > 1 ? `· ${versionSummary.detail}` : versionSummary.detail}
                     </span>
                   )}
@@ -211,7 +186,7 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
               </div>
               <IconButton
                 tooltip="Dismiss"
-                variant={versionSummary.severe ? 'danger' : 'warning'}
+                variant="info"
                 size="xs"
                 onClick={() => setDismissedVersionFingerprint(versionWarningFingerprint)}
                 className="shrink-0"
