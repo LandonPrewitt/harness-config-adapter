@@ -53,6 +53,7 @@ async function agentsAt(root: string) {
 
 export interface InspectOptions {
   includeRepos?: boolean
+  refreshVersions?: boolean
 }
 
 async function bundledPluginSkillsAt(pluginDir: string): Promise<Array<{ id: string; skillPath: string }>> {
@@ -95,7 +96,7 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
     centralPlugins
   ] = await Promise.all([
     openState(root),
-    detectHarnesses(settings),
+    detectHarnesses(settings, { refreshVersions: options?.refreshVersions }),
     skillsAt(root),
     agentsAt(root),
     listCentralPlugins(root),

@@ -10,6 +10,10 @@ export {
   RepoItemToggleButton,
   type RepoItemToggleButtonProps
 } from './RepoItemToggleButton'
+export {
+  InlineSyncIndicator,
+  type InlineSyncIndicatorProps
+} from './InlineSyncIndicator'
 export { Tooltip, type TooltipProps, type TooltipSide } from './Tooltip'
 export { Select, type SelectOption, type SelectProps } from './Select'
 export {

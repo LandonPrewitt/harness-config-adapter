@@ -37,6 +37,14 @@ import type {
 } from '@shared/ipc'
 import { EMPTY_SECTION_GROUPS } from './utils/assetGroups'
 import { computeSidebarNavCounts, type NavFractionCount } from './utils/navCounts'
+import {
+  applyOptimisticToggle,
+  applyPendingOptimisticToggles,
+  getSectionSyncingIds,
+  makeToggleSyncKey,
+  type OptimisticToggleOp,
+  type ToggleSection
+} from './utils/optimisticToggle'
 import { OnboardingModal } from './components/OnboardingModal'
 import { SyncPreviewModal } from './components/SyncPreviewModal'
 import { HarnessesView } from './components/HarnessesView'
@@ -206,6 +214,7 @@ export default function App(): React.JSX.Element {
   const [restoringConfig, setRestoringConfig] = useState(false)
   const [toast, setToast] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const [syncingToggleKeys, setSyncingToggleKeys] = useState<Set<string>>(() => new Set())
 
   useEffect(() => {
     void window.api.getUpdateState().then(setUpdateState).catch(() => {})
@@ -219,6 +228,35 @@ export default function App(): React.JSX.Element {
   const syncPromiseRef = useRef<Promise<void> | null>(null)
   const syncDebounceRef = useRef<number | null>(null)
   const manualPreviewOpenRef = useRef(false)
+  const toggleSeqRef = useRef(0)
+  const pendingOptimisticRef = useRef<Map<string, OptimisticToggleOp & { seq: number }>>(new Map())
+  const syncingToggleMetaRef = useRef<Map<string, { seq: number; targetSyncGen: number | null }>>(
+    new Map()
+  )
+  const toggleQueueRef = useRef<Map<string, Promise<void>>>(new Map())
+
+  const syncSyncingToggleKeysState = useCallback(() => {
+    setSyncingToggleKeys(new Set(syncingToggleMetaRef.current.keys()))
+  }, [])
+
+  const clearSyncingTogglesUpToGen = useCallback(
+    (completedGen: number | null) => {
+      let changed = false
+      for (const [key, meta] of syncingToggleMetaRef.current.entries()) {
+        if (
+          meta.targetSyncGen !== null &&
+          (completedGen === null || meta.targetSyncGen <= completedGen)
+        ) {
+          syncingToggleMetaRef.current.delete(key)
+          changed = true
+        }
+      }
+      if (changed) {
+        syncSyncingToggleKeysState()
+      }
+    },
+    [syncSyncingToggleKeysState]
+  )
 
   const notify = useCallback((kind: 'success' | 'error', text: string) => {
     setToast({ kind, text })
@@ -227,31 +265,38 @@ export default function App(): React.JSX.Element {
     }, 4000)
   }, [])
 
-  const refresh = useCallback(async () => {
-    try {
-      const [loadedSettings, scanResult, repoStatus] = await Promise.all([
-        window.api.getSettings(),
-        window.api.scan(),
-        window.api.getConfigRepoStatus().catch(() => null)
-      ])
-      setSettings(loadedSettings)
-      setScan(scanResult)
-      setConfigRepoStatus(repoStatus)
-    } catch (err: unknown) {
-      notify('error', err instanceof Error ? err.message : 'Failed to scan machine')
-    } finally {
-      setLoading(false)
-    }
-  }, [notify])
+  const refresh = useCallback(
+    async (options?: { refreshVersions?: boolean }) => {
+      try {
+        const [loadedSettings, scanResult, repoStatus] = await Promise.all([
+          window.api.getSettings(),
+          window.api.scan(options),
+          window.api.getConfigRepoStatus().catch(() => null)
+        ])
+        const mergedScan =
+          pendingOptimisticRef.current.size > 0
+            ? applyPendingOptimisticToggles(scanResult, pendingOptimisticRef.current.values())
+            : scanResult
+        setSettings(loadedSettings)
+        setScan(mergedScan)
+        setConfigRepoStatus(repoStatus)
+      } catch (err: unknown) {
+        notify('error', err instanceof Error ? err.message : 'Failed to scan machine')
+      } finally {
+        setLoading(false)
+      }
+    },
+    [notify]
+  )
 
   useEffect(() => {
-    void refresh()
+    void refresh({ refreshVersions: true })
   }, [refresh])
 
   const handleManualRefresh = useCallback(async () => {
     setRefreshing(true)
     try {
-      await refresh()
+      await refresh({ refreshVersions: true })
       notify('success', 'Refreshed configurations from disk')
     } finally {
       setRefreshing(false)
@@ -265,6 +310,7 @@ export default function App(): React.JSX.Element {
       while (true) {
         if (manualPreviewOpenRef.current) {
           setLiveSyncState('idle')
+          clearSyncingTogglesUpToGen(null)
           break
         }
         const targetGen = syncGenRef.current
@@ -291,6 +337,7 @@ export default function App(): React.JSX.Element {
 
           setSyncWarnings(Array.from(new Set(finalWarnings)))
           await refresh()
+          clearSyncingTogglesUpToGen(targetGen)
 
           // If another toggle arrived while syncing, loop again for the latest state!
           if (syncGenRef.current !== targetGen) continue
@@ -299,6 +346,7 @@ export default function App(): React.JSX.Element {
           break
         } catch (err: unknown) {
           if (syncGenRef.current !== targetGen) continue
+          clearSyncingTogglesUpToGen(null)
           setLiveSyncState('error')
           notify('error', err instanceof Error ? err.message : 'Auto-sync failed')
           break
@@ -312,11 +360,12 @@ export default function App(): React.JSX.Element {
       syncRunningRef.current = false
       syncPromiseRef.current = null
     }
-  }, [notify, refresh])
+  }, [clearSyncingTogglesUpToGen, notify, refresh])
 
-  const scheduleAutoSync = useCallback(() => {
-    if (settings?.autoSyncOnToggle === false || manualPreviewOpenRef.current) return
+  const scheduleAutoSync = useCallback((): number | null => {
+    if (settings?.autoSyncOnToggle === false || manualPreviewOpenRef.current) return null
     syncGenRef.current += 1
+    const gen = syncGenRef.current
     setLiveSyncState('syncing')
     if (syncDebounceRef.current !== null) {
       window.clearTimeout(syncDebounceRef.current)
@@ -325,6 +374,7 @@ export default function App(): React.JSX.Element {
       syncDebounceRef.current = null
       void drainAutoSync()
     }, 250)
+    return gen
   }, [drainAutoSync, settings?.autoSyncOnToggle])
 
   const handlePreviewSync = async (): Promise<void> => {
@@ -335,6 +385,7 @@ export default function App(): React.JSX.Element {
       if (syncDebounceRef.current !== null) {
         window.clearTimeout(syncDebounceRef.current)
         syncDebounceRef.current = null
+        clearSyncingTogglesUpToGen(null)
       }
       manualPreviewOpenRef.current = true
       if (syncPromiseRef.current) {
@@ -504,28 +555,112 @@ export default function App(): React.JSX.Element {
     notify('success', `Removed MCP server "${serverId}"`)
   }
 
-  const handleToggleSkillEnabled = async (skillId: string, enabled: boolean): Promise<void> => {
-    try {
-      await window.api.setSkillEnabled(skillId, enabled)
-      await refresh()
-      scheduleAutoSync()
-    } catch (err: unknown) {
-      notify('error', err instanceof Error ? err.message : 'Failed to toggle skill')
-    }
-  }
+  const runOptimisticToggle = useCallback(
+    async (
+      section: ToggleSection,
+      id: string,
+      enabled: boolean,
+      persist: () => Promise<void>,
+      errorLabel: string
+    ): Promise<void> => {
+      const key = makeToggleSyncKey(section, id)
+      const seq = ++toggleSeqRef.current
+      const op: OptimisticToggleOp = { section, id, enabled }
 
-  const handleToggleInstructionEnabled = async (
-    instructionId: string,
-    enabled: boolean
-  ): Promise<void> => {
-    try {
-      await window.api.setInstructionEnabled(instructionId, enabled)
-      await refresh()
-      scheduleAutoSync()
-    } catch (err: unknown) {
-      notify('error', err instanceof Error ? err.message : 'Failed to toggle instruction')
-    }
-  }
+      pendingOptimisticRef.current.set(key, { ...op, seq })
+      setScan((prev) => (prev ? applyOptimisticToggle(prev, op) : prev))
+      syncingToggleMetaRef.current.set(key, { seq, targetSyncGen: null })
+      syncSyncingToggleKeysState()
+
+      const prevTask = toggleQueueRef.current.get(key) ?? Promise.resolve()
+      const currentTask = prevTask.then(async () => {
+        try {
+          await persist()
+          if (pendingOptimisticRef.current.get(key)?.seq === seq) {
+            pendingOptimisticRef.current.delete(key)
+          }
+          if (syncingToggleMetaRef.current.get(key)?.seq !== seq) {
+            return
+          }
+          await refresh()
+          if (syncingToggleMetaRef.current.get(key)?.seq !== seq) {
+            return
+          }
+          const scheduledGen = scheduleAutoSync()
+          if (scheduledGen !== null) {
+            syncingToggleMetaRef.current.set(key, { seq, targetSyncGen: scheduledGen })
+          } else {
+            syncingToggleMetaRef.current.delete(key)
+            syncSyncingToggleKeysState()
+          }
+        } catch (err: unknown) {
+          if (pendingOptimisticRef.current.get(key)?.seq === seq) {
+            pendingOptimisticRef.current.delete(key)
+          }
+          if (syncingToggleMetaRef.current.get(key)?.seq === seq) {
+            syncingToggleMetaRef.current.delete(key)
+            syncSyncingToggleKeysState()
+          }
+          await refresh()
+          notify('error', err instanceof Error ? err.message : errorLabel)
+        }
+      })
+      const settledTask = currentTask.catch(() => {})
+      toggleQueueRef.current.set(key, settledTask)
+      await settledTask
+      if (toggleQueueRef.current.get(key) === settledTask) {
+        toggleQueueRef.current.delete(key)
+      }
+    },
+    [notify, refresh, scheduleAutoSync, syncSyncingToggleKeysState]
+  )
+
+  const handleToggleSkillEnabled = (skillId: string, enabled: boolean): Promise<void> =>
+    runOptimisticToggle(
+      'skill',
+      skillId,
+      enabled,
+      () => window.api.setSkillEnabled(skillId, enabled),
+      'Failed to toggle skill'
+    )
+
+  const handleTogglePluginEnabled = (pluginId: string, enabled: boolean): Promise<void> =>
+    runOptimisticToggle(
+      'plugin',
+      pluginId,
+      enabled,
+      () => window.api.setPluginEnabled(pluginId, enabled),
+      'Failed to toggle plugin'
+    )
+
+  const handleToggleInstructionEnabled = (instructionId: string, enabled: boolean): Promise<void> =>
+    runOptimisticToggle(
+      'instruction',
+      instructionId,
+      enabled,
+      () => window.api.setInstructionEnabled(instructionId, enabled),
+      'Failed to toggle instruction'
+    )
+
+  const handleToggleAgentEnabled = (agentId: string, enabled: boolean): Promise<void> =>
+    runOptimisticToggle(
+      'agent',
+      agentId,
+      enabled,
+      () => window.api.setAgentEnabled(agentId, enabled),
+      'Failed to toggle agent'
+    )
+
+  const handleToggleMcpEnabled = (entry: CanonicalMcpEntry, enabled: boolean): Promise<void> =>
+    runOptimisticToggle(
+      'mcp',
+      entry.id,
+      enabled,
+      async () => {
+        await window.api.saveMcp({ ...entry, enabled })
+      },
+      'Failed to toggle MCP server'
+    )
 
   const handleImportDiscovered = async (
     assetId: string,
@@ -1106,7 +1241,7 @@ export default function App(): React.JSX.Element {
             density={viewDensity}
             onDensityChange={handleDensityChange}
             onToggle={handleToggleHarness}
-            onRescan={refresh}
+            onRescan={() => refresh({ refreshVersions: true })}
             onAddCustom={handleAddCustomHarness}
             onRemoveCustom={handleRemoveCustomHarness}
             onOpenPath={(p) => window.api.openPathInExplorer(p)}
@@ -1118,6 +1253,7 @@ export default function App(): React.JSX.Element {
           <SkillsView
             skills={scan.skills}
             disabledSkills={disabledSkills}
+            syncingIds={getSectionSyncingIds(syncingToggleKeys, 'skill')}
             skillsDirPath={`${settings.centralRoot.replace(/[\\/]+$/, '')}${settings.centralRoot.includes('\\') ? '\\' : '/'}skills`}
             repos={scan.repos}
             discoveredAssets={discoveredAssets}
@@ -1213,6 +1349,7 @@ export default function App(): React.JSX.Element {
         {tab === 'instructions' && (
           <InstructionsView
             instructions={instructions}
+            syncingIds={getSectionSyncingIds(syncingToggleKeys, 'instruction')}
             discoveredInstructions={discoveredInstructions}
             groupsConfig={settings.assetGroups?.instructions ?? EMPTY_SECTION_GROUPS}
             onChangeGroups={(next) => handleSaveSectionGroups('instructions', next)}
@@ -1248,6 +1385,7 @@ export default function App(): React.JSX.Element {
         {tab === 'agents' && (
           <AgentsView
             agents={agents}
+            syncingIds={getSectionSyncingIds(syncingToggleKeys, 'agent')}
             discoveredAgents={discoveredAgents}
             groupsConfig={settings.assetGroups?.agents ?? EMPTY_SECTION_GROUPS}
             onChangeGroups={(next) => handleSaveSectionGroups('agents', next)}
@@ -1266,11 +1404,7 @@ export default function App(): React.JSX.Element {
               scheduleAutoSync()
               notify('success', `Saved ${id}`)
             }}
-            onToggle={async (id, enabled) => {
-              await window.api.setAgentEnabled(id, enabled)
-              await refresh()
-              scheduleAutoSync()
-            }}
+            onToggle={handleToggleAgentEnabled}
             onDelete={async (id) => {
               await window.api.deleteAgent(id)
               await refresh()
@@ -1287,12 +1421,14 @@ export default function App(): React.JSX.Element {
         {tab === 'mcps' && (
           <McpsView
             mcps={scan.mcps}
+            syncingIds={getSectionSyncingIds(syncingToggleKeys, 'mcp')}
             discoveredMcps={discoveredMcps}
             groupsConfig={settings.assetGroups?.mcps ?? EMPTY_SECTION_GROUPS}
             onChangeGroups={(next) => handleSaveSectionGroups('mcps', next)}
             density={viewDensity}
             onDensityChange={handleDensityChange}
             onSaveMcp={handleSaveMcp}
+            onToggleMcp={handleToggleMcpEnabled}
             onDeleteMcp={handleDeleteMcp}
             onImportDiscovered={handleImportDiscovered}
             onReplaceDuplicate={handleReplaceDuplicate}
@@ -1304,6 +1440,7 @@ export default function App(): React.JSX.Element {
           <PluginsView
             centralPlugins={centralPlugins}
             disabledPlugins={disabledPlugins}
+            syncingIds={getSectionSyncingIds(syncingToggleKeys, 'plugin')}
             pluginRepos={pluginRepos}
             discoveredPlugins={discoveredPlugins}
             conflicts={conflicts.filter((c) => c.kind === 'plugin')}
@@ -1312,15 +1449,7 @@ export default function App(): React.JSX.Element {
             onChangeGroups={(next) => handleSaveSectionGroups('plugins', next)}
             density={viewDensity}
             onDensityChange={handleDensityChange}
-            onTogglePluginEnabled={async (pluginId, enabled) => {
-              try {
-                await window.api.setPluginEnabled(pluginId, enabled)
-                await refresh()
-                scheduleAutoSync()
-              } catch (err: unknown) {
-                notify('error', err instanceof Error ? err.message : 'Failed to toggle plugin')
-              }
-            }}
+            onTogglePluginEnabled={handleTogglePluginEnabled}
             onDeletePlugin={async (pluginId) => {
               try {
                 await window.api.deletePlugin(pluginId)
@@ -1472,7 +1601,7 @@ export default function App(): React.JSX.Element {
         onCloneConfigRepo={(url) => handleCloneConfigRepo(url, false)}
         onToggleHarness={handleToggleHarness}
         onImportAsset={handleImportDiscovered}
-        onRescan={refresh}
+        onRescan={() => refresh({ refreshVersions: true })}
         onFinish={async () => {
           await window.api.completeOnboarding()
           setForceOnboarding(false)

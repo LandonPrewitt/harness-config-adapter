@@ -93,6 +93,7 @@ import type {
   CanonicalMcpEntry,
   ConflictResolutionAction,
   CustomHarnessDefinition,
+  ScanOptions,
   SectionGroupsConfig,
   TransferMode
 } from '../shared/ipc'
@@ -190,9 +191,9 @@ function registerIpcHandlers(): void {
   })
 
   // Core sync engine
-  ipcMain.handle('sync:scan', async () => {
+  ipcMain.handle('sync:scan', async (_e, options?: ScanOptions) => {
     const settings = await loadSettings()
-    const scan = await runScan(settings)
+    const scan = await runScan(settings, options)
     const [discoveredAssets, disabledSkills, instructions, agents, disabledPlugins, pluginRepos] =
       await Promise.all([
         discoverExternalAssets(scan, settings.ignoredDiscoveredIds ?? []),

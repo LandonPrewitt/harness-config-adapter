@@ -6,6 +6,7 @@ import type {
   CanonicalMcpEntry,
   ConflictResolutionAction,
   CustomHarnessDefinition,
+  ScanOptions,
   SectionGroupsConfig,
   TransferMode
 } from '../shared/ipc'
@@ -34,7 +35,7 @@ const api: AdapterApi = {
     ipcRenderer.invoke('system:openPath', targetPath),
   openExternalUrl: (url: string) => ipcRenderer.invoke('shell:openExternalUrl', url),
 
-  scan: () => ipcRenderer.invoke('sync:scan'),
+  scan: (options?: ScanOptions) => ipcRenderer.invoke('sync:scan', options),
   planSync: () => ipcRenderer.invoke('sync:plan'),
   applySync: (planId: string) => ipcRenderer.invoke('sync:apply', planId),
   resolveConflict: (conflictId: string, action: ConflictResolutionAction) =>

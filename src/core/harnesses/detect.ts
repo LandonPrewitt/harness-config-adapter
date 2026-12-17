@@ -39,7 +39,14 @@ async function countSkills(dirPath: string, depth = 0, visited = new Set<string>
   return count
 }
 
-export function detectHarnesses(settings: AppSettings): Promise<HarnessStatus[]> {
+export interface DetectHarnessesOptions {
+  refreshVersions?: boolean
+}
+
+export function detectHarnesses(
+  settings: AppSettings,
+  options?: DetectHarnessesOptions
+): Promise<HarnessStatus[]> {
   const builtIns = BUILT_IN_HARNESSES.map(({ resolvePaths, ...spec }) => {
     const resolved = resolvePaths(os.homedir(), process.platform)
     return {
@@ -81,7 +88,9 @@ export function detectHarnesses(settings: AppSettings): Promise<HarnessStatus[]>
     const configRootPath = detectDirs[0] ?? path.dirname(spec.skillsPath)
     const [existingSkillCount, versionInfo] = await Promise.all([
       countSkills(spec.skillsPath),
-      !spec.isCustom && (enabled || detected) ? detectHarnessVersion(spec.id) : Promise.resolve(undefined)
+      !spec.isCustom && (enabled || detected)
+        ? detectHarnessVersion(spec.id, { forceRefresh: options?.refreshVersions })
+        : Promise.resolve(undefined)
     ])
     return {
       ...spec, configRootPath, mcpConfigPath: resolvedMcpConfigPath, detected, enabled,

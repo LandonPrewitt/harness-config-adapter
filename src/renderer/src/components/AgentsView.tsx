@@ -20,7 +20,7 @@ import {
   TrashIcon,
   XIcon
 } from './icons/AnimatedIcons'
-import { AnimatedModal, FadeSlide, IconButton, Tooltip } from './ui'
+import { AnimatedModal, FadeSlide, IconButton, InlineSyncIndicator, Tooltip } from './ui'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
 import {
   StatusFilterToggle,
@@ -38,6 +38,7 @@ import { hasAnyCollapsible } from '../utils/collapseState'
 
 interface AgentsViewProps {
   agents: AgentFileSummary[]
+  syncingIds?: ReadonlySet<string>
   discoveredAgents: DiscoveredHarnessAsset[]
   groupsConfig: SectionGroupsConfig
   onChangeGroups: (next: SectionGroupsConfig) => Promise<void>
@@ -56,6 +57,7 @@ interface AgentsViewProps {
 
 export const AgentsView: React.FC<AgentsViewProps> = ({
   agents,
+  syncingIds,
   discoveredAgents,
   groupsConfig,
   onChangeGroups,
@@ -237,6 +239,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                   >
                     <TrashIcon size={14} />
                   </IconButton>
+                  <InlineSyncIndicator syncing={syncingIds?.has(item.id)} className="ml-0.5" />
                   <Tooltip content={item.enabled ? 'Disable' : 'Enable'}>
                     <button
                       type="button"
@@ -279,23 +282,26 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                       </span>
                     )}
                   </div>
-                  <Tooltip content={item.enabled ? 'Disable' : 'Enable'}>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={item.enabled}
-                      onClick={() => void onToggle(item.id, !item.enabled)}
-                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                        item.enabled ? 'bg-indigo-500' : 'bg-slate-700'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                          item.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <InlineSyncIndicator syncing={syncingIds?.has(item.id)} />
+                    <Tooltip content={item.enabled ? 'Disable' : 'Enable'}>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={item.enabled}
+                        onClick={() => void onToggle(item.id, !item.enabled)}
+                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                          item.enabled ? 'bg-indigo-500' : 'bg-slate-700'
                         }`}
-                      />
-                    </button>
-                  </Tooltip>
+                      >
+                        <span
+                          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                            item.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </Tooltip>
+                  </div>
                 </div>
                 {item.description && (
                   <p

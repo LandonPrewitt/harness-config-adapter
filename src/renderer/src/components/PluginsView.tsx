@@ -20,6 +20,7 @@ import {
   CopyUrlButton,
   FadeSlide,
   IconButton,
+  InlineSyncIndicator,
   PasteUrlButton,
   RepoItemToggleButton,
   RepoUrlLink,
@@ -55,6 +56,7 @@ import {
 interface PluginsViewProps {
   centralPlugins: CentralPluginSummary[]
   disabledPlugins: CentralPluginSummary[]
+  syncingIds?: ReadonlySet<string>
   pluginRepos: ClonedPluginRepo[]
   discoveredPlugins: DiscoveredHarnessAsset[]
   conflicts: ConflictItem[]
@@ -206,6 +208,7 @@ function renderBundledContentsPanel(plugin: CentralPluginSummary): React.ReactNo
 export const PluginsView: React.FC<PluginsViewProps> = ({
   centralPlugins,
   disabledPlugins,
+  syncingIds,
   pluginRepos,
   discoveredPlugins,
   conflicts,
@@ -568,6 +571,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                             >
                               <TrashIcon size={14} />
                             </IconButton>
+                            <InlineSyncIndicator syncing={syncingIds?.has(plugin.id)} className="ml-0.5" />
                             <Tooltip
                               content={plugin.enabled ? 'Disable plugin' : 'Enable plugin'}
                             >
@@ -645,30 +649,33 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                                   : 'local'}
                             </span>
                           </div>
-                          <Tooltip
-                            content={plugin.enabled ? 'Disable plugin' : 'Enable plugin'}
-                          >
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={plugin.enabled}
-                              aria-label={`Toggle ${plugin.displayName}`}
-                              onClick={() =>
-                                void onTogglePluginEnabled(plugin.id, !plugin.enabled)
-                              }
-                              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                                plugin.enabled ? 'bg-indigo-500' : 'bg-slate-700'
-                              }`}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <InlineSyncIndicator syncing={syncingIds?.has(plugin.id)} />
+                            <Tooltip
+                              content={plugin.enabled ? 'Disable plugin' : 'Enable plugin'}
                             >
-                              <motion.span
-                                layout
-                                transition={{ type: 'spring', stiffness: 500, damping: 32 }}
-                                className={`inline-block h-3.5 w-3.5 rounded-full bg-white ${
-                                  plugin.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={plugin.enabled}
+                                aria-label={`Toggle ${plugin.displayName}`}
+                                onClick={() =>
+                                  void onTogglePluginEnabled(plugin.id, !plugin.enabled)
+                                }
+                                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                                  plugin.enabled ? 'bg-indigo-500' : 'bg-slate-700'
                                 }`}
-                              />
-                            </button>
-                          </Tooltip>
+                              >
+                                <motion.span
+                                  layout
+                                  transition={{ type: 'spring', stiffness: 500, damping: 32 }}
+                                  className={`inline-block h-3.5 w-3.5 rounded-full bg-white ${
+                                    plugin.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                                  }`}
+                                />
+                              </button>
+                            </Tooltip>
+                          </div>
                         </div>
 
                         <div className="flex items-center gap-1.5 flex-wrap">

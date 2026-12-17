@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { BUILT_IN_HARNESSES } from '../src/core/harnesses/registry'
 import {
   HARNESS_VERSION_SPECS,
+  clearHarnessVersionCache,
   compareMajorMinor,
   compareSemver,
   detectHarnessVersion,
@@ -21,6 +22,7 @@ async function makeTempDir(): Promise<string> {
 }
 
 afterEach(async () => {
+  clearHarnessVersionCache()
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!
     await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined)
@@ -322,5 +324,43 @@ describe('detectHarnessVersion (extension & app metadata probes)', () => {
     })
     expect(result.status).toBe('unknown')
     expect(result.supportedRange).toBe('v1.0 – v2.1')
+  })
+
+  it('reuses cached version info across routine calls and re-probes when forceRefresh is true or cache is cleared', async () => {
+    const home = await makeTempDir()
+    const extDir = path.join(home, '.vscode', 'extensions', 'saoudrizwan.claude-dev-3.8.1')
+    const pkgPath = path.join(extDir, 'package.json')
+    await fs.mkdir(extDir, { recursive: true })
+    await fs.writeFile(pkgPath, JSON.stringify({ version: '3.8.1' }))
+
+    const first = await detectHarnessVersion('cline', { home, skipCli: true })
+    expect(first.installedVersion).toBe('3.8.1')
+
+    // Update underlying metadata on disk to prove cached value is reused without re-probing
+    await fs.writeFile(pkgPath, JSON.stringify({ version: '3.15.0' }))
+
+    const cached = await detectHarnessVersion('cline', { home, skipCli: true })
+    expect(cached).toBe(first)
+    expect(cached.installedVersion).toBe('3.8.1')
+
+    // forceRefresh: true invalidates the entry and re-probes disk
+    const refreshed = await detectHarnessVersion('cline', {
+      home,
+      skipCli: true,
+      forceRefresh: true
+    })
+    expect(refreshed.installedVersion).toBe('3.15.0')
+    expect(refreshed.status).toBe('supported')
+
+    // Subsequent routine call returns the newly cached version
+    await fs.writeFile(pkgPath, JSON.stringify({ version: '3.16.0' }))
+    const cachedAgain = await detectHarnessVersion('cline', { home, skipCli: true })
+    expect(cachedAgain).toBe(refreshed)
+    expect(cachedAgain.installedVersion).toBe('3.15.0')
+
+    // clearHarnessVersionCache forces a fresh probe on the next call
+    clearHarnessVersionCache()
+    const afterClear = await detectHarnessVersion('cline', { home, skipCli: true })
+    expect(afterClear.installedVersion).toBe('3.16.0')
   })
 })

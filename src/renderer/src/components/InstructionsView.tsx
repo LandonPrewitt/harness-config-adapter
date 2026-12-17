@@ -20,7 +20,7 @@ import {
   TrashIcon,
   XIcon
 } from './icons/AnimatedIcons'
-import { AnimatedModal, FadeSlide, IconButton, Tooltip } from './ui'
+import { AnimatedModal, FadeSlide, IconButton, InlineSyncIndicator, Tooltip } from './ui'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
 import {
   StatusFilterToggle,
@@ -38,6 +38,7 @@ import { hasAnyCollapsible } from '../utils/collapseState'
 
 interface InstructionsViewProps {
   instructions: InstructionFileSummary[]
+  syncingIds?: ReadonlySet<string>
   discoveredInstructions: DiscoveredHarnessAsset[]
   groupsConfig: SectionGroupsConfig
   onChangeGroups: (next: SectionGroupsConfig) => Promise<void>
@@ -56,6 +57,7 @@ interface InstructionsViewProps {
 
 export const InstructionsView: React.FC<InstructionsViewProps> = ({
   instructions,
+  syncingIds,
   discoveredInstructions,
   groupsConfig,
   onChangeGroups,
@@ -232,6 +234,7 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                   >
                     <TrashIcon size={14} />
                   </IconButton>
+                  <InlineSyncIndicator syncing={syncingIds?.has(item.id)} className="ml-0.5" />
                   <Tooltip content={item.enabled ? 'Disable' : 'Enable'}>
                     <button
                       type="button"
@@ -294,6 +297,7 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                 >
                   <TrashIcon size={15} />
                 </IconButton>
+                <InlineSyncIndicator syncing={syncingIds?.has(item.id)} className="ml-0.5" />
                 <Tooltip content={item.enabled ? 'Disable' : 'Enable'}>
                   <button
                     type="button"

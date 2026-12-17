@@ -38,6 +38,7 @@ import {
   CopyUrlButton,
   FadeSlide,
   IconButton,
+  InlineSyncIndicator,
   PasteUrlButton,
   RepoItemToggleButton,
   RepoUrlLink,
@@ -65,6 +66,7 @@ import {
 interface SkillsViewProps {
   skills: CentralSkillSummary[]
   disabledSkills: CentralSkillSummary[]
+  syncingIds?: ReadonlySet<string>
   skillsDirPath: string
   repos: ClonedSourceRepo[]
   discoveredAssets: DiscoveredHarnessAsset[]
@@ -100,6 +102,7 @@ interface SkillsViewProps {
 export const SkillsView: React.FC<SkillsViewProps> = ({
   skills,
   disabledSkills,
+  syncingIds,
   skillsDirPath,
   repos,
   discoveredAssets,
@@ -834,6 +837,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                           >
                             <TrashIcon size={14} />
                           </IconButton>
+                          <InlineSyncIndicator syncing={syncingIds?.has(skill.id)} className="ml-0.5" />
                           <Tooltip content={skill.enabled ? 'Disable skill' : 'Enable skill'}>
                             <button
                               type="button"
@@ -936,23 +940,26 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                             </span>
                           ))}
                         </div>
-                        <Tooltip content={skill.enabled ? 'Disable skill' : 'Enable skill'}>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={skill.enabled}
-                            onClick={() => void onToggleSkillEnabled(skill.id, !skill.enabled)}
-                            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                              skill.enabled ? 'bg-indigo-500' : 'bg-slate-700'
-                            }`}
-                          >
-                            <span
-                              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                                skill.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <InlineSyncIndicator syncing={syncingIds?.has(skill.id)} />
+                          <Tooltip content={skill.enabled ? 'Disable skill' : 'Enable skill'}>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={skill.enabled}
+                              onClick={() => void onToggleSkillEnabled(skill.id, !skill.enabled)}
+                              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                                skill.enabled ? 'bg-indigo-500' : 'bg-slate-700'
                               }`}
-                            />
-                          </button>
-                        </Tooltip>
+                            >
+                              <span
+                                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                                  skill.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                                }`}
+                              />
+                            </button>
+                          </Tooltip>
+                        </div>
                       </div>
                       {skill.description && (
                         <p

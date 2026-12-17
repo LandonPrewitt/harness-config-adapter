@@ -42,6 +42,16 @@ export interface DetectHarnessVersionOptions {
   env?: NodeJS.ProcessEnv
   skipCli?: boolean
   timeoutMs?: number
+  forceRefresh?: boolean
+}
+
+const versionCache = new Map<string, HarnessVersionInfo>()
+
+/**
+ * Clears the in-memory harness version probe cache.
+ */
+export function clearHarnessVersionCache(): void {
+  versionCache.clear()
 }
 
 /**
@@ -611,29 +621,42 @@ export async function detectHarnessVersion(
       options.skipCli ?? (baseEnv.HARNESS_SKIP_VERSION_PROBE === '1' || baseEnv.VITEST === 'true')
     const timeoutMs = options.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS
 
+    const cacheKey = `${harnessId}\0${platform}\0${home}\0${skipCli ? '1' : '0'}`
+    if (!options.forceRefresh) {
+      const cached = versionCache.get(cacheKey)
+      if (cached) return cached
+    }
+
+    let result: HarnessVersionInfo | undefined
+
     if (!skipCli && spec.cliCandidates?.length) {
       const probeEnv = buildProbeEnv(baseEnv, home, platform)
       const cliVersion = await probeCliVersion(spec.cliCandidates, probeEnv, platform, timeoutMs)
       if (cliVersion) {
-        return evaluateHarnessVersion(harnessId, cliVersion, 'cli')
+        result = evaluateHarnessVersion(harnessId, cliVersion, 'cli')
       }
     }
 
-    if (spec.extensionPrefixes?.length) {
+    if (!result && spec.extensionPrefixes?.length) {
       const extVersion = await probeExtensionVersion(spec.extensionPrefixes, home)
       if (extVersion) {
-        return evaluateHarnessVersion(harnessId, extVersion, 'extension')
+        result = evaluateHarnessVersion(harnessId, extVersion, 'extension')
       }
     }
 
-    if (spec.appMetadataPaths) {
+    if (!result && spec.appMetadataPaths) {
       const appVersion = await probeAppMetadataVersion(spec.appMetadataPaths, home, platform, baseEnv)
       if (appVersion) {
-        return evaluateHarnessVersion(harnessId, appVersion, 'app-metadata')
+        result = evaluateHarnessVersion(harnessId, appVersion, 'app-metadata')
       }
     }
 
-    return evaluateHarnessVersion(harnessId)
+    if (!result) {
+      result = evaluateHarnessVersion(harnessId)
+    }
+
+    versionCache.set(cacheKey, result)
+    return result
   } catch {
     return evaluateHarnessVersion(harnessId)
   }

@@ -237,6 +237,10 @@ export interface SyncApplyResult {
   warnings: string[]
 }
 
+export interface ScanOptions {
+  refreshVersions?: boolean
+}
+
 export interface AdapterApi {
   platform: NodeJS.Platform
 
@@ -258,7 +262,7 @@ export interface AdapterApi {
   openExternalUrl: (url: string) => Promise<void>
 
   // Core sync engine (aligned with Astra's IPC contract)
-  scan: () => Promise<ScanResult>
+  scan: (options?: ScanOptions) => Promise<ScanResult>
   planSync: () => Promise<SyncPlanPreview>
   applySync: (planId: string) => Promise<SyncApplyResult>
   resolveConflict: (

@@ -18,6 +18,7 @@ import {
   AnimatedModal,
   FadeSlide,
   IconButton,
+  InlineSyncIndicator,
   Select,
   Tooltip,
   type SelectOption
@@ -49,12 +50,14 @@ const TRANSPORT_OPTIONS: SelectOption[] = [
 
 interface McpsViewProps {
   mcps: CanonicalMcpEntry[]
+  syncingIds?: ReadonlySet<string>
   discoveredMcps: DiscoveredHarnessAsset[]
   groupsConfig: SectionGroupsConfig
   onChangeGroups: (next: SectionGroupsConfig) => Promise<void>
   density: ViewDensity
   onDensityChange: (next: ViewDensity) => void
   onSaveMcp: (entry: CanonicalMcpEntry) => Promise<void>
+  onToggleMcp?: (entry: CanonicalMcpEntry, enabled: boolean) => Promise<void>
   onDeleteMcp: (serverId: string) => Promise<void>
   onImportDiscovered: (assetId: string) => Promise<void>
   onReplaceDuplicate: (assetId: string) => Promise<void>
@@ -63,12 +66,14 @@ interface McpsViewProps {
 
 export const McpsView: React.FC<McpsViewProps> = ({
   mcps,
+  syncingIds,
   discoveredMcps,
   groupsConfig,
   onChangeGroups,
   density,
   onDensityChange,
   onSaveMcp,
+  onToggleMcp,
   onDeleteMcp,
   onImportDiscovered,
   onReplaceDuplicate,
@@ -244,13 +249,18 @@ export const McpsView: React.FC<McpsViewProps> = ({
                   >
                     <TrashIcon size={14} />
                   </IconButton>
+                  <InlineSyncIndicator syncing={syncingIds?.has(server.id)} className="ml-0.5" />
                   <Tooltip content={server.enabled ? 'Disable server' : 'Enable server'}>
                     <button
                       type="button"
                       role="switch"
                       aria-checked={server.enabled}
                       aria-label={`Toggle ${server.id}`}
-                      onClick={() => void onSaveMcp({ ...server, enabled: !server.enabled })}
+                      onClick={() =>
+                        void (onToggleMcp
+                          ? onToggleMcp(server, !server.enabled)
+                          : onSaveMcp({ ...server, enabled: !server.enabled }))
+                      }
                       className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer ml-1 ${
                         server.enabled ? 'bg-indigo-500' : 'bg-slate-700'
                       }`}
@@ -315,13 +325,18 @@ export const McpsView: React.FC<McpsViewProps> = ({
                 >
                   <PencilIcon size={14} />
                 </IconButton>
+                <InlineSyncIndicator syncing={syncingIds?.has(server.id)} />
                 <Tooltip content={server.enabled ? 'Disable server' : 'Enable server'}>
                   <button
                     type="button"
                     role="switch"
                     aria-checked={server.enabled}
                     aria-label={`Toggle ${server.id}`}
-                    onClick={() => void onSaveMcp({ ...server, enabled: !server.enabled })}
+                    onClick={() =>
+                      void (onToggleMcp
+                        ? onToggleMcp(server, !server.enabled)
+                        : onSaveMcp({ ...server, enabled: !server.enabled }))
+                    }
                     className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors cursor-pointer mx-0.5 ${
                       server.enabled ? 'bg-indigo-500' : 'bg-slate-700'
                     }`}
