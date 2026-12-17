@@ -6,7 +6,6 @@ import {
   CheckCircleIcon,
   FolderOpenIcon,
   PlusIcon,
-  RefreshCwIcon,
   SearchIcon,
   TrashIcon,
   XIcon
@@ -50,7 +49,6 @@ interface HarnessesViewProps {
   density: ViewDensity
   onDensityChange: (next: ViewDensity) => void
   onToggle: (harnessId: string, enabled: boolean) => Promise<void>
-  onRescan: () => Promise<void>
   onAddCustom: (def: Omit<CustomHarnessDefinition, 'id'>) => Promise<void>
   onRemoveCustom: (harnessId: string) => Promise<void>
   onOpenPath: (p: string) => Promise<void>
@@ -63,7 +61,6 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
   density,
   onDensityChange,
   onToggle,
-  onRescan,
   onAddCustom,
   onRemoveCustom,
   onOpenPath,
@@ -72,7 +69,6 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
   const [filter, setFilter] = useState<'all' | 'detected' | HarnessCategory>('all')
   const [statusFilter, setStatusFilter] = useState<EnabledStatusFilter>('all')
   const [query, setQuery] = useState('')
-  const [scanning, setScanning] = useState(false)
   const [showAddModal, setShowAddModal] = useState(false)
   const [dismissedVersionFingerprint, setDismissedVersionFingerprint] = useState<string | null>(
     null
@@ -115,15 +111,6 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
     })
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
 
-  const handleRescan = async (): Promise<void> => {
-    setScanning(true)
-    try {
-      await onRescan()
-    } finally {
-      setScanning(false)
-    }
-  }
-
   const handleCreateCustom = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
     if (!customName.trim() || !customSkillsPath.trim()) return
@@ -148,25 +135,14 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold text-white">Harnesses</h1>
-        <div className="flex items-center gap-2">
-          <IconButton
-            variant="subtle"
-            size="md"
-            disabled={scanning}
-            tooltip={scanning ? 'Scanning…' : 'Re-scan machine'}
-            onClick={() => void handleRescan()}
-          >
-            <RefreshCwIcon size={15} animate={scanning} />
-          </IconButton>
-          <IconButton
-            variant="primary"
-            size="md"
-            tooltip="Add custom harness"
-            onClick={() => setShowAddModal(true)}
-          >
-            <PlusIcon size={15} />
-          </IconButton>
-        </div>
+        <IconButton
+          variant="primary"
+          size="md"
+          tooltip="Add custom harness"
+          onClick={() => setShowAddModal(true)}
+        >
+          <PlusIcon size={15} />
+        </IconButton>
       </div>
 
       {/* Subtle dismissible version info panel */}

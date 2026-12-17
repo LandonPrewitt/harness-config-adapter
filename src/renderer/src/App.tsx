@@ -1284,7 +1284,6 @@ export default function App(): React.JSX.Element {
             onDensityChange={handleDensityChange}
             pendingHarnesses={pendingHarnesses}
             onToggle={handleToggleHarness}
-            onRescan={() => refresh({ refreshVersions: true })}
             onAddCustom={handleAddCustomHarness}
             onRemoveCustom={handleRemoveCustomHarness}
             onOpenPath={(p) => window.api.openPathInExplorer(p)}
