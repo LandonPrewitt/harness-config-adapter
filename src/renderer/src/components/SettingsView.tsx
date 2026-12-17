@@ -29,8 +29,10 @@ import type {
   AppSettings,
   AppUpdateState,
   ConfigRepoStatus,
-  ConfigRepoSyncResult
+  ConfigRepoSyncResult,
+  HarnessStatus
 } from '@shared/ipc'
+import { HarnessVersionBadge } from './HarnessVersionBadge'
 
 export function countMissingConfigSources(status: ConfigRepoStatus | null): number {
   if (!status) return 0
@@ -43,30 +45,32 @@ export function countMissingConfigSources(status: ConfigRepoStatus | null): numb
 }
 
 const COMPATIBILITY_LEDGER: Array<{
+  harnessIds: string[]
   harness: string
   targetEra: string
   supported: string
   mcpFormat: string
 }> = [
-  { harness: 'Claude Code', targetEra: 'v1.x / v2.x (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs, Plugins', mcpFormat: 'JSON (mcpServers)' },
-  { harness: 'OpenAI Codex CLI', targetEra: 'v0.x (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs, Plugins', mcpFormat: 'TOML (mcp_servers)' },
-  { harness: 'OpenCode', targetEra: 'v0.x / v1.x (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs (jsonc/json), Plugins', mcpFormat: 'JSONC / JSON (mcp)' },
-  { harness: 'Gemini CLI', targetEra: 'v0.x (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs, Plugins', mcpFormat: 'JSON (mcpServers)' },
-  { harness: 'Google Antigravity', targetEra: 'v1.x / v2.x (2026)', supported: 'Skills, Agents, MCPs, Plugins', mcpFormat: 'JSON (mcpServers)' },
-  { harness: 'Cursor', targetEra: 'v0.45+ / v1.x (2025–2026)', supported: 'Skills, Agents, MCPs, Plugins', mcpFormat: 'JSON (mcpServers)' },
-  { harness: 'VS Code / GitHub Copilot', targetEra: 'v1.99+ (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs', mcpFormat: 'JSON (servers)' },
-  { harness: 'Windsurf', targetEra: 'v1.x (2025–2026)', supported: 'Skills, MCPs', mcpFormat: 'JSON (mcpServers)' },
-  { harness: 'Zed', targetEra: 'v0.175+ (2025–2026)', supported: 'Skills, MCPs', mcpFormat: 'JSON (context_servers)' },
-  { harness: 'Goose (Block)', targetEra: 'v1.x (2025–2026)', supported: 'Skills, MCPs', mcpFormat: 'YAML (extensions)' },
-  { harness: 'Cline / Roo Code', targetEra: 'v3.x (2025–2026)', supported: 'Skills, MCPs', mcpFormat: 'JSON (mcpServers)' },
-  { harness: 'Kilo Code / CLI', targetEra: 'v1.x (2025–2026)', supported: 'Skills, MCPs', mcpFormat: 'JSONC (mcp)' },
-  { harness: 'Claude Desktop / Continue / Kiro / Trae / Amp / Augment / Amazon Q / Factory Droid / Pi', targetEra: '2025–2026 layouts', supported: 'Skills & MCPs (per harness)', mcpFormat: 'JSON / Custom' }
+  { harnessIds: ['claude-code'], harness: 'Claude Code', targetEra: 'v1.x / v2.x (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs, Plugins', mcpFormat: 'JSON (mcpServers)' },
+  { harnessIds: ['codex-cli'], harness: 'OpenAI Codex CLI', targetEra: 'v0.x (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs, Plugins', mcpFormat: 'TOML (mcp_servers)' },
+  { harnessIds: ['opencode'], harness: 'OpenCode', targetEra: 'v0.x / v1.x (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs (jsonc/json), Plugins', mcpFormat: 'JSONC / JSON (mcp)' },
+  { harnessIds: ['gemini-cli'], harness: 'Gemini CLI', targetEra: 'v0.x (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs, Plugins', mcpFormat: 'JSON (mcpServers)' },
+  { harnessIds: ['antigravity'], harness: 'Google Antigravity', targetEra: 'v1.x / v2.x (2026)', supported: 'Skills, Agents, MCPs, Plugins', mcpFormat: 'JSON (mcpServers)' },
+  { harnessIds: ['cursor'], harness: 'Cursor', targetEra: 'v0.45+ / v1.x (2025–2026)', supported: 'Skills, Agents, MCPs, Plugins', mcpFormat: 'JSON (mcpServers)' },
+  { harnessIds: ['vscode-copilot'], harness: 'VS Code / GitHub Copilot', targetEra: 'v1.99+ (2025–2026)', supported: 'Skills, Instructions, Agents, MCPs', mcpFormat: 'JSON (servers)' },
+  { harnessIds: ['windsurf'], harness: 'Windsurf', targetEra: 'v1.x (2025–2026)', supported: 'Skills, MCPs', mcpFormat: 'JSON (mcpServers)' },
+  { harnessIds: ['zed'], harness: 'Zed', targetEra: 'v0.175+ (2025–2026)', supported: 'Skills, MCPs', mcpFormat: 'JSON (context_servers)' },
+  { harnessIds: ['goose'], harness: 'Goose (Block)', targetEra: 'v1.x (2025–2026)', supported: 'Skills, MCPs', mcpFormat: 'YAML (extensions)' },
+  { harnessIds: ['cline', 'roo-code'], harness: 'Cline / Roo Code', targetEra: 'v3.x (2025–2026)', supported: 'Skills, MCPs', mcpFormat: 'JSON (mcpServers)' },
+  { harnessIds: ['kilo-code'], harness: 'Kilo Code / CLI', targetEra: 'v1.x (2025–2026)', supported: 'Skills, MCPs', mcpFormat: 'JSONC (mcp)' },
+  { harnessIds: ['claude-desktop', 'continue', 'kiro', 'trae', 'amp', 'augment', 'amazon-q', 'factory-droid', 'pi'], harness: 'Claude Desktop / Continue / Kiro / Trae / Amp / Augment / Amazon Q / Factory Droid / Pi', targetEra: '2025–2026 layouts', supported: 'Skills & MCPs (per harness)', mcpFormat: 'JSON / Custom' }
 ]
 
 interface SettingsViewProps {
   settings: AppSettings
   updateState: AppUpdateState | null
   configRepoStatus: ConfigRepoStatus | null
+  harnesses?: HarnessStatus[]
   onCheckUpdates: () => Promise<void>
   onDownloadUpdate: () => Promise<void>
   onInstallUpdate: () => Promise<void>
@@ -85,6 +89,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   updateState,
   configRepoStatus,
+  harnesses = [],
   onCheckUpdates,
   onDownloadUpdate,
   onInstallUpdate,
@@ -522,14 +527,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/70">
-                  {COMPATIBILITY_LEDGER.map((row) => (
-                    <tr key={row.harness} className="hover:bg-slate-900/40 transition-colors">
-                      <td className="px-3 py-2 font-medium text-slate-100">{row.harness}</td>
-                      <td className="px-3 py-2 font-mono text-[11px] text-slate-400">{row.targetEra}</td>
-                      <td className="px-3 py-2 text-slate-300">{row.supported}</td>
-                      <td className="px-3 py-2 font-mono text-[11px] text-slate-400">{row.mcpFormat}</td>
-                    </tr>
-                  ))}
+                  {COMPATIBILITY_LEDGER.map((row) => {
+                    const matchedWithVersion = row.harnessIds
+                      .map((id) => harnesses.find((h) => h.id === id))
+                      .filter((h): h is HarnessStatus => Boolean(h?.versionInfo?.installedVersion))
+                    const isCombinedRow = row.harnessIds.length > 1
+
+                    return (
+                      <tr key={row.harness} className="hover:bg-slate-900/40 transition-colors">
+                        <td className="px-3 py-2 font-medium text-slate-100">{row.harness}</td>
+                        <td className="px-3 py-2 font-mono text-[11px] text-slate-400">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span>{row.targetEra}</span>
+                            {matchedWithVersion.map((h) => (
+                              <HarnessVersionBadge
+                                key={h.id}
+                                versionInfo={h.versionInfo}
+                                prefix={isCombinedRow ? h.name : undefined}
+                                compact
+                              />
+                            ))}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2 text-slate-300">{row.supported}</td>
+                        <td className="px-3 py-2 font-mono text-[11px] text-slate-400">{row.mcpFormat}</td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>

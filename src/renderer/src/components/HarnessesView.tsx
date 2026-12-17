@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
-import { motion } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
+import { AlertTriangle } from 'lucide-react'
 import {
   CheckCircleIcon,
   FolderOpenIcon,
@@ -25,6 +26,12 @@ import {
   filterByEnabledStatus,
   type EnabledStatusFilter
 } from './StatusFilterToggle'
+import { HarnessVersionBadge } from './HarnessVersionBadge'
+import {
+  formatOutOfSyncSummary,
+  getOutOfSyncActiveHarnesses,
+  getVersionWarningFingerprint
+} from '../utils/harnessVersionWarnings'
 
 const MCP_FORMAT_OPTIONS: SelectOption[] = [
   { value: 'mcpServers-json', label: 'Standard JSON (mcpServers)' },
@@ -62,6 +69,9 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
   const [query, setQuery] = useState('')
   const [scanning, setScanning] = useState(false)
   const [showAddModal, setShowAddModal] = useState(false)
+  const [dismissedVersionFingerprint, setDismissedVersionFingerprint] = useState<string | null>(
+    null
+  )
 
   // Custom harness form state
   const [customName, setCustomName] = useState('')
@@ -79,6 +89,12 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
     enabled: enabledCount,
     disabled: harnesses.length - enabledCount
   }
+
+  const outOfSyncActive = getOutOfSyncActiveHarnesses(harnesses)
+  const versionWarningFingerprint = getVersionWarningFingerprint(outOfSyncActive)
+  const versionSummary = formatOutOfSyncSummary(outOfSyncActive)
+  const showVersionWarning =
+    outOfSyncActive.length > 0 && dismissedVersionFingerprint !== versionWarningFingerprint
 
   const filtered = filterByEnabledStatus(harnesses, statusFilter, (h) => h.enabled)
     .filter((h) => {
@@ -146,6 +162,66 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
           </IconButton>
         </div>
       </div>
+
+      {/* Subtle dismissible version compatibility warning */}
+      <AnimatePresence>
+        {showVersionWarning && (
+          <FadeSlide
+            key={versionWarningFingerprint}
+            direction="down"
+            distance={6}
+            duration={0.16}
+          >
+            <div
+              className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-3 ${
+                versionSummary.severe
+                  ? 'border-rose-500/25 bg-rose-500/[0.07]'
+                  : 'border-amber-500/25 bg-amber-500/[0.07]'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <AlertTriangle
+                  className={`w-4 h-4 shrink-0 ${
+                    versionSummary.severe ? 'text-rose-400' : 'text-amber-400'
+                  }`}
+                  aria-hidden="true"
+                />
+                <div className="min-w-0 text-xs leading-snug">
+                  <span
+                    className={
+                      versionSummary.severe
+                        ? 'font-medium text-rose-100'
+                        : 'font-medium text-amber-100'
+                    }
+                  >
+                    {versionSummary.headline}
+                  </span>
+                  {versionSummary.detail && (
+                    <span
+                      className={
+                        versionSummary.severe
+                          ? 'text-rose-200/75 ml-1.5'
+                          : 'text-amber-200/75 ml-1.5'
+                      }
+                    >
+                      {outOfSyncActive.length > 1 ? `· ${versionSummary.detail}` : versionSummary.detail}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <IconButton
+                tooltip="Dismiss"
+                variant={versionSummary.severe ? 'danger' : 'warning'}
+                size="xs"
+                onClick={() => setDismissedVersionFingerprint(versionWarningFingerprint)}
+                className="shrink-0"
+              >
+                <XIcon size={13} />
+              </IconButton>
+            </div>
+          </FadeSlide>
+        )}
+      </AnimatePresence>
 
       {/* Filter bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -232,6 +308,7 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
                         Detected
                       </span>
                     )}
+                    <HarnessVersionBadge versionInfo={h.versionInfo} compact />
                     {h.conflictCount > 0 && (
                       <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/25 shrink-0">
                         {h.conflictCount} conflict{h.conflictCount === 1 ? '' : 's'}
@@ -311,6 +388,7 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
                             Detected
                           </span>
                         )}
+                        <HarnessVersionBadge versionInfo={h.versionInfo} />
                         {h.conflictCount > 0 && (
                           <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/25">
                             {h.conflictCount} conflict{h.conflictCount === 1 ? '' : 's'}

@@ -48,6 +48,11 @@ import { PluginsView } from './components/PluginsView'
 import { ConflictsView } from './components/ConflictsView'
 import { countMissingConfigSources, SettingsView } from './components/SettingsView'
 import type { ViewDensity } from './components/ViewDensityToggle'
+import {
+  formatOutOfSyncSummary,
+  getOutOfSyncActiveHarnesses,
+  getVersionWarningFingerprint
+} from './utils/harnessVersionWarnings'
 
 type TabKey = 'overview' | 'harnesses' | 'skills' | 'instructions' | 'agents' | 'mcps' | 'plugins' | 'conflicts' | 'settings'
 type LiveSyncState = 'idle' | 'syncing' | 'synced' | 'attention' | 'error'
@@ -195,6 +200,9 @@ export default function App(): React.JSX.Element {
   const [updateState, setUpdateState] = useState<AppUpdateState | null>(null)
   const [configRepoStatus, setConfigRepoStatus] = useState<ConfigRepoStatus | null>(null)
   const [restoreBannerDismissed, setRestoreBannerDismissed] = useState(false)
+  const [dismissedVersionFingerprint, setDismissedVersionFingerprint] = useState<string | null>(
+    null
+  )
   const [restoringConfig, setRestoringConfig] = useState(false)
   const [toast, setToast] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -588,6 +596,13 @@ export default function App(): React.JSX.Element {
     (a) => a.canImport && !a.ignored && !a.isBuiltIn
   ).length
   const missingConfigSourceCount = countMissingConfigSources(configRepoStatus)
+  const outOfSyncActiveHarnesses = getOutOfSyncActiveHarnesses(scan?.harnesses ?? [])
+  const versionWarningFingerprint = getVersionWarningFingerprint(outOfSyncActiveHarnesses)
+  const versionWarningSummary = formatOutOfSyncSummary(outOfSyncActiveHarnesses)
+  const showGlobalVersionBanner =
+    outOfSyncActiveHarnesses.length > 0 &&
+    dismissedVersionFingerprint !== versionWarningFingerprint &&
+    tab !== 'harnesses'
 
   const isMac = window.api.platform === 'darwin'
 
@@ -814,6 +829,74 @@ export default function App(): React.JSX.Element {
                   variant="warning"
                   size="xs"
                   onClick={() => setRestoreBannerDismissed(true)}
+                >
+                  <XIcon size={14} />
+                </IconButton>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {showGlobalVersionBanner && (
+            <motion.div
+              key={`version-warning-${versionWarningFingerprint}`}
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.18 }}
+              className={`mb-5 rounded-xl border px-4 py-2.5 flex items-center justify-between gap-4 ${
+                versionWarningSummary.severe
+                  ? 'border-rose-500/25 bg-rose-500/[0.07]'
+                  : 'border-amber-500/25 bg-amber-500/[0.07]'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <AlertTriangle
+                  className={`w-4 h-4 shrink-0 ${
+                    versionWarningSummary.severe ? 'text-rose-400' : 'text-amber-400'
+                  }`}
+                  aria-hidden="true"
+                />
+                <div className="min-w-0 text-xs truncate">
+                  <span
+                    className={
+                      versionWarningSummary.severe
+                        ? 'font-medium text-rose-100'
+                        : 'font-medium text-amber-100'
+                    }
+                  >
+                    {versionWarningSummary.headline}
+                  </span>
+                  {versionWarningSummary.detail && (
+                    <span
+                      className={
+                        versionWarningSummary.severe
+                          ? 'text-rose-200/75 ml-1.5'
+                          : 'text-amber-200/75 ml-1.5'
+                      }
+                    >
+                      {outOfSyncActiveHarnesses.length > 1
+                        ? `· ${versionWarningSummary.detail}`
+                        : versionWarningSummary.detail}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <IconButton
+                  tooltip="View harnesses"
+                  variant={versionWarningSummary.severe ? 'danger' : 'warning'}
+                  size="xs"
+                  onClick={() => setTab('harnesses')}
+                >
+                  <ArrowRightIcon size={14} />
+                </IconButton>
+                <IconButton
+                  tooltip="Dismiss"
+                  variant={versionWarningSummary.severe ? 'danger' : 'warning'}
+                  size="xs"
+                  onClick={() => setDismissedVersionFingerprint(versionWarningFingerprint)}
                 >
                   <XIcon size={14} />
                 </IconButton>
@@ -1372,6 +1455,7 @@ export default function App(): React.JSX.Element {
             settings={settings}
             updateState={updateState}
             configRepoStatus={configRepoStatus}
+            harnesses={scan.harnesses}
             onCheckUpdates={async () => {
               const next = await window.api.checkForAppUpdates()
               setUpdateState(next)
