@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
+import { normalizeGitRepoWebUrl } from '../shared/gitUrl'
 import {
   addCustomHarnessSetting,
   autoAssignRepoAssetSetting,
@@ -179,6 +180,13 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('system:openPath', async (_e, targetPath: string) => {
     await shell.openPath(targetPath)
+  })
+
+  ipcMain.handle('shell:openExternalUrl', async (_e, rawUrl: string) => {
+    if (typeof rawUrl !== 'string') return
+    const safeUrl = normalizeGitRepoWebUrl(rawUrl)
+    if (!safeUrl) return
+    await shell.openExternal(safeUrl)
   })
 
   // Core sync engine

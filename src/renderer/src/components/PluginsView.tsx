@@ -16,7 +16,15 @@ import {
   TrashIcon,
   WandIcon
 } from './icons/AnimatedIcons'
-import { Collapsible, FadeSlide, IconButton, Tooltip } from './ui'
+import {
+  Collapsible,
+  CopyUrlButton,
+  FadeSlide,
+  IconButton,
+  PasteUrlButton,
+  RepoUrlLink,
+  Tooltip
+} from './ui'
 import type {
   CentralPluginSummary,
   ClonedPluginRepo,
@@ -820,6 +828,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                 placeholder="https://github.com/owner/plugins.git"
                 className="flex-1 min-w-[220px] rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500 transition-colors"
               />
+              <PasteUrlButton onPaste={setRepoUrl} disabled={cloning} iconSize={15} />
               <IconButton
                 type="submit"
                 variant="primary"
@@ -868,14 +877,24 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                           isCollapsed ? '' : 'border-b border-slate-800/80'
                         }`}
                       >
-                        <button
-                          type="button"
+                        <div
+                          role="button"
+                          tabIndex={0}
                           onClick={() =>
                             setExpandedRepos((prev) => ({
                               ...prev,
                               [repo.slug]: !prev[repo.slug]
                             }))
                           }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              setExpandedRepos((prev) => ({
+                                ...prev,
+                                [repo.slug]: !prev[repo.slug]
+                              }))
+                            }
+                          }}
                           className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
                         >
                           <motion.span
@@ -896,12 +915,13 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                               </span>
                             </div>
                             <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
-                              {repo.remoteUrl}
+                              <RepoUrlLink url={repo.remoteUrl} className="truncate" />
                             </div>
                           </div>
-                        </button>
+                        </div>
 
                         <div className="flex items-center gap-1.5">
+                          <CopyUrlButton url={repo.remoteUrl} size="sm" iconSize={15} />
                           <IconButton
                             size="sm"
                             variant={hasUpdates ? 'primary' : upToDate ? 'success' : 'subtle'}

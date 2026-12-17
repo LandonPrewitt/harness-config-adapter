@@ -1,0 +1,54 @@
+/**
+ * Normalizes a Git remote URL (HTTPS, HTTP, git+https, or SSH) into a safe
+ * browser-openable http(s) URL. Returns null if the input cannot be resolved
+ * to a valid http: or https: URL.
+ */
+export function normalizeGitRepoWebUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim()
+  if (!trimmed) return null
+
+  let candidate = trimmed
+
+  // Handle git+https:// or git+http://
+  if (/^git\+https?:\/\//i.test(candidate)) {
+    candidate = candidate.slice(4)
+  } else if (/^ssh:\/\//i.test(candidate)) {
+    // Handle ssh://[user@]host[:port]/path
+    try {
+      const parsedSsh = new URL(candidate)
+      if (!parsedSsh.hostname) return null
+      const cleanPath = parsedSsh.pathname.replace(/\.git$/i, '')
+      candidate = `https://${parsedSsh.hostname}${cleanPath}`
+    } catch {
+      return null
+    }
+  } else if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(candidate)) {
+    // Handle SCP-like SSH syntax: git@github.com:owner/repo.git
+    const scpMatch = candidate.match(/^(?:[a-zA-Z0-9._-]+@)([a-zA-Z0-9.-]+):(.+)$/)
+    if (!scpMatch) return null
+    const [, host, repoPath] = scpMatch
+    const cleanPath = repoPath.replace(/^\/+/, '').replace(/\.git$/i, '')
+    if (!cleanPath) return null
+    candidate = `https://${host}/${cleanPath}`
+  }
+
+  try {
+    const parsed = new URL(candidate)
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null
+    }
+    if (!parsed.hostname) {
+      return null
+    }
+    // Strip trailing .git from pathname for cleaner web URLs
+    if (/\.git$/i.test(parsed.pathname)) {
+      parsed.pathname = parsed.pathname.replace(/\.git$/i, '')
+    }
+    // Strip embedded credentials if any
+    parsed.username = ''
+    parsed.password = ''
+    return parsed.toString()
+  } catch {
+    return null
+  }
+}

@@ -1,3 +1,11 @@
+export {
+  CopyUrlButton,
+  PasteUrlButton,
+  RepoUrlLink,
+  type CopyUrlButtonProps,
+  type PasteUrlButtonProps,
+  type RepoUrlLinkProps
+} from './ClipboardButtons'
 export { Tooltip, type TooltipProps, type TooltipSide } from './Tooltip'
 export { Select, type SelectOption, type SelectProps } from './Select'
 export {

@@ -16,7 +16,15 @@ import {
   SparklesIcon,
   XIcon
 } from './icons/AnimatedIcons'
-import { Collapsible, FadeSlide, IconButton, Tooltip } from './ui'
+import {
+  Collapsible,
+  CopyUrlButton,
+  FadeSlide,
+  IconButton,
+  PasteUrlButton,
+  RepoUrlLink,
+  Tooltip
+} from './ui'
 import type {
   AppSettings,
   AppUpdateState,
@@ -357,8 +365,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         {configRepoStatus?.remoteUrl && (
-          <div className="font-mono text-xs text-slate-300 bg-[#0b0e14] border border-slate-800 rounded-lg px-3.5 py-2 break-all">
-            {configRepoStatus.remoteUrl}
+          <div className="flex items-center justify-between gap-2 bg-[#0b0e14] border border-slate-800 rounded-lg pl-3.5 pr-2 py-1.5">
+            <RepoUrlLink
+              url={configRepoStatus.remoteUrl}
+              className="font-mono text-xs text-slate-300 break-all min-w-0"
+            />
+            <CopyUrlButton
+              url={configRepoStatus.remoteUrl}
+              variant="ghost"
+              size="xs"
+              iconSize={14}
+              className="shrink-0"
+            />
           </div>
         )}
 
@@ -380,6 +398,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               placeholder="https://github.com/user/agent-config.git"
               aria-label="Config repository Git URL"
               className="flex-1 min-w-0 font-mono text-xs text-slate-100 placeholder:text-slate-500 bg-[#0b0e14] border border-slate-800 rounded-lg px-3 py-2 focus:outline-none focus:border-indigo-500/60 transition-colors"
+            />
+            <PasteUrlButton
+              onPaste={setCloneUrl}
+              disabled={configBusy !== null}
+              iconSize={15}
             />
             <IconButton
               type="submit"

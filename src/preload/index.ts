@@ -32,6 +32,7 @@ const api: AdapterApi = {
     ipcRenderer.invoke('settings:removeCustomHarness', harnessId),
   openPathInExplorer: (targetPath: string) =>
     ipcRenderer.invoke('system:openPath', targetPath),
+  openExternalUrl: (url: string) => ipcRenderer.invoke('shell:openExternalUrl', url),
 
   scan: () => ipcRenderer.invoke('sync:scan'),
   planSync: () => ipcRenderer.invoke('sync:plan'),

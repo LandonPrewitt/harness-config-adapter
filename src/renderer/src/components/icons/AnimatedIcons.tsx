@@ -343,6 +343,26 @@ export const CopyIcon: React.FC<AnimatedIconProps> = ({
   )
 }
 
+export const ClipboardPasteIcon: React.FC<AnimatedIconProps> = ({
+  size = 16,
+  className,
+  animate,
+  strokeWidth
+}) => {
+  const { isActive, handlers } = useActiveState(animate)
+  return (
+    <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
+      <path d="M15 2H9a1 1 0 0 0-1 1v2c0 .6.4 1 1 1h6c.6 0 1-.4 1-1V3c0-.6-.4-1-1-1Z" />
+      <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2" />
+      <path d="M16 4h2a2 2 0 0 1 2 2v2" />
+      <motion.g animate={{ x: isActive ? 2 : 0 }} transition={SPRING}>
+        <path d="M11 14h10" />
+        <path d="m17 10 4 4-4 4" />
+      </motion.g>
+    </IconSvg>
+  )
+}
+
 export const ChevronDownIcon: React.FC<AnimatedIconProps> = ({
   size = 16,
   className,

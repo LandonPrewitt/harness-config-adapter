@@ -9,7 +9,7 @@ import type {
   HarnessStatus,
   TransferMode
 } from '@shared/ipc'
-import { AnimatedModal, Collapsible, FadeSlide, IconButton } from './ui'
+import { AnimatedModal, Collapsible, FadeSlide, IconButton, PasteUrlButton } from './ui'
 import {
   ArrowRightIcon,
   CheckCircleIcon,
@@ -238,6 +238,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                             placeholder="https://github.com/user/agent-config.git"
                             aria-label="Config repository Git URL"
                             className="flex-1 min-w-0 font-mono text-xs text-slate-100 placeholder:text-slate-500 bg-slate-900/90 border border-slate-800 rounded-lg px-3 py-2 focus:outline-none focus:border-indigo-500/60 transition-colors"
+                          />
+                          <PasteUrlButton
+                            onPaste={setCloneUrl}
+                            disabled={cloning}
+                            iconSize={15}
                           />
                           <IconButton
                             type="submit"

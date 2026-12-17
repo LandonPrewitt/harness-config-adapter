@@ -32,7 +32,16 @@ import {
   TrashIcon,
   XIcon
 } from './icons/AnimatedIcons'
-import { AnimatedModal, Collapsible, FadeSlide, IconButton, Tooltip } from './ui'
+import {
+  AnimatedModal,
+  Collapsible,
+  CopyUrlButton,
+  FadeSlide,
+  IconButton,
+  PasteUrlButton,
+  RepoUrlLink,
+  Tooltip
+} from './ui'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
 import {
   StatusFilterToggle,
@@ -1067,6 +1076,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                 placeholder="https://github.com/owner/agent-skills.git (or git@...)"
                 className="flex-1 min-w-[260px] rounded-lg bg-[#0b0e14] border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500 transition-colors"
               />
+              <PasteUrlButton onPaste={setRepoUrl} disabled={cloning} iconSize={16} />
               <IconButton
                 type="submit"
                 variant="primary"
@@ -1114,11 +1124,21 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                           isCollapsed ? '' : 'border-b border-slate-800/80'
                         }`}
                       >
-                        <button
-                          type="button"
+                        <div
+                          role="button"
+                          tabIndex={0}
                           onClick={() =>
                             setExpandedRepos((prev) => ({ ...prev, [repo.slug]: !prev[repo.slug] }))
                           }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              setExpandedRepos((prev) => ({
+                                ...prev,
+                                [repo.slug]: !prev[repo.slug]
+                              }))
+                            }
+                          }}
                           className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
                         >
                           <motion.span
@@ -1139,11 +1159,12 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                               </span>
                             </div>
                             <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
-                              {repo.remoteUrl}
+                              <RepoUrlLink url={repo.remoteUrl} className="truncate" />
                             </div>
                           </div>
-                        </button>
+                        </div>
                         <div className="flex items-center gap-1.5">
+                          <CopyUrlButton url={repo.remoteUrl} size="sm" iconSize={15} />
                           <IconButton
                             size="sm"
                             variant={hasUpdates ? 'primary' : upToDate ? 'success' : 'subtle'}

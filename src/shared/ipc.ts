@@ -237,6 +237,7 @@ export interface AdapterApi {
   addCustomHarness: (def: Omit<CustomHarnessDefinition, 'id'>) => Promise<AppSettings>
   removeCustomHarness: (harnessId: string) => Promise<AppSettings>
   openPathInExplorer: (targetPath: string) => Promise<void>
+  openExternalUrl: (url: string) => Promise<void>
 
   // Core sync engine (aligned with Astra's IPC contract)
   scan: () => Promise<ScanResult>
