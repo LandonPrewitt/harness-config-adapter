@@ -1,11 +1,21 @@
 import React, { useState } from 'react'
-import { motion } from 'motion/react'
-import type { AppSettings, DiscoveredHarnessAsset, HarnessStatus, TransferMode } from '@shared/ipc'
-import { AnimatedModal, FadeSlide, IconButton } from './ui'
+import { AnimatePresence, motion } from 'motion/react'
+import { AlertTriangle, CheckCircle2, GitBranch } from 'lucide-react'
+import type {
+  AppSettings,
+  ConfigRepoStatus,
+  ConfigRepoSyncResult,
+  DiscoveredHarnessAsset,
+  HarnessStatus,
+  TransferMode
+} from '@shared/ipc'
+import { AnimatedModal, Collapsible, FadeSlide, IconButton } from './ui'
 import {
   ArrowRightIcon,
   CheckCircleIcon,
+  ChevronRightIcon,
   CopyIcon,
+  DownloadIcon,
   FolderInputIcon,
   FolderOpenIcon,
   IconHoverContext,
@@ -18,10 +28,12 @@ import {
 interface OnboardingModalProps {
   open?: boolean
   settings: AppSettings
+  configRepoStatus?: ConfigRepoStatus | null
   harnesses: HarnessStatus[]
   discoveredAssets: DiscoveredHarnessAsset[]
   onPickCentralRoot: () => Promise<void>
   onResetCentralRoot: () => Promise<void>
+  onCloneConfigRepo?: (repoUrl: string) => Promise<ConfigRepoSyncResult>
   onToggleHarness: (id: string, enabled: boolean) => Promise<void>
   onImportAsset: (assetId: string, mode?: TransferMode) => Promise<void>
   onRescan: () => Promise<void>
@@ -55,10 +67,12 @@ const HoverActionButton: React.FC<{
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   open = true,
   settings,
+  configRepoStatus,
   harnesses,
   discoveredAssets,
   onPickCentralRoot,
   onResetCentralRoot,
+  onCloneConfigRepo,
   onToggleHarness,
   onImportAsset,
   onRescan,
@@ -67,6 +81,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [step, setStep] = useState<0 | 1 | 2>(0)
   const [scanning, setScanning] = useState(false)
   const [importingId, setImportingId] = useState<string | null>(null)
+  const [cloneOpen, setCloneOpen] = useState(false)
+  const [cloneUrl, setCloneUrl] = useState('')
+  const [cloning, setCloning] = useState(false)
+  const [cloneFeedback, setCloneFeedback] = useState<{ ok: boolean; message: string } | null>(null)
 
   const detected = harnesses.filter((h) => h.detected)
   const activeCount = harnesses.filter((h) => h.enabled).length
@@ -160,6 +178,112 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     )}
                   </div>
                 </div>
+
+                {onCloneConfigRepo && (
+                  <div className="rounded-xl border border-slate-800 bg-[#0b0e14] p-4 space-y-3">
+                    <button
+                      type="button"
+                      onClick={() => setCloneOpen((prev) => !prev)}
+                      className="w-full flex items-center justify-between gap-2 text-left cursor-pointer group"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <GitBranch className="w-3.5 h-3.5 text-indigo-400 shrink-0" aria-hidden="true" />
+                        <span className="text-xs font-medium text-slate-200">Clone from Git</span>
+                        {configRepoStatus?.isGitRepo && (
+                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 shrink-0">
+                            Git{configRepoStatus.branch ? ` · ${configRepoStatus.branch}` : ''}
+                          </span>
+                        )}
+                      </div>
+                      <motion.span
+                        animate={{ rotate: cloneOpen ? 90 : 0 }}
+                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                        className="text-slate-400 group-hover:text-slate-200 shrink-0 inline-flex"
+                      >
+                        <ChevronRightIcon size={15} />
+                      </motion.span>
+                    </button>
+
+                    <Collapsible open={cloneOpen}>
+                      <div className="space-y-2.5 pt-0.5">
+                        <form
+                          className="flex items-center gap-2"
+                          onSubmit={async (e) => {
+                            e.preventDefault()
+                            const url = cloneUrl.trim()
+                            if (!url || cloning) return
+                            setCloning(true)
+                            setCloneFeedback(null)
+                            try {
+                              const res = await onCloneConfigRepo(url)
+                              setCloneFeedback({ ok: res.ok, message: res.message })
+                              if (res.ok) {
+                                setCloneUrl('')
+                              }
+                            } catch (err: unknown) {
+                              setCloneFeedback({
+                                ok: false,
+                                message: err instanceof Error ? err.message : 'Clone failed'
+                              })
+                            } finally {
+                              setCloning(false)
+                            }
+                          }}
+                        >
+                          <input
+                            type="text"
+                            value={cloneUrl}
+                            onChange={(e) => setCloneUrl(e.target.value)}
+                            disabled={cloning}
+                            placeholder="https://github.com/user/agent-config.git"
+                            aria-label="Config repository Git URL"
+                            className="flex-1 min-w-0 font-mono text-xs text-slate-100 placeholder:text-slate-500 bg-slate-900/90 border border-slate-800 rounded-lg px-3 py-2 focus:outline-none focus:border-indigo-500/60 transition-colors"
+                          />
+                          <IconButton
+                            type="submit"
+                            variant="primary"
+                            size="md"
+                            disabled={cloning || !cloneUrl.trim()}
+                            tooltip="Clone & restore"
+                          >
+                            {cloning ? (
+                              <RefreshCwIcon size={15} animate />
+                            ) : (
+                              <DownloadIcon size={15} />
+                            )}
+                          </IconButton>
+                        </form>
+
+                        <AnimatePresence>
+                          {cloneFeedback && (
+                            <FadeSlide key={cloneFeedback.message} duration={0.18}>
+                              <div
+                                className={`rounded-lg border px-3 py-2 text-xs flex items-center gap-2 ${
+                                  cloneFeedback.ok
+                                    ? 'border-emerald-500/25 bg-emerald-950/20 text-emerald-200'
+                                    : 'border-rose-500/30 bg-rose-950/20 text-rose-200'
+                                }`}
+                              >
+                                {cloneFeedback.ok ? (
+                                  <CheckCircle2
+                                    className="w-3.5 h-3.5 text-emerald-400 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                ) : (
+                                  <AlertTriangle
+                                    className="w-3.5 h-3.5 text-rose-400 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <span className="truncate">{cloneFeedback.message}</span>
+                              </div>
+                            </FadeSlide>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    </Collapsible>
+                  </div>
+                )}
               </FadeSlide>
             )}
 

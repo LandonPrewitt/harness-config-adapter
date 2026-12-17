@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
+import { AlertTriangle } from 'lucide-react'
 import { FadeSlide, IconButton, Tooltip } from './components/ui'
 import {
   AlertTriangleIcon,
+  ArchiveRestoreIcon,
   ArrowRightIcon,
   BookOpenIcon,
   BotIcon,
@@ -24,6 +26,8 @@ import type {
   AppUpdateState,
   AssetGroupSection,
   CanonicalMcpEntry,
+  ConfigRepoStatus,
+  ConfigRepoSyncResult,
   ConflictResolutionAction,
   CustomHarnessDefinition,
   ScanResult,
@@ -42,7 +46,7 @@ import { AgentsView } from './components/AgentsView'
 import { McpsView } from './components/McpsView'
 import { PluginsView } from './components/PluginsView'
 import { ConflictsView } from './components/ConflictsView'
-import { SettingsView } from './components/SettingsView'
+import { countMissingConfigSources, SettingsView } from './components/SettingsView'
 import type { ViewDensity } from './components/ViewDensityToggle'
 
 type TabKey = 'overview' | 'harnesses' | 'skills' | 'instructions' | 'agents' | 'mcps' | 'plugins' | 'conflicts' | 'settings'
@@ -189,6 +193,9 @@ export default function App(): React.JSX.Element {
   }, [])
   const [forceOnboarding, setForceOnboarding] = useState(false)
   const [updateState, setUpdateState] = useState<AppUpdateState | null>(null)
+  const [configRepoStatus, setConfigRepoStatus] = useState<ConfigRepoStatus | null>(null)
+  const [restoreBannerDismissed, setRestoreBannerDismissed] = useState(false)
+  const [restoringConfig, setRestoringConfig] = useState(false)
   const [toast, setToast] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -214,12 +221,14 @@ export default function App(): React.JSX.Element {
 
   const refresh = useCallback(async () => {
     try {
-      const [loadedSettings, scanResult] = await Promise.all([
+      const [loadedSettings, scanResult, repoStatus] = await Promise.all([
         window.api.getSettings(),
-        window.api.scan()
+        window.api.scan(),
+        window.api.getConfigRepoStatus().catch(() => null)
       ])
       setSettings(loadedSettings)
       setScan(scanResult)
+      setConfigRepoStatus(repoStatus)
     } catch (err: unknown) {
       notify('error', err instanceof Error ? err.message : 'Failed to scan machine')
     } finally {
@@ -378,6 +387,68 @@ export default function App(): React.JSX.Element {
     notify('success', 'Central directory reset to default ~/.agents')
   }
 
+  const handleSyncConfigManifest = async (): Promise<{ ok: boolean; message: string }> => {
+    const res = await window.api.syncConfigManifest()
+    await refresh()
+    notify(res.ok ? 'success' : 'error', res.message)
+    return res
+  }
+
+  const handleRestoreConfigSources = async (): Promise<ConfigRepoSyncResult> => {
+    setRestoringConfig(true)
+    try {
+      const res = await window.api.restoreConfigSources()
+      await refresh()
+      notify(res.ok ? 'success' : 'error', res.message)
+      if (res.ok) {
+        setRestoreBannerDismissed(false)
+        await handlePreviewSync()
+      }
+      return res
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to restore config sources'
+      notify('error', message)
+      return { ok: false, message }
+    } finally {
+      setRestoringConfig(false)
+    }
+  }
+
+  const handleCloneConfigRepo = async (
+    repoUrl: string,
+    openSyncPreview = true
+  ): Promise<ConfigRepoSyncResult> => {
+    try {
+      const res = await window.api.cloneConfigRepo(repoUrl)
+      await refresh()
+      notify(res.ok ? 'success' : 'error', res.message)
+      if (res.ok && openSyncPreview) {
+        await handlePreviewSync()
+      }
+      return res
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to clone config repository'
+      notify('error', message)
+      return { ok: false, message }
+    }
+  }
+
+  const handlePullConfigRepo = async (): Promise<ConfigRepoSyncResult> => {
+    try {
+      const res = await window.api.pullConfigRepo()
+      await refresh()
+      notify(res.ok ? 'success' : 'error', res.message)
+      if (res.ok) {
+        await handlePreviewSync()
+      }
+      return res
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to pull config repository'
+      notify('error', message)
+      return { ok: false, message }
+    }
+  }
+
   const handleToggleHarness = async (harnessId: string, enabled: boolean): Promise<void> => {
     await window.api.setHarnessEnabled(harnessId, enabled)
     await refresh()
@@ -516,6 +587,7 @@ export default function App(): React.JSX.Element {
   const importableDiscoveredCount = discoveredAssets.filter(
     (a) => a.canImport && !a.ignored && !a.isBuiltIn
   ).length
+  const missingConfigSourceCount = countMissingConfigSources(configRepoStatus)
 
   const isMac = window.api.platform === 'darwin'
 
@@ -703,6 +775,53 @@ export default function App(): React.JSX.Element {
             isMac ? 'flex-1 overflow-y-auto px-7 pb-7 pt-2' : 'flex-1 overflow-y-auto p-7'
           }
         >
+        <AnimatePresence>
+          {configRepoStatus?.needsRestore && !restoreBannerDismissed && (
+            <motion.div
+              key="config-restore-banner"
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.18 }}
+              className="mb-5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex items-center justify-between gap-4"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
+                <span className="text-xs text-amber-100 truncate">
+                  <span className="font-semibold">
+                    {missingConfigSourceCount} missing source
+                    {missingConfigSourceCount === 1 ? '' : 's'}
+                  </span>{' '}
+                  from sources.json
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <IconButton
+                  tooltip="Restore missing sources & sync"
+                  variant="primary"
+                  size="sm"
+                  disabled={restoringConfig}
+                  onClick={() => void handleRestoreConfigSources()}
+                >
+                  {restoringConfig ? (
+                    <RefreshCwIcon size={14} animate />
+                  ) : (
+                    <ArchiveRestoreIcon size={14} />
+                  )}
+                </IconButton>
+                <IconButton
+                  tooltip="Dismiss"
+                  variant="warning"
+                  size="xs"
+                  onClick={() => setRestoreBannerDismissed(true)}
+                >
+                  <XIcon size={14} />
+                </IconButton>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         <AnimatePresence>
           {syncWarnings.length > 0 && (
             <motion.div
@@ -1252,6 +1371,7 @@ export default function App(): React.JSX.Element {
           <SettingsView
             settings={settings}
             updateState={updateState}
+            configRepoStatus={configRepoStatus}
             onCheckUpdates={async () => {
               const next = await window.api.checkForAppUpdates()
               setUpdateState(next)
@@ -1264,6 +1384,10 @@ export default function App(): React.JSX.Element {
             onPickCentralRoot={handlePickCentralRoot}
             onResetCentralRoot={handleResetCentralRoot}
             onOpenCentralRoot={() => window.api.openPathInExplorer(settings.centralRoot)}
+            onSyncConfigManifest={handleSyncConfigManifest}
+            onRestoreConfigSources={handleRestoreConfigSources}
+            onCloneConfigRepo={(url) => handleCloneConfigRepo(url, true)}
+            onPullConfigRepo={handlePullConfigRepo}
             onToggleAutoSync={async (enabled) => {
               await window.api.setAutoSyncOnToggle(enabled)
               await refresh()
@@ -1279,10 +1403,12 @@ export default function App(): React.JSX.Element {
       <OnboardingModal
         open={!settings.onboardingCompleted || forceOnboarding}
         settings={settings}
+        configRepoStatus={configRepoStatus}
         harnesses={scan.harnesses}
         discoveredAssets={discoveredAssets}
         onPickCentralRoot={handlePickCentralRoot}
         onResetCentralRoot={handleResetCentralRoot}
+        onCloneConfigRepo={(url) => handleCloneConfigRepo(url, false)}
         onToggleHarness={handleToggleHarness}
         onImportAsset={handleImportDiscovered}
         onRescan={refresh}

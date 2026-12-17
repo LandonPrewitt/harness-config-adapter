@@ -1,4 +1,10 @@
 import type {
+  ConfigRepoStatus,
+  ConfigRepoSyncResult,
+  ConfigRestoreResult,
+  ConfigSourcesManifest
+} from '../main/sources/configManifest'
+import type {
   ClonedSourceRepo,
   DiscoveredRepoSkill,
   RepoPullResult,
@@ -18,6 +24,10 @@ import type {
 } from '../main/sources/pluginsStore'
 
 export type {
+  ConfigRepoStatus,
+  ConfigRepoSyncResult,
+  ConfigRestoreResult,
+  ConfigSourcesManifest,
   ClonedSourceRepo,
   DiscoveredRepoSkill,
   RepoPullResult,
@@ -296,6 +306,13 @@ export interface AdapterApi {
   removePluginRepo: (slug: string) => Promise<void>
   setPluginEnabled: (pluginId: string, enabled: boolean) => Promise<void>
   deletePlugin: (pluginId: string) => Promise<void>
+
+  // Portable config manifest & Git repo sync
+  getConfigRepoStatus: () => Promise<ConfigRepoStatus>
+  syncConfigManifest: () => Promise<{ ok: boolean; message: string }>
+  restoreConfigSources: () => Promise<ConfigRepoSyncResult>
+  cloneConfigRepo: (repoUrl: string) => Promise<ConfigRepoSyncResult>
+  pullConfigRepo: () => Promise<ConfigRepoSyncResult>
 
   // In-app auto-updater
   getUpdateState: () => Promise<AppUpdateState>

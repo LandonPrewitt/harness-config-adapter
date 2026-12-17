@@ -21,6 +21,13 @@ import {
   runScan
 } from './syncBridge'
 import {
+  cloneConfigRepo,
+  getConfigRepoStatus,
+  pullConfigRepo,
+  restoreFromManifest,
+  syncConfigManifest
+} from './sources/configManifest'
+import {
   discoverExternalAssets,
   importDiscoveredAsset,
   replaceDuplicateAsset
@@ -443,6 +450,82 @@ function registerIpcHandlers(): void {
   ipcMain.handle('plugins:delete', async (_e, pluginId: string) => {
     const settings = await loadSettings()
     return deleteCentralPlugin(settings.centralRoot, pluginId)
+  })
+
+  // Portable config manifest & Git repo sync
+  ipcMain.handle('configRepo:status', async () => {
+    const settings = await loadSettings()
+    return getConfigRepoStatus(settings.centralRoot)
+  })
+
+  ipcMain.handle('configRepo:syncManifest', async () => {
+    try {
+      const settings = await loadSettings()
+      const manifest = await syncConfigManifest(settings.centralRoot)
+      return {
+        ok: true,
+        message: `Synced sources.json (${manifest.skillRepos.length} skill repo${manifest.skillRepos.length === 1 ? '' : 's'}, ${manifest.pluginRepos.length} plugin repo${manifest.pluginRepos.length === 1 ? '' : 's'}) & .gitignore.`
+      }
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        message: err instanceof Error ? err.message : String(err)
+      }
+    }
+  })
+
+  ipcMain.handle('configRepo:restore', async () => {
+    try {
+      const settings = await loadSettings()
+      const restore = await restoreFromManifest(settings.centralRoot)
+      const repoCount = restore.clonedSkillRepos.length + restore.clonedPluginRepos.length
+      const linkCount = restore.restoredSkillLinks.length + restore.restoredPluginLinks.length
+      const parts: string[] = []
+      if (repoCount > 0 || linkCount > 0) {
+        parts.push(`Restored ${repoCount} repo(s) and ${linkCount} link(s).`)
+      } else if (restore.errors.length === 0) {
+        parts.push('All manifest sources are already restored.')
+      }
+      if (restore.errors.length > 0) {
+        parts.push(
+          `${restore.errors.length} error(s): ${restore.errors[0].target} — ${restore.errors[0].message}`
+        )
+      }
+      return {
+        ok: restore.errors.length === 0,
+        message: parts.join(' '),
+        restore
+      }
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        message: err instanceof Error ? err.message : String(err)
+      }
+    }
+  })
+
+  ipcMain.handle('configRepo:clone', async (_e, repoUrl: string) => {
+    try {
+      const settings = await loadSettings()
+      return await cloneConfigRepo(settings.centralRoot, repoUrl)
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        message: err instanceof Error ? err.message : String(err)
+      }
+    }
+  })
+
+  ipcMain.handle('configRepo:pull', async () => {
+    try {
+      const settings = await loadSettings()
+      return await pullConfigRepo(settings.centralRoot)
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        message: err instanceof Error ? err.message : String(err)
+      }
+    }
   })
 
   // In-app auto-updater

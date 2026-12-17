@@ -94,6 +94,12 @@ const api: AdapterApi = {
     ipcRenderer.invoke('plugins:setEnabled', pluginId, enabled),
   deletePlugin: (pluginId: string) => ipcRenderer.invoke('plugins:delete', pluginId),
 
+  getConfigRepoStatus: () => ipcRenderer.invoke('configRepo:status'),
+  syncConfigManifest: () => ipcRenderer.invoke('configRepo:syncManifest'),
+  restoreConfigSources: () => ipcRenderer.invoke('configRepo:restore'),
+  cloneConfigRepo: (repoUrl: string) => ipcRenderer.invoke('configRepo:clone', repoUrl),
+  pullConfigRepo: () => ipcRenderer.invoke('configRepo:pull'),
+
   getUpdateState: () => ipcRenderer.invoke('update:getState'),
   checkForAppUpdates: () => ipcRenderer.invoke('update:check'),
   downloadAppUpdate: () => ipcRenderer.invoke('update:download'),

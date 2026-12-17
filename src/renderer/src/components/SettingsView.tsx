@@ -1,18 +1,38 @@
 import React, { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
+import { AlertTriangle, CheckCircle2, FileJson, GitBranch } from 'lucide-react'
 import {
   AlertTriangleIcon,
+  ArchiveRestoreIcon,
   CheckCircleIcon,
   ChevronRightIcon,
   DownloadIcon,
   ExternalLinkIcon,
   FolderOpenIcon,
+  GitBranchIcon,
   RefreshCwIcon,
   RotateCcwIcon,
-  SparklesIcon
+  SaveIcon,
+  SparklesIcon,
+  XIcon
 } from './icons/AnimatedIcons'
 import { Collapsible, FadeSlide, IconButton, Tooltip } from './ui'
-import type { AppSettings, AppUpdateState } from '@shared/ipc'
+import type {
+  AppSettings,
+  AppUpdateState,
+  ConfigRepoStatus,
+  ConfigRepoSyncResult
+} from '@shared/ipc'
+
+export function countMissingConfigSources(status: ConfigRepoStatus | null): number {
+  if (!status) return 0
+  return (
+    status.missingSkillRepos.length +
+    status.missingPluginRepos.length +
+    status.missingSkillLinks.length +
+    status.missingPluginLinks.length
+  )
+}
 
 const COMPATIBILITY_LEDGER: Array<{
   harness: string
@@ -38,12 +58,17 @@ const COMPATIBILITY_LEDGER: Array<{
 interface SettingsViewProps {
   settings: AppSettings
   updateState: AppUpdateState | null
+  configRepoStatus: ConfigRepoStatus | null
   onCheckUpdates: () => Promise<void>
   onDownloadUpdate: () => Promise<void>
   onInstallUpdate: () => Promise<void>
   onPickCentralRoot: () => Promise<void>
   onResetCentralRoot: () => Promise<void>
   onOpenCentralRoot: () => Promise<void>
+  onSyncConfigManifest: () => Promise<{ ok: boolean; message: string }>
+  onRestoreConfigSources: () => Promise<ConfigRepoSyncResult>
+  onCloneConfigRepo: (repoUrl: string) => Promise<ConfigRepoSyncResult>
+  onPullConfigRepo: () => Promise<ConfigRepoSyncResult>
   onToggleAutoSync: (enabled: boolean) => Promise<void>
   onOpenOnboarding: () => void
 }
@@ -51,16 +76,53 @@ interface SettingsViewProps {
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   updateState,
+  configRepoStatus,
   onCheckUpdates,
   onDownloadUpdate,
   onInstallUpdate,
   onPickCentralRoot,
   onResetCentralRoot,
   onOpenCentralRoot,
+  onSyncConfigManifest,
+  onRestoreConfigSources,
+  onCloneConfigRepo,
+  onPullConfigRepo,
   onToggleAutoSync,
   onOpenOnboarding
 }) => {
   const [ledgerOpen, setLedgerOpen] = useState(false)
+  const [cloneOpen, setCloneOpen] = useState(false)
+  const [cloneUrl, setCloneUrl] = useState('')
+  const [configBusy, setConfigBusy] = useState<null | 'restore' | 'pull' | 'clone' | 'manifest'>(
+    null
+  )
+  const [configFeedback, setConfigFeedback] = useState<{ ok: boolean; message: string } | null>(
+    null
+  )
+
+  const missingCount = countMissingConfigSources(configRepoStatus)
+
+  const runConfigAction = async (
+    action: 'restore' | 'pull' | 'clone' | 'manifest',
+    fn: () => Promise<{ ok: boolean; message: string }>
+  ): Promise<void> => {
+    setConfigBusy(action)
+    try {
+      const res = await fn()
+      setConfigFeedback({ ok: res.ok, message: res.message })
+      if (action === 'clone' && res.ok) {
+        setCloneUrl('')
+        setCloneOpen(false)
+      }
+    } catch (err: unknown) {
+      setConfigFeedback({
+        ok: false,
+        message: err instanceof Error ? err.message : 'Operation failed'
+      })
+    } finally {
+      setConfigBusy(null)
+    }
+  }
 
   return (
     <div className="space-y-5 max-w-2xl">
@@ -207,6 +269,165 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="font-mono text-xs text-slate-200 bg-[#0b0e14] border border-slate-800 rounded-lg px-3.5 py-2.5 break-all">
           {settings.centralRoot}
         </div>
+      </div>
+
+      {/* Portable Config */}
+      <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-5 space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <h2 className="text-sm font-semibold text-white">Portable Config</h2>
+            {configRepoStatus?.isGitRepo && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 shrink-0">
+                <GitBranch className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>
+                  Git{configRepoStatus.branch ? ` · ${configRepoStatus.branch}` : ''}
+                </span>
+              </span>
+            )}
+            {configRepoStatus?.hasManifest && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 shrink-0">
+                <FileJson className="w-3 h-3 text-indigo-300 shrink-0" aria-hidden="true" />
+                <span>sources.json</span>
+              </span>
+            )}
+            {configRepoStatus?.needsRestore && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
+                <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>{missingCount} missing</span>
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <IconButton
+              variant={configRepoStatus?.needsRestore ? 'primary' : 'subtle'}
+              size="md"
+              disabled={configBusy !== null || !configRepoStatus?.hasManifest}
+              tooltip={
+                configRepoStatus?.needsRestore
+                  ? `Restore ${missingCount} missing source${missingCount === 1 ? '' : 's'}`
+                  : 'Restore from sources.json'
+              }
+              onClick={() => void runConfigAction('restore', onRestoreConfigSources)}
+            >
+              {configBusy === 'restore' ? (
+                <RefreshCwIcon size={15} animate />
+              ) : (
+                <ArchiveRestoreIcon size={15} />
+              )}
+            </IconButton>
+
+            {configRepoStatus?.isGitRepo && configRepoStatus.remoteUrl && (
+              <IconButton
+                variant="subtle"
+                size="md"
+                disabled={configBusy !== null}
+                tooltip="Pull & re-sync config repo"
+                onClick={() => void runConfigAction('pull', onPullConfigRepo)}
+              >
+                <RefreshCwIcon size={15} animate={configBusy === 'pull'} />
+              </IconButton>
+            )}
+
+            <IconButton
+              variant="subtle"
+              size="md"
+              active={cloneOpen}
+              disabled={configBusy !== null}
+              tooltip="Clone config repo"
+              onClick={() => setCloneOpen((prev) => !prev)}
+            >
+              <GitBranchIcon size={15} />
+            </IconButton>
+
+            <IconButton
+              variant="subtle"
+              size="md"
+              disabled={configBusy !== null}
+              tooltip="Sync sources.json & .gitignore"
+              onClick={() => void runConfigAction('manifest', onSyncConfigManifest)}
+            >
+              {configBusy === 'manifest' ? (
+                <RefreshCwIcon size={15} animate />
+              ) : (
+                <SaveIcon size={15} />
+              )}
+            </IconButton>
+          </div>
+        </div>
+
+        {configRepoStatus?.remoteUrl && (
+          <div className="font-mono text-xs text-slate-300 bg-[#0b0e14] border border-slate-800 rounded-lg px-3.5 py-2 break-all">
+            {configRepoStatus.remoteUrl}
+          </div>
+        )}
+
+        <Collapsible open={cloneOpen}>
+          <form
+            className="flex items-center gap-2 pt-0.5"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const url = cloneUrl.trim()
+              if (!url || configBusy !== null) return
+              void runConfigAction('clone', () => onCloneConfigRepo(url))
+            }}
+          >
+            <input
+              type="text"
+              value={cloneUrl}
+              onChange={(e) => setCloneUrl(e.target.value)}
+              disabled={configBusy !== null}
+              placeholder="https://github.com/user/agent-config.git"
+              aria-label="Config repository Git URL"
+              className="flex-1 min-w-0 font-mono text-xs text-slate-100 placeholder:text-slate-500 bg-[#0b0e14] border border-slate-800 rounded-lg px-3 py-2 focus:outline-none focus:border-indigo-500/60 transition-colors"
+            />
+            <IconButton
+              type="submit"
+              variant="primary"
+              size="md"
+              disabled={configBusy !== null || !cloneUrl.trim()}
+              tooltip="Clone & restore"
+            >
+              {configBusy === 'clone' ? (
+                <RefreshCwIcon size={15} animate />
+              ) : (
+                <DownloadIcon size={15} />
+              )}
+            </IconButton>
+          </form>
+        </Collapsible>
+
+        <AnimatePresence>
+          {configFeedback && (
+            <FadeSlide key={configFeedback.message} duration={0.18}>
+              <div
+                className={`rounded-lg border px-3 py-2 text-xs flex items-center justify-between gap-2 ${
+                  configFeedback.ok
+                    ? 'border-emerald-500/25 bg-emerald-950/20 text-emerald-200'
+                    : 'border-rose-500/30 bg-rose-950/20 text-rose-200'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  {configFeedback.ok ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" aria-hidden="true" />
+                  )}
+                  <span className="truncate">{configFeedback.message}</span>
+                </div>
+                <IconButton
+                  tooltip="Dismiss"
+                  size="xs"
+                  variant={configFeedback.ok ? 'success' : 'danger'}
+                  onClick={() => setConfigFeedback(null)}
+                  className="shrink-0"
+                >
+                  <XIcon size={13} />
+                </IconButton>
+              </div>
+            </FadeSlide>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Auto-Sync Behavior */}
