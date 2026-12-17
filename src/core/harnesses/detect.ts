@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { AppSettings, HarnessStatus } from '../../shared/ipc'
 import { BUILT_IN_HARNESSES } from './registry'
+import { detectHarnessVersion } from './versions'
 
 const SKIP_SKILL_DIRS = new Set(['node_modules', '__pycache__'])
 
@@ -78,10 +79,15 @@ export function detectHarnesses(settings: AppSettings): Promise<HarnessStatus[]>
       throw new Error('Harness paths must be absolute')
     }
     const configRootPath = detectDirs[0] ?? path.dirname(spec.skillsPath)
+    const [existingSkillCount, versionInfo] = await Promise.all([
+      countSkills(spec.skillsPath),
+      !spec.isCustom && (enabled || detected) ? detectHarnessVersion(spec.id) : Promise.resolve(undefined)
+    ])
     return {
       ...spec, configRootPath, mcpConfigPath: resolvedMcpConfigPath, detected, enabled,
-      existingSkillCount: await countSkills(spec.skillsPath),
-      existingMcpCount: 0, syncedSkillCount: 0, conflictCount: 0
+      existingSkillCount,
+      existingMcpCount: 0, syncedSkillCount: 0, conflictCount: 0,
+      ...(versionInfo ? { versionInfo } : {})
     }
   }))
 }

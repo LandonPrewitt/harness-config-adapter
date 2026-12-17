@@ -91,6 +91,23 @@ export interface AppSettings {
   assetGroups?: Partial<Record<AssetGroupSection, SectionGroupsConfig>>
 }
 
+export type HarnessVersionStatus =
+  | 'supported'
+  | 'older'
+  | 'much-older'
+  | 'newer'
+  | 'much-newer'
+  | 'unknown'
+
+export interface HarnessVersionInfo {
+  installedVersion?: string
+  supportedRange?: string
+  status: HarnessVersionStatus
+  message?: string
+  detectedVia?: 'cli' | 'app-metadata' | 'extension'
+  checkedAt: string
+}
+
 export interface HarnessStatus {
   id: string
   name: string
@@ -112,6 +129,7 @@ export interface HarnessStatus {
   syncedSkillCount: number
   conflictCount: number
   isCustom?: boolean
+  versionInfo?: HarnessVersionInfo
 }
 
 export type SyncItemKind = 'skill' | 'mcp' | 'instruction' | 'agent' | 'plugin'

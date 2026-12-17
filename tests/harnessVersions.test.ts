@@ -1,0 +1,287 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { BUILT_IN_HARNESSES } from '../src/core/harnesses/registry'
+import {
+  HARNESS_VERSION_SPECS,
+  compareSemver,
+  detectHarnessVersion,
+  evaluateHarnessVersion,
+  parseSemver
+} from '../src/core/harnesses/versions'
+
+const tempDirs: string[] = []
+
+async function makeTempDir(): Promise<string> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hca-versions-'))
+  tempDirs.push(dir)
+  return dir
+}
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined)
+  }
+})
+
+describe('HARNESS_VERSION_SPECS', () => {
+  it('declares a valid version spec for every built-in harness in registry.ts', () => {
+    for (const harness of BUILT_IN_HARNESSES) {
+      const spec = HARNESS_VERSION_SPECS[harness.id]
+      expect(spec, `Missing version spec for ${harness.id}`).toBeDefined()
+      const min = parseSemver(spec.minVersion)
+      const max = parseSemver(spec.maxVersion)
+      expect(min, `Invalid minVersion for ${harness.id}`).not.toBeNull()
+      expect(max, `Invalid maxVersion for ${harness.id}`).not.toBeNull()
+      expect(compareSemver(min!, max!)).toBeLessThanOrEqual(0)
+      expect(spec.displayRange.length).toBeGreaterThan(0)
+    }
+  })
+})
+
+describe('parseSemver', () => {
+  it('parses realistic CLI version outputs', () => {
+    expect(parseSemver('2.1.4 (Claude Code)')).toEqual({
+      major: 2,
+      minor: 1,
+      patch: 4,
+      raw: '2.1.4'
+    })
+    expect(parseSemver('codex-cli 0.112.0')).toEqual({
+      major: 0,
+      minor: 112,
+      patch: 0,
+      raw: '0.112.0'
+    })
+    expect(parseSemver('opencode v0.15.2')).toEqual({
+      major: 0,
+      minor: 15,
+      patch: 2,
+      raw: '0.15.2'
+    })
+    expect(parseSemver('0.48.9\n1234567890abcdef\narm64')).toEqual({
+      major: 0,
+      minor: 48,
+      patch: 9,
+      raw: '0.48.9'
+    })
+    expect(parseSemver('1.99.3\n17baf841131aa23349f217ca7c570c76ee87b957\nx64')).toEqual({
+      major: 1,
+      minor: 99,
+      patch: 3,
+      raw: '1.99.3'
+    })
+    expect(parseSemver('0.1.18')).toEqual({
+      major: 0,
+      minor: 1,
+      patch: 18,
+      raw: '0.1.18'
+    })
+    expect(parseSemver('Zed 0.181.5 – /Applications/Zed.app')).toEqual({
+      major: 0,
+      minor: 181,
+      patch: 5,
+      raw: '0.181.5'
+    })
+    expect(parseSemver('v1.2')).toEqual({
+      major: 1,
+      minor: 2,
+      patch: 0,
+      raw: '1.2.0'
+    })
+  })
+
+  it('returns null for empty or malformed strings', () => {
+    expect(parseSemver('')).toBeNull()
+    expect(parseSemver('unknown')).toBeNull()
+    expect(parseSemver('version: dev-nightly')).toBeNull()
+    expect(parseSemver('12345')).toBeNull()
+    expect(parseSemver('foo.bar.baz')).toBeNull()
+  })
+})
+
+describe('compareSemver', () => {
+  it('orders versions by major, minor, then patch', () => {
+    const v = (s: string) => parseSemver(s)!
+    expect(compareSemver(v('1.0.0'), v('1.0.0'))).toBe(0)
+    expect(compareSemver(v('1.0.0'), v('2.0.0'))).toBe(-1)
+    expect(compareSemver(v('2.0.0'), v('1.9.9'))).toBe(1)
+    expect(compareSemver(v('0.112.0'), v('0.99.9'))).toBe(1)
+    expect(compareSemver(v('1.2.3'), v('1.2.4'))).toBe(-1)
+  })
+})
+
+describe('evaluateHarnessVersion', () => {
+  it('returns supported for versions within the declared range', () => {
+    const claude = evaluateHarnessVersion('claude-code', '2.1.4', 'cli')
+    expect(claude.status).toBe('supported')
+    expect(claude.installedVersion).toBe('2.1.4')
+    expect(claude.supportedRange).toBe('v1.x – v2.x')
+    expect(claude.detectedVia).toBe('cli')
+    expect(claude.message).toBeUndefined()
+    expect(claude.checkedAt).toBeTruthy()
+
+    expect(evaluateHarnessVersion('codex-cli', '0.112.0').status).toBe('supported')
+    expect(evaluateHarnessVersion('vscode-copilot', '1.99.3').status).toBe('supported')
+    expect(evaluateHarnessVersion('zed', '0.181.5').status).toBe('supported')
+    expect(evaluateHarnessVersion('cline', '3.12.0').status).toBe('supported')
+  })
+
+  it('returns older for versions slightly below the minimum', () => {
+    const cline = evaluateHarnessVersion('cline', '2.5.0')
+    expect(cline.status).toBe('older')
+    expect(cline.message).toContain('older than supported')
+    expect(cline.message).not.toContain('incompatibilities')
+
+    const zed = evaluateHarnessVersion('zed', '0.165.0')
+    expect(zed.status).toBe('older')
+
+    const vscode = evaluateHarnessVersion('vscode-copilot', '1.95.0')
+    expect(vscode.status).toBe('older')
+  })
+
+  it('returns much-older for versions far below the minimum and warns about incompatibilities', () => {
+    const claude = evaluateHarnessVersion('claude-code', '0.9.5')
+    expect(claude.status).toBe('much-older')
+    expect(claude.message).toContain('much older')
+    expect(claude.message).toContain('incompatibilities')
+
+    const cline = evaluateHarnessVersion('cline', '1.2.0')
+    expect(cline.status).toBe('much-older')
+
+    const zed = evaluateHarnessVersion('zed', '0.150.0')
+    expect(zed.status).toBe('much-older')
+  })
+
+  it('returns newer for versions slightly above the maximum', () => {
+    const claude = evaluateHarnessVersion('claude-code', '3.0.0')
+    expect(claude.status).toBe('newer')
+    expect(claude.message).toContain('newer than supported')
+    expect(claude.message).not.toContain('incompatibilities')
+
+    const codex = evaluateHarnessVersion('codex-cli', '1.0.0')
+    expect(codex.status).toBe('newer')
+
+    const cline = evaluateHarnessVersion('cline', '4.1.0')
+    expect(cline.status).toBe('newer')
+  })
+
+  it('returns much-newer for versions far above the maximum and warns about incompatibilities', () => {
+    const claude = evaluateHarnessVersion('claude-code', '4.0.0')
+    expect(claude.status).toBe('much-newer')
+    expect(claude.message).toContain('much newer')
+    expect(claude.message).toContain('incompatibilities')
+
+    const codex = evaluateHarnessVersion('codex-cli', '2.0.0')
+    expect(codex.status).toBe('much-newer')
+
+    const cline = evaluateHarnessVersion('cline', '5.0.0')
+    expect(cline.status).toBe('much-newer')
+  })
+
+  it('returns unknown for missing version, unparseable version, or unknown harness ID', () => {
+    const missing = evaluateHarnessVersion('claude-code')
+    expect(missing.status).toBe('unknown')
+    expect(missing.supportedRange).toBe('v1.x – v2.x')
+    expect(missing.installedVersion).toBeUndefined()
+
+    const malformed = evaluateHarnessVersion('claude-code', 'dev-build')
+    expect(malformed.status).toBe('unknown')
+    expect(malformed.supportedRange).toBe('v1.x – v2.x')
+
+    const unknownHarness = evaluateHarnessVersion('custom-unknown-harness', '1.2.3')
+    expect(unknownHarness.status).toBe('unknown')
+    expect(unknownHarness.supportedRange).toBeUndefined()
+  })
+})
+
+describe('detectHarnessVersion (extension & app metadata probes)', () => {
+  it('detects VS Code extension versions from package.json and picks the highest version', async () => {
+    const home = await makeTempDir()
+    const extOld = path.join(home, '.vscode', 'extensions', 'saoudrizwan.claude-dev-3.8.1')
+    const extNew = path.join(home, '.vscode', 'extensions', 'saoudrizwan.claude-dev-3.14.2')
+    await fs.mkdir(extOld, { recursive: true })
+    await fs.mkdir(extNew, { recursive: true })
+    await fs.writeFile(path.join(extOld, 'package.json'), JSON.stringify({ version: '3.8.1' }))
+    await fs.writeFile(path.join(extNew, 'package.json'), JSON.stringify({ version: '3.14.2' }))
+
+    const result = await detectHarnessVersion('cline', { home, skipCli: true })
+    expect(result.status).toBe('supported')
+    expect(result.installedVersion).toBe('3.14.2')
+    expect(result.detectedVia).toBe('extension')
+    expect(result.supportedRange).toBe('v3.x')
+  })
+
+  it('detects extension versions from Cursor extensions directory when VS Code dir is absent', async () => {
+    const home = await makeTempDir()
+    const extDir = path.join(home, '.cursor', 'extensions', 'rooveterinaryinc.roo-cline-2.4.0')
+    await fs.mkdir(extDir, { recursive: true })
+    await fs.writeFile(path.join(extDir, 'package.json'), JSON.stringify({ version: '2.4.0' }))
+
+    const result = await detectHarnessVersion('roo-code', { home, skipCli: true })
+    expect(result.status).toBe('older')
+    expect(result.installedVersion).toBe('2.4.0')
+    expect(result.detectedVia).toBe('extension')
+  })
+
+  it('detects Windows desktop app metadata from package.json', async () => {
+    const home = await makeTempDir()
+    const localAppData = path.join(home, 'AppData', 'Local')
+    const appDir = path.join(localAppData, 'Programs', 'cursor', 'resources', 'app')
+    await fs.mkdir(appDir, { recursive: true })
+    await fs.writeFile(path.join(appDir, 'package.json'), JSON.stringify({ version: '0.49.6' }))
+
+    const result = await detectHarnessVersion('cursor', {
+      home,
+      platform: 'win32',
+      env: { LOCALAPPDATA: localAppData },
+      skipCli: true
+    })
+    expect(result.status).toBe('supported')
+    expect(result.installedVersion).toBe('0.49.6')
+    expect(result.detectedVia).toBe('app-metadata')
+  })
+
+  it('detects macOS desktop app metadata from Info.plist CFBundleShortVersionString', async () => {
+    const home = await makeTempDir()
+    const plistDir = path.join(home, 'Applications', 'Cursor.app', 'Contents')
+    await fs.mkdir(plistDir, { recursive: true })
+    await fs.writeFile(
+      path.join(plistDir, 'Info.plist'),
+      `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>Cursor</string>
+  <key>CFBundleShortVersionString</key>
+  <string>0.48.7</string>
+  <key>CFBundleVersion</key>
+  <string>0.48.7</string>
+</dict>
+</plist>`
+    )
+
+    const result = await detectHarnessVersion('cursor', {
+      home,
+      platform: 'darwin',
+      skipCli: true
+    })
+    expect(result.status).toBe('supported')
+    expect(result.installedVersion).toBe('0.48.7')
+    expect(result.detectedVia).toBe('app-metadata')
+  })
+
+  it('returns unknown without throwing when no CLI, extension, or metadata is found', async () => {
+    const home = await makeTempDir()
+    const result = await detectHarnessVersion('claude-code', {
+      home,
+      platform: 'linux',
+      skipCli: true
+    })
+    expect(result.status).toBe('unknown')
+    expect(result.supportedRange).toBe('v1.x – v2.x')
+  })
+})
