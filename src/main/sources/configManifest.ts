@@ -1,0 +1,874 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { listRepositories, setRepoSkillEnabled } from './gitSources'
+import { runGitCommand } from './gitUpdate'
+import { listPluginRepos, setRepoPluginEnabled } from './pluginsStore'
+
+export interface ManifestSkillLink {
+  skillName: string
+  relativePath: string
+}
+
+export interface ManifestSkillRepoEntry {
+  slug: string
+  url: string
+  commitSha?: string
+  enabledSkills: ManifestSkillLink[]
+}
+
+export interface ManifestPluginLink {
+  pluginName: string
+  relativePath: string
+  disabled?: boolean
+}
+
+export interface ManifestPluginRepoEntry {
+  slug: string
+  url: string
+  commitSha?: string
+  enabledPlugins: ManifestPluginLink[]
+}
+
+export interface ConfigSourcesManifest {
+  version: 1
+  skillRepos: ManifestSkillRepoEntry[]
+  pluginRepos: ManifestPluginRepoEntry[]
+}
+
+export interface ConfigRepoStatus {
+  isGitRepo: boolean
+  remoteUrl: string | null
+  branch: string | null
+  hasManifest: boolean
+  totalSkillRepos: number
+  totalPluginRepos: number
+  missingSkillRepos: ManifestSkillRepoEntry[]
+  missingPluginRepos: ManifestPluginRepoEntry[]
+  missingSkillLinks: Array<{ slug: string; skillName: string; relativePath: string }>
+  missingPluginLinks: Array<{
+    slug: string
+    pluginName: string
+    relativePath: string
+    disabled?: boolean
+  }>
+  needsRestore: boolean
+}
+
+export interface ConfigRestoreResult {
+  clonedSkillRepos: string[]
+  clonedPluginRepos: string[]
+  restoredSkillLinks: string[]
+  restoredPluginLinks: string[]
+  errors: Array<{ target: string; message: string }>
+}
+
+export interface ConfigRepoSyncResult {
+  ok: boolean
+  message: string
+  restore?: ConfigRestoreResult
+}
+
+export const MANIFEST_FILENAME = 'sources.json'
+export const GITIGNORE_BEGIN_MARKER = '# BEGIN harness-config-adapter managed'
+export const GITIGNORE_END_MARKER = '# END harness-config-adapter managed'
+
+const ALWAYS_IGNORED_ENTRIES = [
+  '.backups/',
+  '.adapter-state.json',
+  '.sources/',
+  '.plugin-sources/'
+]
+
+const LOCAL_STATE_ENTRIES = new Set(['.backups', '.adapter-state.json'])
+const SCAFFOLD_DIRS = new Set([
+  'skills',
+  'plugins',
+  'agents',
+  'instructions',
+  '.sources',
+  '.plugin-sources',
+  '.disabled'
+])
+
+function normalizePathForCompare(p: string): string {
+  const resolved = path.resolve(p)
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved
+}
+
+function errorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message
+  return String(err)
+}
+
+function validateSafeSegment(value: string, label: string): string {
+  const clean = value.trim()
+  if (!clean || clean.includes('/') || clean.includes('\\') || clean === '.' || clean === '..') {
+    throw new Error(`Invalid ${label}: "${value}"`)
+  }
+  return clean
+}
+
+async function pathExists(p: string): Promise<boolean> {
+  try {
+    await fs.lstat(p)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function resolveLinkTarget(linkPath: string): Promise<string | null> {
+  try {
+    const stat = await fs.lstat(linkPath)
+    if (!stat.isSymbolicLink()) return null
+    return await fs.realpath(linkPath)
+  } catch {
+    return null
+  }
+}
+
+async function removeBrokenSymlinkIfPresent(linkPath: string): Promise<void> {
+  const stat = await fs.lstat(linkPath).catch(() => null)
+  if (!stat || !stat.isSymbolicLink()) return
+  const target = await fs.realpath(linkPath).catch(() => null)
+  if (!target) {
+    await fs.unlink(linkPath).catch(() => undefined)
+  }
+}
+
+async function createDirectoryLink(targetPath: string, linkPath: string): Promise<void> {
+  await fs.mkdir(path.dirname(linkPath), { recursive: true })
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+  await fs.symlink(targetPath, linkPath, linkType)
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
+}
+
+function parseSkillRepoEntry(raw: unknown): ManifestSkillRepoEntry | null {
+  if (!isRecord(raw)) return null
+  const slug = typeof raw.slug === 'string' ? raw.slug.trim() : ''
+  const url = typeof raw.url === 'string' ? raw.url.trim() : ''
+  if (!slug || !url) return null
+  const commitSha =
+    typeof raw.commitSha === 'string' && raw.commitSha.trim() ? raw.commitSha.trim() : undefined
+
+  const enabledSkills: ManifestSkillLink[] = []
+  if (Array.isArray(raw.enabledSkills)) {
+    for (const item of raw.enabledSkills) {
+      if (!isRecord(item)) continue
+      const skillName = typeof item.skillName === 'string' ? item.skillName.trim() : ''
+      const relativePath = typeof item.relativePath === 'string' ? item.relativePath.trim() : ''
+      if (skillName && relativePath) {
+        enabledSkills.push({ skillName, relativePath })
+      }
+    }
+  }
+
+  return {
+    slug,
+    url,
+    ...(commitSha ? { commitSha } : {}),
+    enabledSkills
+  }
+}
+
+function parsePluginRepoEntry(raw: unknown): ManifestPluginRepoEntry | null {
+  if (!isRecord(raw)) return null
+  const slug = typeof raw.slug === 'string' ? raw.slug.trim() : ''
+  const url = typeof raw.url === 'string' ? raw.url.trim() : ''
+  if (!slug || !url) return null
+  const commitSha =
+    typeof raw.commitSha === 'string' && raw.commitSha.trim() ? raw.commitSha.trim() : undefined
+
+  const enabledPlugins: ManifestPluginLink[] = []
+  if (Array.isArray(raw.enabledPlugins)) {
+    for (const item of raw.enabledPlugins) {
+      if (!isRecord(item)) continue
+      const pluginName = typeof item.pluginName === 'string' ? item.pluginName.trim() : ''
+      const relativePath = typeof item.relativePath === 'string' ? item.relativePath.trim() : ''
+      if (pluginName && relativePath) {
+        const disabled = item.disabled === true ? true : undefined
+        enabledPlugins.push({
+          pluginName,
+          relativePath,
+          ...(disabled ? { disabled: true } : {})
+        })
+      }
+    }
+  }
+
+  return {
+    slug,
+    url,
+    ...(commitSha ? { commitSha } : {}),
+    enabledPlugins
+  }
+}
+
+export async function readConfigManifest(
+  centralRoot: string
+): Promise<ConfigSourcesManifest | null> {
+  const manifestPath = path.join(centralRoot, MANIFEST_FILENAME)
+  try {
+    const raw = await fs.readFile(manifestPath, 'utf8')
+    const parsed: unknown = JSON.parse(raw)
+    if (!isRecord(parsed) || parsed.version !== 1) return null
+    if (!Array.isArray(parsed.skillRepos) || !Array.isArray(parsed.pluginRepos)) return null
+
+    const skillRepos = parsed.skillRepos
+      .map(parseSkillRepoEntry)
+      .filter((entry): entry is ManifestSkillRepoEntry => entry !== null)
+    const pluginRepos = parsed.pluginRepos
+      .map(parsePluginRepoEntry)
+      .filter((entry): entry is ManifestPluginRepoEntry => entry !== null)
+
+    return {
+      version: 1,
+      skillRepos,
+      pluginRepos
+    }
+  } catch {
+    return null
+  }
+}
+
+function buildManagedGitignoreBlock(manifest: ConfigSourcesManifest | null): string[] {
+  const dynamicLines = new Set<string>()
+  if (manifest) {
+    for (const repo of manifest.skillRepos) {
+      for (const skill of repo.enabledSkills) {
+        dynamicLines.add(`skills/${skill.skillName}/`)
+      }
+    }
+    for (const repo of manifest.pluginRepos) {
+      for (const plugin of repo.enabledPlugins) {
+        dynamicLines.add(`plugins/${plugin.pluginName}/`)
+        dynamicLines.add(`.disabled/plugins/${plugin.pluginName}/`)
+      }
+    }
+  }
+
+  const sortedDynamic = Array.from(dynamicLines).sort((a, b) => a.localeCompare(b))
+  return [
+    GITIGNORE_BEGIN_MARKER,
+    ...ALWAYS_IGNORED_ENTRIES,
+    ...sortedDynamic,
+    GITIGNORE_END_MARKER
+  ]
+}
+
+export async function updateManagedGitignore(
+  centralRoot: string,
+  manifest?: ConfigSourcesManifest | null
+): Promise<void> {
+  const resolvedManifest = manifest === undefined ? await readConfigManifest(centralRoot) : manifest
+  const managedLines = buildManagedGitignoreBlock(resolvedManifest)
+  const gitignorePath = path.join(centralRoot, '.gitignore')
+
+  const existingRaw = await fs.readFile(gitignorePath, 'utf8').catch(() => null)
+  if (existingRaw === null || existingRaw.trim().length === 0) {
+    const nextContent = managedLines.join('\n') + '\n'
+    if (existingRaw !== nextContent) {
+      await fs.writeFile(gitignorePath, nextContent, 'utf8')
+    }
+    return
+  }
+
+  const eol = existingRaw.includes('\r\n') ? '\r\n' : '\n'
+  const lines = existingRaw.replace(/\r\n/g, '\n').split('\n')
+  // Strip single trailing empty element created by a trailing newline
+  if (lines.length > 0 && lines[lines.length - 1] === '') {
+    lines.pop()
+  }
+
+  const beginIdx = lines.findIndex((line) => line.trim() === GITIGNORE_BEGIN_MARKER)
+  const endIdx =
+    beginIdx >= 0
+      ? lines.findIndex((line, idx) => idx >= beginIdx && line.trim() === GITIGNORE_END_MARKER)
+      : -1
+
+  let nextLines: string[]
+  if (beginIdx >= 0 && endIdx >= beginIdx) {
+    nextLines = [...lines.slice(0, beginIdx), ...managedLines, ...lines.slice(endIdx + 1)]
+  } else {
+    nextLines = [...lines, '', ...managedLines]
+  }
+
+  const nextContent = nextLines.join(eol) + eol
+  if (existingRaw !== nextContent) {
+    await fs.writeFile(gitignorePath, nextContent, 'utf8')
+  }
+}
+
+export async function syncConfigManifest(centralRoot: string): Promise<ConfigSourcesManifest> {
+  const [skillRepoList, pluginRepoList] = await Promise.all([
+    listRepositories(centralRoot),
+    listPluginRepos(centralRoot)
+  ])
+
+  const skillRepos: ManifestSkillRepoEntry[] = []
+  for (const repo of skillRepoList) {
+    const url = repo.remoteUrl.trim()
+    if (!url) continue
+    const enabledSkills = repo.skills
+      .filter((skill) => skill.enabled)
+      .map((skill) => ({
+        skillName: skill.skillName,
+        relativePath: skill.relativePath
+      }))
+      .sort((a, b) => a.skillName.localeCompare(b.skillName))
+
+    skillRepos.push({
+      slug: repo.slug,
+      url,
+      ...(repo.commitSha ? { commitSha: repo.commitSha } : {}),
+      enabledSkills
+    })
+  }
+  skillRepos.sort((a, b) => a.slug.localeCompare(b.slug))
+
+  const pluginRepos: ManifestPluginRepoEntry[] = []
+  for (const repo of pluginRepoList) {
+    const url = repo.remoteUrl.trim()
+    if (!url) continue
+
+    const enabledPlugins: ManifestPluginLink[] = []
+    for (const plugin of repo.plugins) {
+      if (!plugin.enabled) continue
+      const targetDir =
+        plugin.relativePath === '.'
+          ? repo.repoPath
+          : path.resolve(repo.repoPath, plugin.relativePath)
+      const realTargetDir = await fs.realpath(targetDir).catch(() => path.resolve(targetDir))
+      const normalizedTarget = normalizePathForCompare(realTargetDir)
+
+      const activeTarget = await resolveLinkTarget(
+        path.join(centralRoot, 'plugins', plugin.pluginName)
+      )
+      const disabledTarget = await resolveLinkTarget(
+        path.join(centralRoot, '.disabled', 'plugins', plugin.pluginName)
+      )
+
+      const isActive =
+        activeTarget !== null && normalizePathForCompare(activeTarget) === normalizedTarget
+      const isDisabled =
+        !isActive &&
+        disabledTarget !== null &&
+        normalizePathForCompare(disabledTarget) === normalizedTarget
+
+      enabledPlugins.push({
+        pluginName: plugin.pluginName,
+        relativePath: plugin.relativePath,
+        ...(isDisabled ? { disabled: true } : {})
+      })
+    }
+    enabledPlugins.sort((a, b) => a.pluginName.localeCompare(b.pluginName))
+
+    pluginRepos.push({
+      slug: repo.slug,
+      url,
+      ...(repo.commitSha ? { commitSha: repo.commitSha } : {}),
+      enabledPlugins
+    })
+  }
+  pluginRepos.sort((a, b) => a.slug.localeCompare(b.slug))
+
+  const manifest: ConfigSourcesManifest = {
+    version: 1,
+    skillRepos,
+    pluginRepos
+  }
+
+  await fs.mkdir(centralRoot, { recursive: true })
+  await fs.writeFile(
+    path.join(centralRoot, MANIFEST_FILENAME),
+    JSON.stringify(manifest, null, 2) + '\n',
+    'utf8'
+  )
+  await updateManagedGitignore(centralRoot, manifest)
+
+  return manifest
+}
+
+export async function safeSyncConfigManifest(centralRoot: string): Promise<void> {
+  try {
+    await syncConfigManifest(centralRoot)
+  } catch {
+    // Best-effort manifest sync must never break core repo operations
+  }
+}
+
+export async function getConfigRepoStatus(centralRoot: string): Promise<ConfigRepoStatus> {
+  const isGitRepo = await pathExists(path.join(centralRoot, '.git'))
+  let remoteUrl: string | null = null
+  let branch: string | null = null
+
+  if (isGitRepo) {
+    const [rawRemote, rawBranch] = await Promise.all([
+      runGitCommand(['config', '--get', 'remote.origin.url'], centralRoot).catch(() => ''),
+      runGitCommand(['rev-parse', '--abbrev-ref', 'HEAD'], centralRoot).catch(() => '')
+    ])
+    remoteUrl = rawRemote || null
+    branch = rawBranch || null
+  }
+
+  const manifest = await readConfigManifest(centralRoot)
+  if (!manifest) {
+    return {
+      isGitRepo,
+      remoteUrl,
+      branch,
+      hasManifest: false,
+      totalSkillRepos: 0,
+      totalPluginRepos: 0,
+      missingSkillRepos: [],
+      missingPluginRepos: [],
+      missingSkillLinks: [],
+      missingPluginLinks: [],
+      needsRestore: false
+    }
+  }
+
+  const missingSkillRepos: ManifestSkillRepoEntry[] = []
+  const missingSkillLinks: ConfigRepoStatus['missingSkillLinks'] = []
+
+  for (const repo of manifest.skillRepos) {
+    const repoPath = path.join(centralRoot, '.sources', repo.slug)
+    const repoExists = await pathExists(path.join(repoPath, '.git'))
+    if (!repoExists) {
+      missingSkillRepos.push(repo)
+    }
+
+    for (const skill of repo.enabledSkills) {
+      const targetDir =
+        skill.relativePath === '.' ? repoPath : path.resolve(repoPath, skill.relativePath)
+      const linkPath = path.join(centralRoot, 'skills', skill.skillName)
+      const [realLinkTarget, realTargetDir] = await Promise.all([
+        resolveLinkTarget(linkPath),
+        fs.realpath(targetDir).catch(() => null)
+      ])
+      const linked =
+        realLinkTarget !== null &&
+        realTargetDir !== null &&
+        normalizePathForCompare(realLinkTarget) === normalizePathForCompare(realTargetDir)
+      if (!linked) {
+        missingSkillLinks.push({
+          slug: repo.slug,
+          skillName: skill.skillName,
+          relativePath: skill.relativePath
+        })
+      }
+    }
+  }
+
+  const missingPluginRepos: ManifestPluginRepoEntry[] = []
+  const missingPluginLinks: ConfigRepoStatus['missingPluginLinks'] = []
+
+  for (const repo of manifest.pluginRepos) {
+    const repoPath = path.join(centralRoot, '.plugin-sources', repo.slug)
+    const repoExists = await pathExists(path.join(repoPath, '.git'))
+    if (!repoExists) {
+      missingPluginRepos.push(repo)
+    }
+
+    for (const plugin of repo.enabledPlugins) {
+      const targetDir =
+        plugin.relativePath === '.' ? repoPath : path.resolve(repoPath, plugin.relativePath)
+      const linkPath = plugin.disabled
+        ? path.join(centralRoot, '.disabled', 'plugins', plugin.pluginName)
+        : path.join(centralRoot, 'plugins', plugin.pluginName)
+      const [realLinkTarget, realTargetDir] = await Promise.all([
+        resolveLinkTarget(linkPath),
+        fs.realpath(targetDir).catch(() => null)
+      ])
+      const linked =
+        realLinkTarget !== null &&
+        realTargetDir !== null &&
+        normalizePathForCompare(realLinkTarget) === normalizePathForCompare(realTargetDir)
+      if (!linked) {
+        missingPluginLinks.push({
+          slug: repo.slug,
+          pluginName: plugin.pluginName,
+          relativePath: plugin.relativePath,
+          ...(plugin.disabled ? { disabled: true } : {})
+        })
+      }
+    }
+  }
+
+  const needsRestore =
+    missingSkillRepos.length > 0 ||
+    missingPluginRepos.length > 0 ||
+    missingSkillLinks.length > 0 ||
+    missingPluginLinks.length > 0
+
+  return {
+    isGitRepo,
+    remoteUrl,
+    branch,
+    hasManifest: true,
+    totalSkillRepos: manifest.skillRepos.length,
+    totalPluginRepos: manifest.pluginRepos.length,
+    missingSkillRepos,
+    missingPluginRepos,
+    missingSkillLinks,
+    missingPluginLinks,
+    needsRestore
+  }
+}
+
+async function cloneWithOptionalPin(
+  url: string,
+  destPath: string,
+  commitSha?: string
+): Promise<void> {
+  await fs.mkdir(path.dirname(destPath), { recursive: true })
+  await runGitCommand(['clone', '--depth', '1', url, destPath])
+
+  if (!commitSha) return
+  const currentSha = await runGitCommand(['rev-parse', 'HEAD'], destPath).catch(() => '')
+  if (currentSha && currentSha.toLowerCase() === commitSha.toLowerCase()) return
+
+  try {
+    await runGitCommand(['fetch', '--depth', '1', 'origin', commitSha], destPath)
+    await runGitCommand(['checkout', 'FETCH_HEAD'], destPath)
+    return
+  } catch {
+    // Some remotes / local bare repos disallow fetching arbitrary SHAs directly in shallow mode.
+  }
+
+  try {
+    await runGitCommand(['fetch', '--unshallow', 'origin'], destPath)
+    await runGitCommand(['checkout', commitSha], destPath)
+  } catch {
+    // Fall back gracefully to the cloned HEAD when the pinned commit is unreachable.
+  }
+}
+
+async function restoreDisabledPluginLink(
+  centralRoot: string,
+  repoPath: string,
+  relativePath: string,
+  pluginName: string
+): Promise<void> {
+  const cleanName = validateSafeSegment(pluginName, 'plugin name')
+  const targetDir = relativePath === '.' ? repoPath : path.resolve(repoPath, relativePath)
+  const normalizedRepo = path.resolve(repoPath)
+  if (targetDir !== normalizedRepo && !targetDir.startsWith(normalizedRepo + path.sep)) {
+    throw new Error('Invalid plugin path outside repository root.')
+  }
+
+  const disabledLinkPath = path.join(centralRoot, '.disabled', 'plugins', cleanName)
+  await removeBrokenSymlinkIfPresent(disabledLinkPath)
+
+  if (await pathExists(disabledLinkPath)) {
+    const existingTarget = await resolveLinkTarget(disabledLinkPath)
+    const realTarget = await fs.realpath(targetDir).catch(() => targetDir)
+    if (
+      existingTarget &&
+      normalizePathForCompare(existingTarget) === normalizePathForCompare(realTarget)
+    ) {
+      return
+    }
+    throw new Error(`Disabled plugin "${cleanName}" already exists in .disabled/plugins/.`)
+  }
+
+  await createDirectoryLink(targetDir, disabledLinkPath)
+}
+
+export async function restoreFromManifest(centralRoot: string): Promise<ConfigRestoreResult> {
+  const result: ConfigRestoreResult = {
+    clonedSkillRepos: [],
+    clonedPluginRepos: [],
+    restoredSkillLinks: [],
+    restoredPluginLinks: [],
+    errors: []
+  }
+
+  const manifest = await readConfigManifest(centralRoot)
+  if (!manifest) return result
+
+  for (const repo of manifest.skillRepos) {
+    let cleanSlug: string
+    try {
+      cleanSlug = validateSafeSegment(repo.slug, 'skill repository slug')
+    } catch (err) {
+      result.errors.push({ target: repo.slug, message: errorMessage(err) })
+      continue
+    }
+
+    const destPath = path.join(centralRoot, '.sources', cleanSlug)
+    if (!(await pathExists(path.join(destPath, '.git')))) {
+      try {
+        await cloneWithOptionalPin(repo.url, destPath, repo.commitSha)
+        result.clonedSkillRepos.push(cleanSlug)
+      } catch (err) {
+        result.errors.push({ target: cleanSlug, message: errorMessage(err) })
+        continue
+      }
+    }
+
+    for (const skill of repo.enabledSkills) {
+      try {
+        const cleanSkillName = validateSafeSegment(skill.skillName, 'skill name')
+        const targetDir =
+          skill.relativePath === '.' ? destPath : path.resolve(destPath, skill.relativePath)
+        const linkPath = path.join(centralRoot, 'skills', cleanSkillName)
+        await removeBrokenSymlinkIfPresent(linkPath)
+
+        const [realLinkTarget, realTargetDir] = await Promise.all([
+          resolveLinkTarget(linkPath),
+          fs.realpath(targetDir).catch(() => null)
+        ])
+        if (
+          realLinkTarget &&
+          realTargetDir &&
+          normalizePathForCompare(realLinkTarget) === normalizePathForCompare(realTargetDir)
+        ) {
+          continue
+        }
+
+        await setRepoSkillEnabled(
+          centralRoot,
+          cleanSlug,
+          skill.relativePath,
+          cleanSkillName,
+          true,
+          { skipManifestSync: true }
+        )
+        result.restoredSkillLinks.push(cleanSkillName)
+      } catch (err) {
+        result.errors.push({
+          target: `${cleanSlug}/${skill.skillName}`,
+          message: errorMessage(err)
+        })
+      }
+    }
+  }
+
+  for (const repo of manifest.pluginRepos) {
+    let cleanSlug: string
+    try {
+      cleanSlug = validateSafeSegment(repo.slug, 'plugin repository slug')
+    } catch (err) {
+      result.errors.push({ target: repo.slug, message: errorMessage(err) })
+      continue
+    }
+
+    const destPath = path.join(centralRoot, '.plugin-sources', cleanSlug)
+    if (!(await pathExists(path.join(destPath, '.git')))) {
+      try {
+        await cloneWithOptionalPin(repo.url, destPath, repo.commitSha)
+        result.clonedPluginRepos.push(cleanSlug)
+      } catch (err) {
+        result.errors.push({ target: cleanSlug, message: errorMessage(err) })
+        continue
+      }
+    }
+
+    for (const plugin of repo.enabledPlugins) {
+      try {
+        const cleanPluginName = validateSafeSegment(plugin.pluginName, 'plugin name')
+        const targetDir =
+          plugin.relativePath === '.' ? destPath : path.resolve(destPath, plugin.relativePath)
+        const expectedLinkPath = plugin.disabled
+          ? path.join(centralRoot, '.disabled', 'plugins', cleanPluginName)
+          : path.join(centralRoot, 'plugins', cleanPluginName)
+        await removeBrokenSymlinkIfPresent(expectedLinkPath)
+
+        const [realLinkTarget, realTargetDir] = await Promise.all([
+          resolveLinkTarget(expectedLinkPath),
+          fs.realpath(targetDir).catch(() => null)
+        ])
+        if (
+          realLinkTarget &&
+          realTargetDir &&
+          normalizePathForCompare(realLinkTarget) === normalizePathForCompare(realTargetDir)
+        ) {
+          continue
+        }
+
+        if (plugin.disabled) {
+          await restoreDisabledPluginLink(
+            centralRoot,
+            destPath,
+            plugin.relativePath,
+            cleanPluginName
+          )
+        } else {
+          await setRepoPluginEnabled(
+            centralRoot,
+            cleanSlug,
+            plugin.relativePath,
+            cleanPluginName,
+            true,
+            { skipManifestSync: true }
+          )
+        }
+        result.restoredPluginLinks.push(cleanPluginName)
+      } catch (err) {
+        result.errors.push({
+          target: `${cleanSlug}/${plugin.pluginName}`,
+          message: errorMessage(err)
+        })
+      }
+    }
+  }
+
+  await updateManagedGitignore(centralRoot, manifest)
+  return result
+}
+
+async function isDirectoryEmptyOfUserFiles(dirPath: string, allowEmptySubdirs: boolean): Promise<boolean> {
+  const entries = await fs.readdir(dirPath, { withFileTypes: true }).catch(() => [])
+  for (const entry of entries) {
+    if (entry.isDirectory() && allowEmptySubdirs) {
+      const childEmpty = await isDirectoryEmptyOfUserFiles(path.join(dirPath, entry.name), true)
+      if (!childEmpty) return false
+    } else {
+      return false
+    }
+  }
+  return true
+}
+
+async function isEmptyMcpsFile(filePath: string): Promise<boolean> {
+  try {
+    const raw = await fs.readFile(filePath, 'utf8')
+    const parsed: unknown = JSON.parse(raw)
+    if (!isRecord(parsed)) return false
+    const servers = parsed.servers
+    return isRecord(servers) && Object.keys(servers).length === 0
+  } catch {
+    return false
+  }
+}
+
+async function hasExistingUserContent(centralRoot: string): Promise<boolean> {
+  const entries = await fs.readdir(centralRoot, { withFileTypes: true }).catch(() => [])
+  for (const entry of entries) {
+    if (LOCAL_STATE_ENTRIES.has(entry.name)) continue
+    const fullPath = path.join(centralRoot, entry.name)
+    if (entry.isDirectory() && SCAFFOLD_DIRS.has(entry.name)) {
+      const empty = await isDirectoryEmptyOfUserFiles(fullPath, entry.name === '.disabled')
+      if (!empty) return true
+      continue
+    }
+    if (entry.isFile() && entry.name === 'mcps.json') {
+      if (!(await isEmptyMcpsFile(fullPath))) return true
+      continue
+    }
+    return true
+  }
+  return false
+}
+
+async function moveEntry(src: string, dest: string): Promise<void> {
+  await fs.mkdir(path.dirname(dest), { recursive: true })
+  try {
+    await fs.rename(src, dest)
+  } catch (err: unknown) {
+    const code = (err as NodeJS.ErrnoException)?.code
+    if (code !== 'EXDEV' && code !== 'EPERM') throw err
+    await fs.cp(src, dest, { recursive: true, verbatimSymlinks: true })
+    await fs.rm(src, { recursive: true, force: true })
+  }
+}
+
+function summarizeRestore(prefix: string, restore: ConfigRestoreResult): string {
+  const repoCount = restore.clonedSkillRepos.length + restore.clonedPluginRepos.length
+  const linkCount = restore.restoredSkillLinks.length + restore.restoredPluginLinks.length
+  const parts: string[] = [prefix]
+  if (repoCount > 0 || linkCount > 0) {
+    parts.push(`Restored ${repoCount} repo(s) and ${linkCount} link(s).`)
+  }
+  if (restore.errors.length > 0) {
+    parts.push(`${restore.errors.length} restore error(s) occurred.`)
+  }
+  return parts.join(' ')
+}
+
+export async function cloneConfigRepo(
+  centralRoot: string,
+  repoUrl: string
+): Promise<ConfigRepoSyncResult> {
+  const trimmedUrl = repoUrl.trim()
+  if (!trimmedUrl) {
+    throw new Error('Configuration repository URL is required.')
+  }
+
+  await fs.mkdir(centralRoot, { recursive: true })
+  if (await pathExists(path.join(centralRoot, '.git'))) {
+    throw new Error(
+      'Central config directory is already a Git repository. Pull updates instead or choose a different directory.'
+    )
+  }
+
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hca-config-clone-'))
+  try {
+    await runGitCommand(['clone', trimmedUrl, tempDir])
+
+    const needsBackup = await hasExistingUserContent(centralRoot)
+    const existingEntries = await fs.readdir(centralRoot, { withFileTypes: true }).catch(() => [])
+
+    if (needsBackup) {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+      const backupDir = path.join(centralRoot, '.backups', `pre-clone-${stamp}`)
+      await fs.mkdir(backupDir, { recursive: true })
+      for (const entry of existingEntries) {
+        if (LOCAL_STATE_ENTRIES.has(entry.name)) continue
+        await moveEntry(path.join(centralRoot, entry.name), path.join(backupDir, entry.name))
+      }
+    } else {
+      const clonedNames = new Set(await fs.readdir(tempDir))
+      for (const entry of existingEntries) {
+        if (LOCAL_STATE_ENTRIES.has(entry.name)) continue
+        if (clonedNames.has(entry.name)) {
+          await fs.rm(path.join(centralRoot, entry.name), { recursive: true, force: true })
+        }
+      }
+    }
+
+    const clonedEntries = await fs.readdir(tempDir)
+    for (const name of clonedEntries) {
+      if (LOCAL_STATE_ENTRIES.has(name)) continue
+      await moveEntry(path.join(tempDir, name), path.join(centralRoot, name))
+    }
+  } finally {
+    await fs.rm(tempDir, { recursive: true, force: true }).catch(() => undefined)
+  }
+
+  const restore = await restoreFromManifest(centralRoot)
+  return {
+    ok: restore.errors.length === 0,
+    message: summarizeRestore('Cloned configuration repository.', restore),
+    restore
+  }
+}
+
+export async function pullConfigRepo(centralRoot: string): Promise<ConfigRepoSyncResult> {
+  if (!(await pathExists(path.join(centralRoot, '.git')))) {
+    throw new Error('Central config directory is not a Git repository.')
+  }
+
+  const remoteUrl = await runGitCommand(
+    ['config', '--get', 'remote.origin.url'],
+    centralRoot
+  ).catch(() => '')
+  if (!remoteUrl) {
+    throw new Error('Central config repository has no "origin" remote configured.')
+  }
+
+  const pullSummary = await runGitCommand(['pull', '--ff-only'], centralRoot)
+  const restore = await restoreFromManifest(centralRoot)
+  const prefix = pullSummary || 'Pulled configuration repository updates.'
+
+  return {
+    ok: restore.errors.length === 0,
+    message: summarizeRestore(prefix, restore),
+    restore
+  }
+}

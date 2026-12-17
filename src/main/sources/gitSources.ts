@@ -3,6 +3,7 @@ import { promisify } from 'node:util'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { parse as parseYaml } from 'yaml'
+import { safeSyncConfigManifest } from './configManifest'
 import { checkShallowRepoUpdates, gitEnv, pullShallowRepo } from './gitUpdate'
 
 const execFileAsync = promisify(execFile)
@@ -268,7 +269,9 @@ export async function cloneRepository(
   }
 
   await runGit(['clone', '--depth', '1', trimmedUrl, destPath])
-  return getRepoInfo(centralRoot, slug)
+  const info = await getRepoInfo(centralRoot, slug)
+  await safeSyncConfigManifest(centralRoot)
+  return info
 }
 
 export async function checkRepositoryUpdates(
@@ -300,6 +303,7 @@ export async function fetchAndPullRepository(
 
   const result = await pullShallowRepo(repoPath)
   const skills = await discoverSkillsInRepo(centralRoot, repoPath, slug)
+  await safeSyncConfigManifest(centralRoot)
 
   return {
     slug,
@@ -316,7 +320,8 @@ export async function setRepoSkillEnabled(
   slug: string,
   relativeSkillPath: string,
   skillName: string,
-  enabled: boolean
+  enabled: boolean,
+  options?: { skipManifestSync?: boolean }
 ): Promise<DiscoveredRepoSkill[]> {
   const repoPath = path.join(centralRoot, '.sources', slug)
   const targetDir =
@@ -343,6 +348,9 @@ export async function setRepoSkillEnabled(
         existingTarget &&
         path.resolve(existingTarget).toLowerCase() === path.resolve(realTarget).toLowerCase()
       ) {
+        if (!options?.skipManifestSync) {
+          await safeSyncConfigManifest(centralRoot)
+        }
         return discoverSkillsInRepo(centralRoot, repoPath, slug)
       }
       throw new Error(
@@ -361,7 +369,11 @@ export async function setRepoSkillEnabled(
     }
   }
 
-  return discoverSkillsInRepo(centralRoot, repoPath, slug)
+  const skills = await discoverSkillsInRepo(centralRoot, repoPath, slug)
+  if (!options?.skipManifestSync) {
+    await safeSyncConfigManifest(centralRoot)
+  }
+  return skills
 }
 
 async function updateRepoUnlinkIntent(
@@ -409,4 +421,5 @@ export async function removeRepository(centralRoot: string, slug: string): Promi
   }
 
   await fs.rm(repoPath, { recursive: true, force: true })
+  await safeSyncConfigManifest(centralRoot)
 }

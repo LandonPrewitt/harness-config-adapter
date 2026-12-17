@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { safeSyncConfigManifest } from './configManifest'
 import { deriveRepoSlug, parseSkillFrontmatter, type RepoUpdateCheckResult } from './gitSources'
 import { checkShallowRepoUpdates, gitEnv, pullShallowRepo } from './gitUpdate'
 import { ensureCentralRoot } from './localAssets'
@@ -616,7 +617,9 @@ export async function clonePluginRepo(
   }
 
   await runGit(['clone', '--depth', '1', trimmedUrl, destPath])
-  return getPluginRepoInfo(centralRoot, slug)
+  const info = await getPluginRepoInfo(centralRoot, slug)
+  await safeSyncConfigManifest(centralRoot)
+  return info
 }
 
 export async function checkPluginRepoUpdates(
@@ -648,6 +651,7 @@ export async function pullPluginRepo(
 
   const result = await pullShallowRepo(repoPath)
   const plugins = await discoverPluginsInRepo(centralRoot, repoPath, slug)
+  await safeSyncConfigManifest(centralRoot)
 
   return {
     slug,
@@ -664,7 +668,8 @@ export async function setRepoPluginEnabled(
   slug: string,
   relativePath: string,
   pluginName: string,
-  enabled: boolean
+  enabled: boolean,
+  options?: { skipManifestSync?: boolean }
 ): Promise<DiscoveredRepoPlugin[]> {
   const cleanName = validatePluginId(pluginName)
   const repoPath = path.join(centralRoot, '.plugin-sources', slug)
@@ -695,6 +700,9 @@ export async function setRepoPluginEnabled(
         existingTarget &&
         path.resolve(existingTarget).toLowerCase() === path.resolve(realTarget).toLowerCase()
       ) {
+        if (!options?.skipManifestSync) {
+          await safeSyncConfigManifest(centralRoot)
+        }
         return discoverPluginsInRepo(centralRoot, repoPath, slug)
       }
       throw new Error(
@@ -715,7 +723,11 @@ export async function setRepoPluginEnabled(
     }
   }
 
-  return discoverPluginsInRepo(centralRoot, repoPath, slug)
+  const plugins = await discoverPluginsInRepo(centralRoot, repoPath, slug)
+  if (!options?.skipManifestSync) {
+    await safeSyncConfigManifest(centralRoot)
+  }
+  return plugins
 }
 
 export async function removePluginRepo(centralRoot: string, slug: string): Promise<void> {
@@ -745,6 +757,7 @@ export async function removePluginRepo(centralRoot: string, slug: string): Promi
   }
 
   await fs.rm(repoPath, { recursive: true, force: true })
+  await safeSyncConfigManifest(centralRoot)
 }
 
 async function scanCentralPluginsDir(
@@ -826,7 +839,8 @@ async function movePluginEntry(fromPath: string, toPath: string): Promise<void> 
 export async function setCentralPluginEnabled(
   centralRoot: string,
   pluginId: string,
-  enabled: boolean
+  enabled: boolean,
+  options?: { skipManifestSync?: boolean }
 ): Promise<void> {
   const cleanId = validatePluginId(pluginId)
   await ensureCentralRoot(centralRoot)
@@ -844,6 +858,9 @@ export async function setCentralPluginEnabled(
     await movePluginEntry(activePath, disabledPath)
     if (stat.isSymbolicLink()) {
       await updatePluginRepoUnlinkIntent(centralRoot, cleanId, true)
+      if (!options?.skipManifestSync) {
+        await safeSyncConfigManifest(centralRoot)
+      }
     }
   } else {
     const stat = await fs.lstat(disabledPath).catch(() => null)
@@ -854,11 +871,15 @@ export async function setCentralPluginEnabled(
     }
     await movePluginEntry(disabledPath, activePath)
     await updatePluginRepoUnlinkIntent(centralRoot, cleanId, false)
+    if (stat.isSymbolicLink() && !options?.skipManifestSync) {
+      await safeSyncConfigManifest(centralRoot)
+    }
   }
 }
 
 export async function deleteCentralPlugin(centralRoot: string, pluginId: string): Promise<void> {
   const cleanId = validatePluginId(pluginId)
+  let removedSymlink = false
   for (const targetPath of [
     path.join(centralRoot, 'plugins', cleanId),
     path.join(centralRoot, '.disabled', 'plugins', cleanId)
@@ -868,8 +889,12 @@ export async function deleteCentralPlugin(centralRoot: string, pluginId: string)
     if (stat.isSymbolicLink()) {
       await fs.unlink(targetPath)
       await updatePluginRepoUnlinkIntent(centralRoot, cleanId, true)
+      removedSymlink = true
     } else {
       await fs.rm(targetPath, { recursive: true, force: true })
     }
+  }
+  if (removedSymlink) {
+    await safeSyncConfigManifest(centralRoot)
   }
 }
