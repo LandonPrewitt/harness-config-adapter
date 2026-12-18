@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useId, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { CheckCircle2, Cloud, TriangleAlert } from 'lucide-react'
 import type { ConfigRepoStatus, PortableSyncState } from '@shared/ipc'
@@ -7,6 +7,7 @@ import type { PortableSync } from '../usePortableSync'
 import {
   ArchiveRestoreIcon,
   ArrowRightIcon,
+  ChevronDownIcon,
   DownloadIcon,
   EyeIcon,
   FolderOpenIcon,
@@ -98,6 +99,8 @@ interface Props {
 export function PortableConfig({ sync, repo, root, enableState, onPickDirectory, onPreview, planning }: Props) {
   const { state, busy, run, feedback } = sync
   const [advanced, setAdvanced] = useState(false)
+  const [uploadPreview, setUploadPreview] = useState(false)
+  const uploadPreviewId = useId()
   const [connecting, setConnecting] = useState(false)
   const [url, setUrl] = useState('')
   const [review, setReview] = useState<PortableSyncState>()
@@ -106,6 +109,7 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
   const [nextEnableState, setNextEnableState] = useState<boolean>()
   const syncsEnableState = nextEnableState ?? enableState
   const status = state?.status ?? 'current'
+  const uploadPaths = state?.status === 'push' ? state.local : undefined
   const pick = status === 'disconnected' && repo?.isGitRepo
   const importing = status === 'disconnected' && !pick && connecting
   const [title, label, ActionIcon] = actions[status]
@@ -121,6 +125,10 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
     setChange(null)
     setNextUrl('')
   }, [repo?.remoteUrl])
+
+  useEffect(() => {
+    setUploadPreview(false)
+  }, [status, root, repo?.remoteUrl])
 
   function closeChange() {
     setChange(null)
@@ -202,19 +210,59 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
               : 'No sync recorded'}
           </div>
         </div>
-        <IconButton
-          aria-busy={!!pending}
-          variant="primary"
-          active
-          size="md"
-          className="gap-2 px-3 font-semibold"
-          disabled={locked || (importing && !url.trim())}
-          onClick={() => void primary()}
-        >
-          {pending ? <RefreshCwIcon animate size={16} /> : <Icon size={16} />}
-          {!state ? 'Please wait' : pick ? 'Choose directory' : importing ? 'Import config' : label}
-        </IconButton>
+        <div className="flex flex-wrap items-center gap-2">
+          {uploadPaths && (
+            <IconButton
+              variant="subtle"
+              size="md"
+              className="gap-1.5 px-2"
+              aria-expanded={uploadPreview}
+              aria-controls={uploadPreviewId}
+              onClick={() => setUploadPreview(!uploadPreview)}
+            >
+              {uploadPreview ? 'Hide changes' : 'View changes'} ({uploadPaths.length})
+              <ChevronDownIcon
+                size={14}
+                className={`motion-safe:transition-transform ${uploadPreview ? 'rotate-180' : ''}`}
+              />
+            </IconButton>
+          )}
+          <IconButton
+            aria-busy={!!pending}
+            variant="primary"
+            active
+            size="md"
+            className="gap-2 px-3 font-semibold"
+            disabled={locked || (importing && !url.trim())}
+            onClick={() => void primary()}
+          >
+            {pending ? <RefreshCwIcon animate size={16} /> : <Icon size={16} />}
+            {!state ? 'Please wait' : pick ? 'Choose directory' : importing ? 'Import config' : label}
+          </IconButton>
+        </div>
       </div>
+
+      {uploadPaths && (
+        <Collapsible open={uploadPreview}>
+          <div
+            id={uploadPreviewId}
+            inert={!uploadPreview}
+            className="mt-3 rounded-lg border border-slate-800 bg-[#0b0e14] p-3"
+          >
+            {uploadPaths.length ? (
+              <ul aria-label="Files in this upload" className="space-y-1.5 font-mono">
+                {uploadPaths.map((path) => (
+                  <li key={path}>
+                    <LocationLink path={path} basePath={root} wrap />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-slate-400">No file changes in this upload.</p>
+            )}
+          </div>
+        </Collapsible>
+      )}
 
       {repo?.remoteUrl && (
         <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0b0e14] px-3 py-1.5">

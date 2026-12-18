@@ -30,14 +30,41 @@ async function testLayout() {
       const toggle = `document.getElementById('portable-enable-state')`
       const checked = enabled => `${toggle}?.getAttribute('aria-checked') === '${enabled}'`
       await waitFor(`${checked(true)} && !${toggle}.disabled`)
+
+      const card = `document.querySelector('[aria-label="Portable Config"]')`
+      const disclosure = `${card}.querySelector('button[aria-controls]')`
+      const files = `${card}.querySelector('[aria-label="Files in this upload"]')`
+      const upload = `[...${card}.querySelectorAll('button')].find(button => button.textContent === 'Upload changes')`
+      const requests = await evaluate(`window.api.getPortableSyncRequests()`)
+      assert.equal(await evaluate(`${disclosure}.getAttribute('aria-expanded')`), 'false')
+      assert.equal(await evaluate(`${files}.closest('[inert]').id`), await evaluate(`${disclosure}.getAttribute('aria-controls')`))
+      await evaluate(`${disclosure}.click()`)
+      await waitFor(`${disclosure}.getAttribute('aria-expanded') === 'true' && !${files}.closest('[inert]')`)
+      assert.deepEqual(await evaluate(`[...${files}.children].map(file => file.textContent)`), [
+        'skills/removed/SKILL.md', 'asset-groups.json'
+      ])
+      assert.deepEqual(await evaluate(`window.api.getPortableSyncRequests()`), requests)
+
       await evaluate(`${toggle}.click()`)
       await waitFor(`${checked(false)} && ${toggle}.getAttribute('aria-busy') === 'true'`)
       await evaluate(`window.api.finishPortableEnableStateSave(true)`)
       await waitFor(`${checked(false)} && !${toggle}.disabled && document.body.textContent.includes('Enable states stay on this device.')`)
+      assert.deepEqual(await evaluate(`[...${files}.children].map(file => file.textContent)`), ['skills/removed/SKILL.md'])
+      await evaluate(`${disclosure}.click()`)
+      await waitFor(`${disclosure}.getAttribute('aria-expanded') === 'false' && !!${files}.closest('[inert]')`)
+
       await evaluate(`${toggle}.click()`)
       await waitFor(`${checked(true)} && ${toggle}.getAttribute('aria-busy') === 'true'`)
       await evaluate(`window.api.finishPortableEnableStateSave(false)`)
       await waitFor(`${checked(false)} && !${toggle}.disabled && document.body.textContent.includes('Could not save options.')`)
+
+      await evaluate(`${disclosure}.click()`)
+      await waitFor(`${disclosure}.getAttribute('aria-expanded') === 'true'`)
+      await evaluate(`${upload}.click()`)
+      await waitFor(`!${disclosure} && !${files} && ${card}.textContent.includes('Synced')`)
+      assert.deepEqual(await evaluate(`window.api.getPortableSyncRequests().find(request => request.action === 'push')`), {
+        action: 'push', token: 'upload-snapshot'
+      })
       await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('Compatibility Ledger')).click()`)
       await waitFor(`document.querySelector('main table tbody tr')?.offsetWidth > 0`)
     } else {

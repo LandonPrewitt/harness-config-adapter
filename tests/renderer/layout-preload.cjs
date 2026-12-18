@@ -3,6 +3,8 @@ const { contextBridge } = require('electron')
 const longName = 'a'.repeat(200)
 let portableEnableState = true
 let finishSave
+let uploaded = false
+const syncRequests = []
 const getSettings = async () => ({
   onboardingCompleted: true, centralRoot: 'C:/fixture/' + longName, portableEnableState
 })
@@ -25,5 +27,17 @@ contextBridge.exposeInMainWorld('api', {
     remoteUrl: 'https://example.org/' + longName,
     missingSkillRepos: [], missingPluginRepos: [], missingSkillLinks: [], missingPluginLinks: []
   }),
-  portableSync: async () => ({ status: 'current' })
+  getPortableSyncRequests: () => syncRequests,
+  portableSync: async request => {
+    syncRequests.push(request)
+    if (request.action === 'push') uploaded = true
+    return {
+      status: uploaded ? 'current' : 'push',
+      token: 'upload-snapshot',
+      lastSync: null,
+      local: uploaded ? [] : ['skills/removed/SKILL.md', ...(portableEnableState ? ['asset-groups.json'] : [])],
+      remote: [],
+      conflicts: []
+    }
+  }
 })
