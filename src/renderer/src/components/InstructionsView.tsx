@@ -2,6 +2,7 @@ import { LocationLink } from './ui/LocationLink'
 import React, { useRef, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import type {
+  AppearanceStyle,
   DiscoveredHarnessAsset,
   InstructionFileSummary,
   SectionGroupsConfig,
@@ -25,11 +26,17 @@ import {
   AnimatedModal,
   BuiltInAssetBadge,
   BuiltInAssetNotice,
+  CopyUrlButton,
   FadeSlide,
   HideAllBuiltInButton,
   IconButton,
   InlineSyncIndicator,
-  Tooltip
+  TabularActions,
+  TabularActiveCell,
+  TabularHeaderBar,
+  TabularRow,
+  Tooltip,
+  type TabularColumn
 } from './ui'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
 import {
@@ -47,6 +54,13 @@ import {
 } from './GroupedAssetSection'
 import { hasAnyCollapsible } from '../utils/collapseState'
 
+const INSTRUCTIONS_TABULAR_COLUMNS: readonly TabularColumn[] = [
+  { key: 'name', label: 'Instruction / Group', width: 'minmax(0, 1fr)' },
+  { key: 'status', label: 'Status', width: '92px' },
+  { key: 'actions', label: 'Actions', width: '116px', align: 'right' },
+  { key: 'active', label: 'Active', width: '64px', align: 'right' }
+]
+
 interface InstructionsViewProps {
   instructions: InstructionFileSummary[]
   syncingIds?: ReadonlySet<string>
@@ -55,6 +69,7 @@ interface InstructionsViewProps {
   onChangeGroups: (next: SectionGroupsConfig) => Promise<void>
   density: ViewDensity
   onDensityChange: (next: ViewDensity) => void
+  appearanceStyle?: AppearanceStyle
   onCreate: (input: { name: string; content: string }) => Promise<void>
   onRead: (id: string) => Promise<string>
   onSave: (id: string, content: string) => Promise<void>
@@ -75,6 +90,7 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
   onChangeGroups,
   density,
   onDensityChange,
+  appearanceStyle = 'classic',
   onCreate,
   onRead,
   onSave,
@@ -155,48 +171,99 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
     }
   }
 
+  const isTabular = appearanceStyle === 'tabular'
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <h1 className="text-xl font-semibold text-white">Global Instructions</h1>
-          <Tooltip content={`${enabledCount} of ${instructions.length} enabled`}>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800/80 text-slate-300 border border-slate-700/70">
-              {enabledCount}/{instructions.length}
-            </span>
-          </Tooltip>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusFilterToggle
-            value={statusFilter}
-            onChange={setStatusFilter}
-            counts={statusCounts}
-          />
-          {hasCollapsible && (
-            <CollapseExpandAllButton
-              onExpandAll={handleExpandAll}
-              onCollapseAll={handleCollapseAll}
+    <div className={isTabular ? 'space-y-4' : 'space-y-5'}>
+      {isTabular ? (
+        <TabularHeaderBar
+          title="Global Instructions"
+          leftExtra={
+            <Tooltip content={`${enabledCount} of ${instructions.length} enabled`}>
+              <span className="text-[10.5px] font-mono px-2 py-0.5 rounded-full bg-white/[0.05] text-slate-400 border border-white/[0.08] tabular-nums">
+                {enabledCount}/{instructions.length}
+              </span>
+            </Tooltip>
+          }
+          controls={
+            <>
+              <StatusFilterToggle
+                value={statusFilter}
+                onChange={setStatusFilter}
+                counts={statusCounts}
+              />
+              {hasCollapsible && (
+                <CollapseExpandAllButton
+                  onExpandAll={handleExpandAll}
+                  onCollapseAll={handleCollapseAll}
+                />
+              )}
+              <ViewDensityToggle value={density} onChange={onDensityChange} />
+            </>
+          }
+          actions={
+            <>
+              <IconButton
+                variant="subtle"
+                size="sm"
+                tooltip="New group"
+                onClick={() => createGroupRef.current?.()}
+              >
+                <FolderPlusIcon size={15} className="text-indigo-400" />
+              </IconButton>
+              <IconButton
+                variant="primary"
+                size="sm"
+                tooltip="New instruction file"
+                onClick={() => setShowCreate(true)}
+              >
+                <PlusIcon size={15} />
+              </IconButton>
+            </>
+          }
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl font-semibold text-white">Global Instructions</h1>
+            <Tooltip content={`${enabledCount} of ${instructions.length} enabled`}>
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800/80 text-slate-300 border border-slate-700/70">
+                {enabledCount}/{instructions.length}
+              </span>
+            </Tooltip>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusFilterToggle
+              value={statusFilter}
+              onChange={setStatusFilter}
+              counts={statusCounts}
             />
-          )}
-          <ViewDensityToggle value={density} onChange={onDensityChange} />
-          <IconButton
-            variant="subtle"
-            size="md"
-            tooltip="New group"
-            onClick={() => createGroupRef.current?.()}
-          >
-            <FolderPlusIcon size={16} className="text-indigo-400" />
-          </IconButton>
-          <IconButton
-            variant="primary"
-            size="md"
-            tooltip="New instruction file"
-            onClick={() => setShowCreate(true)}
-          >
-            <PlusIcon size={16} />
-          </IconButton>
+            {hasCollapsible && (
+              <CollapseExpandAllButton
+                onExpandAll={handleExpandAll}
+                onCollapseAll={handleCollapseAll}
+              />
+            )}
+            <ViewDensityToggle value={density} onChange={onDensityChange} />
+            <IconButton
+              variant="subtle"
+              size="md"
+              tooltip="New group"
+              onClick={() => createGroupRef.current?.()}
+            >
+              <FolderPlusIcon size={16} className="text-indigo-400" />
+            </IconButton>
+            <IconButton
+              variant="primary"
+              size="md"
+              tooltip="New instruction file"
+              onClick={() => setShowCreate(true)}
+            >
+              <PlusIcon size={16} />
+            </IconButton>
+          </div>
         </div>
-      </div>
+      )}
 
       <GroupedAssetSection
         section="instructions"
@@ -204,12 +271,104 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
         getItemId={(item) => item.id}
         config={groupsConfig}
         density={density}
+        appearanceStyle={appearanceStyle}
+        tabularColumns={INSTRUCTIONS_TABULAR_COLUMNS}
         normalLayout="list"
         hideEmptyGroups={statusFilter !== 'all'}
         onChangeConfig={onChangeGroups}
         createTriggerRef={createGroupRef}
         collapseControlRef={collapseGroupsRef}
-        renderItem={(item, { moveControl, dragProps }) => {
+        renderItem={(item, { moveControl, dragProps, depth, gridTemplate }) => {
+          if (isTabular && gridTemplate) {
+            return (
+              <TabularRow
+                gridTemplate={gridTemplate}
+                dragProps={dragProps}
+                enabled={item.enabled}
+                density={density}
+              >
+                <div
+                  style={{ paddingLeft: depth * 16 }}
+                  className={`flex ${
+                    density === 'compact' ? 'items-center' : 'items-start'
+                  } gap-2 min-w-0`}
+                >
+                  <FileTextIcon
+                    size={13}
+                    className={`text-indigo-400/90 shrink-0 ${
+                      density === 'compact' ? '' : 'mt-0.5'
+                    }`}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-xs font-medium text-slate-50 truncate">
+                        {item.title}
+                      </span>
+                      {density === 'compact' && (
+                        <span className="text-[10.5px] font-mono text-slate-500 truncate min-w-0 flex-1">
+                          {item.filename}
+                        </span>
+                      )}
+                    </div>
+                    {density !== 'compact' && (
+                      <div className="text-[10.5px] font-mono text-slate-500 truncate">
+                        {item.filename}
+                      </div>
+                    )}
+                    {density === 'expanded' && (
+                      <div className="text-[10.5px] font-mono text-slate-500 mt-1 break-all">
+                        <LocationLink path={item.filePath} hideCopy wrap />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="min-w-0">
+                  <span
+                    className={`font-mono text-[10.5px] ${
+                      item.enabled ? 'text-slate-400' : 'text-slate-600'
+                    }`}
+                  >
+                    {item.enabled ? 'enabled' : 'disabled'}
+                  </span>
+                </div>
+
+                <TabularActions>
+                  {moveControl}
+                  <CopyUrlButton
+                    url={item.filePath}
+                    tooltip={`Copy path: ${item.filePath}`}
+                    copiedTooltip="Copied path"
+                    size="xs"
+                    iconSize={13}
+                  />
+                  <IconButton
+                    size="xs"
+                    tooltip="Edit instruction"
+                    onClick={() => void handleEdit(item.id)}
+                  >
+                    <PencilIcon size={13} />
+                  </IconButton>
+                  <IconButton
+                    size="xs"
+                    variant="danger"
+                    tooltip="Delete instruction"
+                    onClick={() => void onDelete(item.id)}
+                  >
+                    <TrashIcon size={13} />
+                  </IconButton>
+                </TabularActions>
+
+                <TabularActiveCell
+                  checked={item.enabled}
+                  syncing={syncingIds?.has(item.id)}
+                  tooltip={item.enabled ? 'Disable' : 'Enable'}
+                  ariaLabel={`Toggle ${item.title}`}
+                  onToggle={() => void onToggle(item.id, !item.enabled)}
+                />
+              </TabularRow>
+            )
+          }
           if (density === 'compact') {
             return (
               <div

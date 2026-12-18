@@ -3,6 +3,7 @@ import { ConfigOriginBadge } from './ui/ConfigOriginBadge'
 import React, { useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import type {
+  AppearanceStyle,
   CentralSkillSummary,
   ClonedSourceRepo,
   ConflictItem,
@@ -47,7 +48,14 @@ import {
   PasteUrlButton,
   RepoItemToggleButton,
   RepoUrlLink,
-  Tooltip
+  TabularActions,
+  TabularActiveCell,
+  TabularHeaderBar,
+  TabularOriginCell,
+  TabularRow,
+  Tooltip,
+  tabularSubTabClass,
+  type TabularColumn
 } from './ui'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
 import {
@@ -69,6 +77,14 @@ import {
   hasAnyCollapsible
 } from '../utils/collapseState'
 
+const SKILLS_TABULAR_COLUMNS: readonly TabularColumn[] = [
+  { key: 'name', label: 'Skill / Group', width: 'minmax(0, 1fr)' },
+  { key: 'origin', label: 'Origin', width: '110px' },
+  { key: 'files', label: 'Files', width: '76px' },
+  { key: 'actions', label: 'Actions', width: '132px', align: 'right' },
+  { key: 'active', label: 'Active', width: '64px', align: 'right' }
+]
+
 interface SkillsViewProps {
   openDiscovered?: boolean
   skills: CentralSkillSummary[]
@@ -83,6 +99,7 @@ interface SkillsViewProps {
   onChangeGroups: (next: SectionGroupsConfig) => Promise<void>
   density: ViewDensity
   onDensityChange: (next: ViewDensity) => void
+  appearanceStyle?: AppearanceStyle
   onCreateSkill: (input: { name: string; description: string; instructions: string }) => Promise<void>
   onReadSkill: (skillId: string) => Promise<string>
   onSaveSkill: (skillId: string, content: string) => Promise<void>
@@ -121,6 +138,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
   onChangeGroups,
   density,
   onDensityChange,
+  appearanceStyle = 'classic',
   onCreateSkill,
   onReadSkill,
   onSaveSkill,
@@ -360,6 +378,99 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
     )
   }
 
+  const renderTabularSkillFilesPanel = (
+    skill: CentralSkillSummary & { enabled: boolean },
+    depth: number,
+    isExpanded: boolean
+  ): React.ReactNode => {
+    const files = skill.files ?? []
+    const grouped = new Map<string, typeof files>()
+    for (const file of files) {
+      const slashIdx = file.relativePath.lastIndexOf('/')
+      const dirKey = slashIdx === -1 ? '' : file.relativePath.slice(0, slashIdx)
+      const list = grouped.get(dirKey) ?? []
+      list.push(file)
+      grouped.set(dirKey, list)
+    }
+    const dirKeys = Array.from(grouped.keys()).sort((a, b) => {
+      if (a === '') return -1
+      if (b === '') return 1
+      return a.localeCompare(b, undefined, { sensitivity: 'base' })
+    })
+
+    return (
+      <div
+        inert={!isExpanded}
+        style={{ paddingLeft: `${36 + depth * 16}px` }}
+        className="bg-[#090b10] border-t border-white/[0.06] pr-3.5 py-2 space-y-1"
+      >
+        <div className="flex items-center justify-between gap-2 pb-0.5">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-slate-500">
+            Files ({files.length})
+          </span>
+          <IconButton
+            size="xs"
+            tooltip="Open skill folder"
+            onClick={(e) => {
+              e.stopPropagation()
+              void onOpenPath(skill.skillPath)
+            }}
+          >
+            <FolderOpenIcon size={13} />
+          </IconButton>
+        </div>
+
+        {files.length === 0 ? (
+          <div className="text-[11px] text-slate-500 py-0.5">No files</div>
+        ) : (
+          <div className="space-y-1">
+            {dirKeys.map((dirKey) => {
+              const dirFiles = grouped.get(dirKey) ?? []
+              return (
+                <div key={dirKey || '__root__'} className="space-y-0.5">
+                  {dirKey && (
+                    <div className="flex items-center gap-1.5 text-[10.5px] font-mono text-slate-500 px-2 pt-1">
+                      <FolderIcon size={11} className="text-indigo-400/80 shrink-0" />
+                      <span>{dirKey}/</span>
+                    </div>
+                  )}
+                  <div className={dirKey ? 'pl-3 space-y-0.5' : 'space-y-0.5'}>
+                    {dirFiles.map((file) => {
+                      const isMd = /\.(md|mdx|markdown)$/i.test(file.name)
+                      return (
+                        <button
+                          key={file.relativePath}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void handleOpenEditor(skill.id, file.relativePath)
+                          }}
+                          className="w-full flex items-center justify-between gap-3 rounded-[5px] px-2 py-1 font-mono text-[11px] text-slate-300 hover:bg-white/[0.05] hover:text-white text-left transition-colors cursor-pointer"
+                        >
+                          <span className="inline-flex items-center gap-2 min-w-0">
+                            {isMd ? (
+                              <FileTextIcon size={13} className="text-indigo-400 shrink-0" />
+                            ) : (
+                              <FileCodeIcon size={13} className="text-cyan-400 shrink-0" />
+                            )}
+                            <span className="truncate">{file.name}</span>
+                          </span>
+                          <span className="text-[10px] text-slate-500 tabular-nums shrink-0">
+                            {formatFileSize(file.sizeBytes)}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    )
+  }
+
   const handleClone = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
     if (!repoUrl.trim()) return
@@ -397,105 +508,191 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
     }
   }
 
-  return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <h1 className="text-xl font-semibold text-white">Skills</h1>
-          <Tooltip content={`${skills.length} of ${allCentralSkills.length} enabled`}>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800/80 text-slate-300 border border-slate-700/70">
-              {skills.length}/{allCentralSkills.length}
-            </span>
-          </Tooltip>
-        </div>
-        <div className="flex items-center gap-2">
-          <IconButton
-            variant="subtle"
-            size="md"
-            tooltip={`Open ${skillsDirPath}`}
-            onClick={() => void onOpenPath(skillsDirPath)}
-          >
-            <FolderOpenIcon size={16} />
-          </IconButton>
-          {subTab === 'skills' && (
-            <IconButton
-              variant="subtle"
-              size="md"
-              tooltip="New group"
-              onClick={() => createGroupRef.current?.()}
-            >
-              <FolderPlusIcon size={16} className="text-indigo-400" />
-            </IconButton>
-          )}
-          <IconButton
-            variant="primary"
-            size="md"
-            tooltip="New local skill"
-            onClick={() => setShowCreateModal(true)}
-          >
-            <PlusIcon size={16} />
-          </IconButton>
-        </div>
-      </div>
+  const isTabular = appearanceStyle === 'tabular'
 
-      {/* Sub-tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setSubTab('skills')}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-              subTab === 'skills'
-                ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900 border border-transparent'
-            }`}
-          >
-            <BookOpenIcon size={14} />
-            Central ({skills.length}/{allCentralSkills.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('discovered')}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-              subTab === 'discovered'
-                ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900 border border-transparent'
-            }`}
-          >
-            <SparklesIcon size={14} />
-            Discovered ({discoveredSkillsAndPlugins.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('repos')}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-              subTab === 'repos'
-                ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900 border border-transparent'
-            }`}
-          >
-            <GitBranchIcon size={14} />
-            Git Repos ({repos.length})
-          </button>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {subTab === 'skills' && (
-            <StatusFilterToggle
-              value={statusFilter}
-              onChange={setStatusFilter}
-              counts={statusCounts}
-            />
-          )}
-          {hasCollapsible && (
-            <CollapseExpandAllButton
-              onExpandAll={handleExpandAll}
-              onCollapseAll={handleCollapseAll}
-            />
-          )}
-          <ViewDensityToggle value={density} onChange={onDensityChange} />
-        </div>
-      </div>
+  return (
+    <div className={isTabular ? 'space-y-4' : 'space-y-5'}>
+      {isTabular ? (
+        <TabularHeaderBar
+          title="Skills"
+          leftExtra={
+            <div className="flex items-center gap-1 ml-1">
+              <button
+                type="button"
+                onClick={() => setSubTab('skills')}
+                className={tabularSubTabClass(subTab === 'skills')}
+              >
+                <BookOpenIcon size={13} />
+                Central ({skills.length}/{allCentralSkills.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTab('discovered')}
+                className={tabularSubTabClass(subTab === 'discovered')}
+              >
+                <SparklesIcon size={13} />
+                Discovered ({discoveredSkillsAndPlugins.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTab('repos')}
+                className={tabularSubTabClass(subTab === 'repos')}
+              >
+                <GitBranchIcon size={13} />
+                Git Repos ({repos.length})
+              </button>
+            </div>
+          }
+          controls={
+            <>
+              {subTab === 'skills' && (
+                <StatusFilterToggle
+                  value={statusFilter}
+                  onChange={setStatusFilter}
+                  counts={statusCounts}
+                />
+              )}
+              {hasCollapsible && (
+                <CollapseExpandAllButton
+                  onExpandAll={handleExpandAll}
+                  onCollapseAll={handleCollapseAll}
+                />
+              )}
+              <ViewDensityToggle value={density} onChange={onDensityChange} />
+            </>
+          }
+          actions={
+            <>
+              <IconButton
+                variant="subtle"
+                size="sm"
+                tooltip={`Open ${skillsDirPath}`}
+                onClick={() => void onOpenPath(skillsDirPath)}
+              >
+                <FolderOpenIcon size={15} />
+              </IconButton>
+              {subTab === 'skills' && (
+                <IconButton
+                  variant="subtle"
+                  size="sm"
+                  tooltip="New group"
+                  onClick={() => createGroupRef.current?.()}
+                >
+                  <FolderPlusIcon size={15} className="text-indigo-400" />
+                </IconButton>
+              )}
+              <IconButton
+                variant="primary"
+                size="sm"
+                tooltip="New local skill"
+                onClick={() => setShowCreateModal(true)}
+              >
+                <PlusIcon size={15} />
+              </IconButton>
+            </>
+          }
+        />
+      ) : (
+        <>
+          {/* Header */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-xl font-semibold text-white">Skills</h1>
+              <Tooltip content={`${skills.length} of ${allCentralSkills.length} enabled`}>
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800/80 text-slate-300 border border-slate-700/70">
+                  {skills.length}/{allCentralSkills.length}
+                </span>
+              </Tooltip>
+            </div>
+            <div className="flex items-center gap-2">
+              <IconButton
+                variant="subtle"
+                size="md"
+                tooltip={`Open ${skillsDirPath}`}
+                onClick={() => void onOpenPath(skillsDirPath)}
+              >
+                <FolderOpenIcon size={16} />
+              </IconButton>
+              {subTab === 'skills' && (
+                <IconButton
+                  variant="subtle"
+                  size="md"
+                  tooltip="New group"
+                  onClick={() => createGroupRef.current?.()}
+                >
+                  <FolderPlusIcon size={16} className="text-indigo-400" />
+                </IconButton>
+              )}
+              <IconButton
+                variant="primary"
+                size="md"
+                tooltip="New local skill"
+                onClick={() => setShowCreateModal(true)}
+              >
+                <PlusIcon size={16} />
+              </IconButton>
+            </div>
+          </div>
+
+          {/* Sub-tabs */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSubTab('skills')}
+                className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  subTab === 'skills'
+                    ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900 border border-transparent'
+                }`}
+              >
+                <BookOpenIcon size={14} />
+                Central ({skills.length}/{allCentralSkills.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTab('discovered')}
+                className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  subTab === 'discovered'
+                    ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900 border border-transparent'
+                }`}
+              >
+                <SparklesIcon size={14} />
+                Discovered ({discoveredSkillsAndPlugins.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTab('repos')}
+                className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  subTab === 'repos'
+                    ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900 border border-transparent'
+                }`}
+              >
+                <GitBranchIcon size={14} />
+                Git Repos ({repos.length})
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {subTab === 'skills' && (
+                <StatusFilterToggle
+                  value={statusFilter}
+                  onChange={setStatusFilter}
+                  counts={statusCounts}
+                />
+              )}
+              {hasCollapsible && (
+                <CollapseExpandAllButton
+                  onExpandAll={handleExpandAll}
+                  onCollapseAll={handleCollapseAll}
+                />
+              )}
+              <ViewDensityToggle value={density} onChange={onDensityChange} />
+            </div>
+          </div>
+        </>
+      )}
 
       {subTab === 'discovered' ? (
         <FadeSlide key="tab-discovered" direction="up" distance={4} duration={0.11} className="space-y-4">
@@ -695,6 +892,8 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
               getItemId={(skill) => skill.id}
               config={groupsConfig}
               density={density}
+              appearanceStyle={appearanceStyle}
+              tabularColumns={SKILLS_TABULAR_COLUMNS}
               normalLayout="grid"
               hideEmptyGroups={statusFilter !== 'all'}
               onChangeConfig={onChangeGroups}
@@ -717,16 +916,203 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                 }
                 return skillsDirPath
               }}
-              renderItem={(skill, { moveControl, dragProps }) => {
+              renderItem={(skill, { moveControl, dragProps, depth, gridTemplate }) => {
                 const dupes = duplicatesBySkillId.get(skill.id.toLowerCase()) ?? []
                 const skillConflicts = conflictsBySkillId.get(skill.id.toLowerCase()) ?? []
                 const isExpanded = Boolean(expandedSkills[skill.id])
-                const extraFileCount = Math.max(0, (skill.files?.length ?? 1) - 1)
+                const fileCount = skill.files?.length ?? 1
+                const extraFileCount = Math.max(0, fileCount - 1)
                 const handleRowClick = (e: React.MouseEvent<HTMLDivElement>): void => {
                   dragProps.onClick?.(e)
                   if (e.shiftKey || e.ctrlKey || e.metaKey) return
                   if ((e.target as HTMLElement).closest('button, a, input')) return
                   toggleSkillExpanded(skill.id)
+                }
+
+                if (isTabular && gridTemplate) {
+                  return (
+                    <TabularRow
+                      gridTemplate={gridTemplate}
+                      dragProps={dragProps}
+                      enabled={skill.enabled}
+                      expanded={isExpanded}
+                      density={density}
+                      interactive
+                      onClick={handleRowClick}
+                      expandedContent={renderTabularSkillFilesPanel(skill, depth, isExpanded)}
+                    >
+                      <div
+                        style={{ paddingLeft: depth * 16 }}
+                        className={`flex ${
+                          density === 'compact' ? 'items-center' : 'items-start'
+                        } gap-1.5 min-w-0`}
+                      >
+                        <motion.span
+                          animate={{ rotate: isExpanded ? 90 : 0 }}
+                          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                          className={`inline-flex shrink-0 text-slate-500 ${
+                            density === 'compact' ? '' : 'mt-0.5'
+                          }`}
+                        >
+                          <ChevronRightIcon size={13} />
+                        </motion.span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-xs font-medium text-slate-50 truncate">
+                              {skill.displayName}
+                            </span>
+                            {skillConflicts.length > 0 && (
+                              <Tooltip
+                                content={`Conflict in ${skillConflicts.map((c) => c.harnessName).join(', ')} — resolve`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    onOpenConflicts()
+                                  }}
+                                  className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 shrink-0 cursor-pointer transition-colors"
+                                >
+                                  <AlertTriangleIcon size={10} />
+                                  {skillConflicts.length === 1
+                                    ? skillConflicts[0].harnessName
+                                    : `${skillConflicts.length} conflicts`}
+                                </button>
+                              </Tooltip>
+                            )}
+                            {dupes.length > 0 && (
+                              <Tooltip
+                                content={`Duplicate in ${dupes.map((d) => d.harnessName).join(', ')}`}
+                              >
+                                <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shrink-0">
+                                  <CopyIcon size={10} />
+                                  {dupes.length === 1
+                                    ? dupes[0].harnessName
+                                    : `${dupes.length} dupes`}
+                                </span>
+                              </Tooltip>
+                            )}
+                            {density === 'compact' && skill.description && (
+                              <span className="text-[10.5px] text-slate-500 truncate min-w-0 flex-1 hidden lg:inline">
+                                — {skill.description}
+                              </span>
+                            )}
+                          </div>
+                          {density !== 'compact' && skill.description && (
+                            <p
+                              className={`text-[10.5px] text-slate-500 leading-snug ${
+                                density === 'expanded' ? 'mt-0.5' : 'truncate'
+                              }`}
+                            >
+                              {skill.description}
+                            </p>
+                          )}
+                          {density === 'expanded' && (
+                            <div className="text-[10.5px] font-mono text-slate-500 mt-1 break-all">
+                              <LocationLink path={skill.skillPath} hideCopy wrap />
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="min-w-0">
+                        <TabularOriginCell
+                          enabled={skill.enabled}
+                          origin={skill.origin}
+                          repoSlug={skill.repoSlug}
+                        />
+                      </div>
+
+                      <div className="min-w-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            toggleSkillExpanded(skill.id)
+                          }}
+                          className={
+                            fileCount > 1
+                              ? 'font-mono text-[10.5px] text-indigo-300 px-1.5 py-0.5 rounded-[5px] bg-indigo-500/[0.12] hover:bg-indigo-500/[0.24] transition-colors cursor-pointer whitespace-nowrap'
+                              : 'font-mono text-[10.5px] text-slate-500 hover:text-slate-300 px-1 py-0.5 rounded-[5px] hover:bg-white/[0.04] transition-colors cursor-pointer whitespace-nowrap'
+                          }
+                        >
+                          {fileCount} {fileCount === 1 ? 'file' : 'files'}
+                        </button>
+                      </div>
+
+                      <TabularActions softShow={isExpanded}>
+                        {dupes.length === 1 && (
+                          <IconButton
+                            size="xs"
+                            variant="subtle"
+                            disabled={replacingId === dupes[0].id}
+                            tooltip={
+                              replacingId === dupes[0].id
+                                ? 'Replacing…'
+                                : `Replace duplicate in ${dupes[0].harnessName} with link`
+                            }
+                            className="border-cyan-500/30 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25"
+                            onClick={async () => {
+                              setReplacingId(dupes[0].id)
+                              try {
+                                await onReplaceDuplicate(dupes[0].id)
+                              } finally {
+                                setReplacingId(null)
+                              }
+                            }}
+                          >
+                            <LinkIcon size={13} animate={replacingId === dupes[0].id} />
+                          </IconButton>
+                        )}
+                        {dupes.length > 1 && (
+                          <IconButton
+                            size="xs"
+                            variant="subtle"
+                            tooltip={`Resolve ${dupes.length} duplicates`}
+                            className="border-cyan-500/30 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25"
+                            onClick={() => setSubTab('discovered')}
+                          >
+                            <LinkIcon size={13} />
+                          </IconButton>
+                        )}
+                        {moveControl}
+                        <CopyUrlButton
+                          url={skill.skillPath}
+                          tooltip={`Copy path: ${skill.skillPath}`}
+                          copiedTooltip="Copied path"
+                          size="xs"
+                          iconSize={13}
+                        />
+                        <IconButton
+                          size="xs"
+                          tooltip="Edit SKILL.md"
+                          onClick={() => void handleOpenEditor(skill.id)}
+                        >
+                          <PencilIcon size={13} />
+                        </IconButton>
+                        <IconButton
+                          size="xs"
+                          variant="danger"
+                          tooltip={
+                            skill.origin === 'repo'
+                              ? 'Unlink from central skills'
+                              : 'Delete skill'
+                          }
+                          onClick={() => void onDeleteSkill(skill.id)}
+                        >
+                          <TrashIcon size={13} />
+                        </IconButton>
+                      </TabularActions>
+
+                      <TabularActiveCell
+                        checked={skill.enabled}
+                        syncing={syncingIds?.has(skill.id)}
+                        tooltip={skill.enabled ? 'Disable skill' : 'Enable skill'}
+                        ariaLabel={`Toggle ${skill.displayName}`}
+                        onToggle={() => void onToggleSkillEnabled(skill.id, !skill.enabled)}
+                      />
+                    </TabularRow>
+                  )
                 }
                 if (density === 'compact') {
                   return (

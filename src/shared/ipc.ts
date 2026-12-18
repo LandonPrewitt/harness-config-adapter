@@ -259,6 +259,7 @@ export interface ScanOptions {
 }
 
 export type ViewDensity = 'compact' | 'normal' | 'expanded'
+export type AppearanceStyle = 'classic' | 'tabular'
 
 export interface AdapterApi {
   platform: NodeJS.Platform
@@ -268,6 +269,8 @@ export interface AdapterApi {
   getSettings: () => Promise<AppSettings>
   getViewDensity: (legacyValue: string | null) => Promise<ViewDensity>
   setViewDensity: (density: ViewDensity) => Promise<void>
+  getAppearanceStyle: () => Promise<AppearanceStyle>
+  setAppearanceStyle: (style: AppearanceStyle) => Promise<void>
   updateCentralRoot: (newRoot: string | null) => Promise<AppSettings>
   pickDirectory: () => Promise<string | null>
   completeOnboarding: () => Promise<AppSettings>

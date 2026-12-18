@@ -18,6 +18,8 @@ const api: AdapterApi = {
   getSettings: () => ipcRenderer.invoke('settings:get'),
   getViewDensity: (legacyValue) => ipcRenderer.invoke('settings:getViewDensity', legacyValue),
   setViewDensity: (density) => ipcRenderer.invoke('settings:setViewDensity', density),
+  getAppearanceStyle: () => ipcRenderer.invoke('settings:getAppearanceStyle'),
+  setAppearanceStyle: (style) => ipcRenderer.invoke('settings:setAppearanceStyle', style),
   updateCentralRoot: (newRoot: string | null) =>
     ipcRenderer.invoke('settings:updateCentralRoot', newRoot),
   pickDirectory: () => ipcRenderer.invoke('settings:pickDirectory'),

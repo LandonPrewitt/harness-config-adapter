@@ -6,6 +6,7 @@ import { app } from 'electron'
 import { getDefaultCentralRoot } from './sources/localAssets'
 import { autoAssignRepoAssetToGroup, unassignAssetFromGroups } from '../core/groups/autoGroup'
 import type {
+  AppearanceStyle,
   AppSettings,
   AssetGroupSection,
   CustomHarnessDefinition,
@@ -15,7 +16,10 @@ import type {
 
 const SETTINGS_FILENAME = 'adapter-settings.json'
 
-type LocalSettings = Partial<AppSettings> & { viewDensity?: unknown }
+type LocalSettings = Partial<AppSettings> & {
+  viewDensity?: unknown
+  appearanceStyle?: unknown
+}
 
 let pendingWrite: Promise<void> | undefined
 
@@ -82,6 +86,28 @@ export async function setViewDensitySetting(value: unknown): Promise<void> {
   })
 }
 
+function parseAppearanceStyle(value: unknown): AppearanceStyle | undefined {
+  if (value === 'classic' || value === 'tabular') return value
+}
+
+export function getAppearanceStyleSetting(): Promise<AppearanceStyle> {
+  return queueSettingsWrite(async () => {
+    const settings = await readSettingsFile()
+    return parseAppearanceStyle(settings.appearanceStyle) ?? 'classic'
+  })
+}
+
+export async function setAppearanceStyleSetting(value: unknown): Promise<void> {
+  const appearanceStyle = parseAppearanceStyle(value)
+  if (!appearanceStyle) throw new Error('Invalid appearance style.')
+  return queueSettingsWrite(async () => {
+    const settings = await readSettingsFile()
+    if (settings.appearanceStyle !== appearanceStyle) {
+      await writeSettingsFile({ ...settings, appearanceStyle })
+    }
+  })
+}
+
 function defaultSettings(): AppSettings {
   return {
     centralRoot: getDefaultCentralRoot(),
@@ -137,7 +163,11 @@ async function saveGroups(settings: AppSettings): Promise<AppSettings> {
 export function saveSettings(settings: AppSettings): Promise<AppSettings> {
   return queueSettingsWrite(async () => {
     const current = await readSettingsFile()
-    await writeSettingsFile({ ...settings, viewDensity: parseViewDensity(current.viewDensity) })
+    await writeSettingsFile({
+      ...settings,
+      viewDensity: parseViewDensity(current.viewDensity),
+      appearanceStyle: parseAppearanceStyle(current.appearanceStyle)
+    })
     return settings
   })
 }

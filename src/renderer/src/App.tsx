@@ -20,9 +20,11 @@ import {
   PuzzleIcon,
   RefreshCwIcon,
   SettingsIcon,
+  TableIcon,
   XIcon
 } from './components/icons/AnimatedIcons'
 import type {
+  AppearanceStyle,
   AppSettings,
   AppUpdateState,
   AssetGroupSection,
@@ -81,6 +83,7 @@ interface SidebarNavItemProps {
   label: string
   icon: React.ReactNode
   active: boolean
+  compact?: boolean
   badge?: number | NavFractionCount
   badgeTone?: 'amber' | 'indigo'
   onClick: () => void
@@ -90,6 +93,7 @@ const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
   label,
   icon,
   active,
+  compact = false,
   badge,
   badgeTone,
   onClick
@@ -104,7 +108,9 @@ const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
             ? 'bg-amber-500/20 text-amber-300'
             : badgeTone === 'indigo'
               ? 'bg-indigo-500/20 text-indigo-300'
-              : 'bg-slate-800 text-slate-300'
+              : compact
+                ? 'bg-white/[0.06] text-slate-300'
+                : 'bg-slate-800 text-slate-300'
         }`}
       >
         {typeof badge === 'number' ? (
@@ -125,8 +131,14 @@ const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
         onClick={onClick}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        className={`relative w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-          active ? 'text-indigo-200' : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
+        className={`relative w-full flex items-center justify-between gap-2 ${
+          compact ? 'px-2.5 py-1.5 text-[11.5px]' : 'px-3 py-2 text-xs'
+        } rounded-lg font-medium transition-colors cursor-pointer ${
+          active
+            ? 'text-indigo-200'
+            : compact
+              ? 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
+              : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
         }`}
       >
         {active && (
@@ -136,7 +148,7 @@ const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
             className="absolute inset-0 rounded-lg bg-indigo-500/15 border border-indigo-500/25"
           />
         )}
-        <span className="relative z-10 flex items-center gap-2.5 min-w-0">
+        <span className={`relative z-10 flex items-center ${compact ? 'gap-2' : 'gap-2.5'} min-w-0`}>
           {icon}
           <span className="truncate">{label}</span>
         </span>
@@ -229,6 +241,9 @@ export default function App(): React.JSX.Element | null {
   const [viewDensity, setViewDensity] = useState<ViewDensity>('normal')
   const savedViewDensity = useRef<ViewDensity>('normal')
   const densityChange = useRef(0)
+  const [appearanceStyle, setAppearanceStyle] = useState<AppearanceStyle>('classic')
+  const savedAppearanceStyle = useRef<AppearanceStyle>('classic')
+  const appearanceChange = useRef(0)
   const [forceOnboarding, setForceOnboarding] = useState(false)
   const [updateState, setUpdateState] = useState<AppUpdateState | null>(null)
   const [configRepoStatus, setConfigRepoStatus] = useState<ConfigRepoStatus | null>(null)
@@ -304,6 +319,20 @@ export default function App(): React.JSX.Element | null {
       })
   }, [notify])
 
+  const handleAppearanceStyleChange = useCallback((next: AppearanceStyle) => {
+    const change = ++appearanceChange.current
+    setAppearanceStyle(next)
+    void window.api.setAppearanceStyle(next)
+      .then(() => {
+        savedAppearanceStyle.current = next
+      })
+      .catch(() => {
+        if (change !== appearanceChange.current) return
+        setAppearanceStyle(savedAppearanceStyle.current)
+        notify('error', 'Could not save your appearance style.')
+      })
+  }, [notify])
+
   const [configRevision, setConfigRevision] = useState(0)
   const refresh = useCallback(
     async (options?: { refreshVersions?: boolean }, fromPortable = false) => {
@@ -344,18 +373,28 @@ export default function App(): React.JSX.Element | null {
     } catch {
       // Some renderer origins do not have access to legacy storage.
     }
-    void window.api.getViewDensity(legacyDensity)
-      .then((density) => {
-        if (!active) return
-        savedViewDensity.current = density
-        setViewDensity(density)
-      })
-      .catch(() => {
-        if (active) notify('error', 'Could not load your saved view density.')
-      })
-      .finally(() => {
-        if (active) void refresh({ refreshVersions: true })
-      })
+    void Promise.all([
+      window.api.getViewDensity(legacyDensity)
+        .then((density) => {
+          if (!active) return
+          savedViewDensity.current = density
+          setViewDensity(density)
+        })
+        .catch(() => {
+          if (active) notify('error', 'Could not load your saved view density.')
+        }),
+      window.api.getAppearanceStyle?.()
+        .then((style) => {
+          if (!active) return
+          savedAppearanceStyle.current = style
+          setAppearanceStyle(style)
+        })
+        .catch(() => {
+          if (active) notify('error', 'Could not load your saved appearance style.')
+        })
+    ]).finally(() => {
+      if (active) void refresh({ refreshVersions: true })
+    })
     return () => {
       active = false
     }
@@ -905,51 +944,128 @@ export default function App(): React.JSX.Element | null {
     { key: 'settings', label: 'Settings', icon: <SettingsIcon size={16} /> }
   ]
 
+  const isTabular = appearanceStyle === 'tabular'
+
+  const liveSyncStatusEl = (
+    <AnimatePresence>
+      {liveSyncState !== 'idle' && (
+        <motion.div
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: 'auto' }}
+          exit={{ opacity: 0, height: 0 }}
+          transition={{ duration: 0.18 }}
+          className="flex items-center justify-between text-[11px] pt-0.5 overflow-hidden"
+        >
+          <span className="text-slate-500">Status</span>
+          <span
+            className={`inline-flex items-center gap-1 font-medium ${
+              liveSyncState === 'syncing'
+                ? 'text-indigo-300'
+                : liveSyncState === 'synced'
+                  ? 'text-emerald-300'
+                  : liveSyncState === 'attention'
+                    ? 'text-amber-300'
+                    : 'text-rose-300'
+            }`}
+          >
+            {liveSyncState === 'syncing' && <RefreshCwIcon size={12} animate />}
+            {liveSyncState === 'synced' && <CheckCircleIcon size={12} />}
+            {liveSyncState === 'attention' && <AlertTriangleIcon size={12} />}
+            {liveSyncState === 'syncing'
+              ? `Syncing... ${
+                  syncElapsedSec >= 60
+                    ? `${Math.floor(syncElapsedSec / 60)}m ${String(syncElapsedSec % 60).padStart(2, '0')}s`
+                    : `${syncElapsedSec}s`
+                }`
+              : liveSyncState === 'synced'
+                ? 'Synced'
+                : liveSyncState === 'attention'
+                  ? 'Needs review'
+                  : 'Sync error'}
+          </span>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+
   const workspace = (
-    <div className="h-screen w-screen flex bg-[#0b0e14] text-slate-100 overflow-hidden">
+    <div
+      className={`h-screen w-screen flex ${
+        isTabular ? 'bg-[#0a0c10]' : 'bg-[#0b0e14]'
+      } text-slate-100 overflow-hidden`}
+    >
       {/* Sidebar */}
       <aside
-        className={`w-60 shrink-0 border-r border-slate-800/80 bg-[#0d111a] flex flex-col justify-between ${isMac ? 'px-4 pb-4 pt-0' : 'p-4'}`}
+        className={
+          isTabular
+            ? `w-52 shrink-0 border-r border-white/[0.07] bg-[#080a0e] flex flex-col justify-between ${isMac ? 'px-3 pb-3 pt-0' : 'p-3'}`
+            : `w-60 shrink-0 border-r border-slate-800/80 bg-[#0d111a] flex flex-col justify-between ${isMac ? 'px-4 pb-4 pt-0' : 'p-4'}`
+        }
       >
         <div>
-          {isMac && <div className="h-10 -mx-4 shrink-0 app-drag" />}
-          <div className="space-y-6">
+          {isMac && <div className={`h-10 ${isTabular ? '-mx-3' : '-mx-4'} shrink-0 app-drag`} />}
+          <div className={isTabular ? 'space-y-4' : 'space-y-6'}>
             {/* Brand */}
-            <div className="flex items-center justify-between gap-2 px-2 pt-1">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20 shrink-0">
-                  <LayersIcon size={16} />
+            <div
+              className={`flex items-center justify-between ${
+                isTabular ? 'gap-1 px-0.5 pt-1' : 'gap-2 px-2 pt-1'
+              }`}
+            >
+              <div className={`flex items-center ${isTabular ? 'gap-2' : 'gap-2.5'} min-w-0`}>
+                <div
+                  className={`${
+                    isTabular ? 'h-7 w-7' : 'h-8 w-8'
+                  } rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20 shrink-0`}
+                >
+                  <LayersIcon size={isTabular ? 15 : 16} />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-white leading-tight truncate">
+                  <div
+                    className={`${
+                      isTabular ? 'text-xs' : 'text-sm'
+                    } font-semibold text-white leading-tight truncate`}
+                  >
                     Harness Adapter
                   </div>
-                  <div className="text-[11px] text-slate-500">Config Hub</div>
+                  {!isTabular && <div className="text-[11px] text-slate-500">Config Hub</div>}
                 </div>
               </div>
-              <IconButton
-                tooltip="Refresh from disk"
-                tooltipSide="right"
-                disabled={refreshing}
-                onClick={() => void handleManualRefresh()}
-                className={isMac ? 'shrink-0 app-no-drag' : 'shrink-0'}
-              >
-                <RefreshCwIcon
-                  size={14}
-                  animate={refreshing}
-                  className={refreshing ? 'text-indigo-300' : ''}
-                />
-              </IconButton>
+              <div className={`flex items-center gap-0.5 shrink-0 ${isMac ? 'app-no-drag' : ''}`}>
+                <IconButton
+                  tooltip={isTabular ? 'Switch to Classic' : 'Switch to Tabular Grid'}
+                  tooltipSide="right"
+                  size={isTabular ? 'xs' : 'sm'}
+                  active={isTabular}
+                  aria-pressed={isTabular}
+                  onClick={() => handleAppearanceStyleChange(isTabular ? 'classic' : 'tabular')}
+                >
+                  <TableIcon size={14} />
+                </IconButton>
+                <IconButton
+                  tooltip="Refresh from disk"
+                  tooltipSide="right"
+                  size={isTabular ? 'xs' : 'sm'}
+                  disabled={refreshing}
+                  onClick={() => void handleManualRefresh()}
+                >
+                  <RefreshCwIcon
+                    size={14}
+                    animate={refreshing}
+                    className={refreshing ? 'text-indigo-300' : ''}
+                  />
+                </IconButton>
+              </div>
             </div>
 
             {/* Nav */}
-            <nav className="space-y-1">
+            <nav className={isTabular ? 'space-y-0.5' : 'space-y-1'}>
               {navItems.map((item) => (
                 <SidebarNavItem
                   key={item.key}
                   label={item.label}
                   icon={item.icon}
                   active={tab === item.key}
+                  compact={isTabular}
                   badge={item.badge}
                   badgeTone={item.badgeTone}
                   onClick={() => setTab(item.key)}
@@ -959,58 +1075,42 @@ export default function App(): React.JSX.Element | null {
           </div>
         </div>
 
-        {/* Bottom Sync CTA Card */}
-        <div className="rounded-xl border border-slate-800 bg-[#111622] p-3.5 space-y-2.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-slate-400">Active Harnesses</span>
-            <span className="font-semibold text-emerald-300">{activeHarnesses.length}</span>
+        {/* Bottom Sync CTA */}
+        {isTabular ? (
+          <div className="border-t border-white/[0.08] pt-3 space-y-2">
+            <div className="flex items-center gap-1.5 px-0.5 text-[11px] text-slate-400">
+              <span
+                className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)] shrink-0"
+                aria-hidden="true"
+              />
+              <span className="truncate">
+                {activeHarnesses.length} active{' '}
+                {activeHarnesses.length === 1 ? 'harness' : 'harnesses'}
+              </span>
+            </div>
+            {liveSyncStatusEl}
+            <SyncCtaButton
+              label="Preview & Sync"
+              loading={planningSync}
+              onClick={() => void handlePreviewSync()}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-[11.5px] font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors shadow-md shadow-indigo-500/20 cursor-pointer"
+            />
           </div>
-          <AnimatePresence>
-            {liveSyncState !== 'idle' && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.18 }}
-                className="flex items-center justify-between text-[11px] pt-0.5 overflow-hidden"
-              >
-                <span className="text-slate-500">Status</span>
-                <span
-                  className={`inline-flex items-center gap-1 font-medium ${
-                    liveSyncState === 'syncing'
-                      ? 'text-indigo-300'
-                      : liveSyncState === 'synced'
-                        ? 'text-emerald-300'
-                        : liveSyncState === 'attention'
-                          ? 'text-amber-300'
-                          : 'text-rose-300'
-                  }`}
-                >
-                  {liveSyncState === 'syncing' && <RefreshCwIcon size={12} animate />}
-                  {liveSyncState === 'synced' && <CheckCircleIcon size={12} />}
-                  {liveSyncState === 'attention' && <AlertTriangleIcon size={12} />}
-                  {liveSyncState === 'syncing'
-                    ? `Syncing... ${
-                        syncElapsedSec >= 60
-                          ? `${Math.floor(syncElapsedSec / 60)}m ${String(syncElapsedSec % 60).padStart(2, '0')}s`
-                          : `${syncElapsedSec}s`
-                      }`
-                    : liveSyncState === 'synced'
-                      ? 'Synced'
-                      : liveSyncState === 'attention'
-                        ? 'Needs review'
-                        : 'Sync error'}
-                </span>
-              </motion.div>
-            )}
-          </AnimatePresence>
-          <SyncCtaButton
-            label="Preview & Sync"
-            loading={planningSync}
-            onClick={() => void handlePreviewSync()}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors shadow-md shadow-indigo-500/20 cursor-pointer"
-          />
-        </div>
+        ) : (
+          <div className="rounded-xl border border-slate-800 bg-[#111622] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="text-slate-400">Active Harnesses</span>
+              <span className="font-semibold text-emerald-300">{activeHarnesses.length}</span>
+            </div>
+            {liveSyncStatusEl}
+            <SyncCtaButton
+              label="Preview & Sync"
+              loading={planningSync}
+              onClick={() => void handlePreviewSync()}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors shadow-md shadow-indigo-500/20 cursor-pointer"
+            />
+          </div>
+        )}
       </aside>
 
       {/* Main Content */}
@@ -1019,7 +1119,13 @@ export default function App(): React.JSX.Element | null {
         <main
           ref={mainRef}
           className={
-            isMac ? 'flex-1 overflow-y-auto px-7 pb-7 pt-2' : 'flex-1 overflow-y-auto p-7'
+            isTabular
+              ? isMac
+                ? 'flex-1 overflow-y-auto px-6 pb-6 pt-2'
+                : 'flex-1 overflow-y-auto p-6'
+              : isMac
+                ? 'flex-1 overflow-y-auto px-7 pb-7 pt-2'
+                : 'flex-1 overflow-y-auto p-7'
           }
         >
         <AnimatePresence>
@@ -1356,6 +1462,7 @@ export default function App(): React.JSX.Element | null {
             onChangeGroups={(next) => handleSaveSectionGroups('skills', next)}
             density={viewDensity}
             onDensityChange={handleDensityChange}
+            appearanceStyle={appearanceStyle}
             onCreateSkill={async (input) => {
               await window.api.createSkill(input)
               await refresh()
@@ -1449,6 +1556,7 @@ export default function App(): React.JSX.Element | null {
             onChangeGroups={(next) => handleSaveSectionGroups('instructions', next)}
             density={viewDensity}
             onDensityChange={handleDensityChange}
+            appearanceStyle={appearanceStyle}
             onCreate={async (input) => {
               await window.api.createInstruction(input)
               await refresh()
@@ -1486,6 +1594,7 @@ export default function App(): React.JSX.Element | null {
             onChangeGroups={(next) => handleSaveSectionGroups('agents', next)}
             density={viewDensity}
             onDensityChange={handleDensityChange}
+            appearanceStyle={appearanceStyle}
             onCreate={async (input) => {
               await window.api.createAgent(input)
               await refresh()
@@ -1524,6 +1633,7 @@ export default function App(): React.JSX.Element | null {
             onChangeGroups={(next) => handleSaveSectionGroups('mcps', next)}
             density={viewDensity}
             onDensityChange={handleDensityChange}
+            appearanceStyle={appearanceStyle}
             onSaveMcp={handleSaveMcp}
             onToggleMcp={handleToggleMcpEnabled}
             onDeleteMcp={handleDeleteMcp}
@@ -1548,6 +1658,7 @@ export default function App(): React.JSX.Element | null {
             onChangeGroups={(next) => handleSaveSectionGroups('plugins', next)}
             density={viewDensity}
             onDensityChange={handleDensityChange}
+            appearanceStyle={appearanceStyle}
             onTogglePluginEnabled={handleTogglePluginEnabled}
             onDeletePlugin={async (pluginId) => {
               try {
@@ -1659,6 +1770,8 @@ export default function App(): React.JSX.Element | null {
         {tab === 'settings' && (
           <SettingsView
             settings={settings}
+            appearanceStyle={appearanceStyle}
+            onAppearanceStyleChange={handleAppearanceStyleChange}
             updateState={updateState}
             configRepoStatus={configRepoStatus}
             harnesses={scan.harnesses}

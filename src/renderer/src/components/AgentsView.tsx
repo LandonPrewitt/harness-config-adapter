@@ -3,6 +3,7 @@ import React, { useRef, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import type {
   AgentFileSummary,
+  AppearanceStyle,
   DiscoveredHarnessAsset,
   SectionGroupsConfig,
   TransferMode
@@ -25,11 +26,17 @@ import {
   AnimatedModal,
   BuiltInAssetBadge,
   BuiltInAssetNotice,
+  CopyUrlButton,
   FadeSlide,
   HideAllBuiltInButton,
   IconButton,
   InlineSyncIndicator,
-  Tooltip
+  TabularActions,
+  TabularActiveCell,
+  TabularHeaderBar,
+  TabularRow,
+  Tooltip,
+  type TabularColumn
 } from './ui'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
 import {
@@ -47,6 +54,13 @@ import {
 } from './GroupedAssetSection'
 import { hasAnyCollapsible } from '../utils/collapseState'
 
+const AGENTS_TABULAR_COLUMNS: readonly TabularColumn[] = [
+  { key: 'name', label: 'Agent / Group', width: 'minmax(0, 1fr)' },
+  { key: 'status', label: 'Status', width: '92px' },
+  { key: 'actions', label: 'Actions', width: '116px', align: 'right' },
+  { key: 'active', label: 'Active', width: '64px', align: 'right' }
+]
+
 interface AgentsViewProps {
   agents: AgentFileSummary[]
   syncingIds?: ReadonlySet<string>
@@ -55,6 +69,7 @@ interface AgentsViewProps {
   onChangeGroups: (next: SectionGroupsConfig) => Promise<void>
   density: ViewDensity
   onDensityChange: (next: ViewDensity) => void
+  appearanceStyle?: AppearanceStyle
   onCreate: (input: { name: string; description: string; content: string }) => Promise<void>
   onRead: (id: string) => Promise<string>
   onSave: (id: string, content: string) => Promise<void>
@@ -75,6 +90,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   onChangeGroups,
   density,
   onDensityChange,
+  appearanceStyle = 'classic',
   onCreate,
   onRead,
   onSave,
@@ -155,48 +171,99 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     }
   }
 
+  const isTabular = appearanceStyle === 'tabular'
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <h1 className="text-xl font-semibold text-white">Agents</h1>
-          <Tooltip content={`${enabledCount} of ${sorted.length} enabled`}>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800/80 text-slate-300 border border-slate-700/70">
-              {enabledCount}/{sorted.length}
-            </span>
-          </Tooltip>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusFilterToggle
-            value={statusFilter}
-            onChange={setStatusFilter}
-            counts={statusCounts}
-          />
-          {hasCollapsible && (
-            <CollapseExpandAllButton
-              onExpandAll={handleExpandAll}
-              onCollapseAll={handleCollapseAll}
+    <div className={isTabular ? 'space-y-4' : 'space-y-5'}>
+      {isTabular ? (
+        <TabularHeaderBar
+          title="Agents"
+          leftExtra={
+            <Tooltip content={`${enabledCount} of ${sorted.length} enabled`}>
+              <span className="text-[10.5px] font-mono px-2 py-0.5 rounded-full bg-white/[0.05] text-slate-400 border border-white/[0.08] tabular-nums">
+                {enabledCount}/{sorted.length}
+              </span>
+            </Tooltip>
+          }
+          controls={
+            <>
+              <StatusFilterToggle
+                value={statusFilter}
+                onChange={setStatusFilter}
+                counts={statusCounts}
+              />
+              {hasCollapsible && (
+                <CollapseExpandAllButton
+                  onExpandAll={handleExpandAll}
+                  onCollapseAll={handleCollapseAll}
+                />
+              )}
+              <ViewDensityToggle value={density} onChange={onDensityChange} />
+            </>
+          }
+          actions={
+            <>
+              <IconButton
+                variant="subtle"
+                size="sm"
+                tooltip="New group"
+                onClick={() => createGroupRef.current?.()}
+              >
+                <FolderPlusIcon size={15} className="text-indigo-400" />
+              </IconButton>
+              <IconButton
+                variant="primary"
+                size="sm"
+                tooltip="New agent"
+                onClick={() => setShowCreate(true)}
+              >
+                <PlusIcon size={15} />
+              </IconButton>
+            </>
+          }
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl font-semibold text-white">Agents</h1>
+            <Tooltip content={`${enabledCount} of ${sorted.length} enabled`}>
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800/80 text-slate-300 border border-slate-700/70">
+                {enabledCount}/{sorted.length}
+              </span>
+            </Tooltip>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusFilterToggle
+              value={statusFilter}
+              onChange={setStatusFilter}
+              counts={statusCounts}
             />
-          )}
-          <ViewDensityToggle value={density} onChange={onDensityChange} />
-          <IconButton
-            variant="subtle"
-            size="md"
-            tooltip="New group"
-            onClick={() => createGroupRef.current?.()}
-          >
-            <FolderPlusIcon size={16} className="text-indigo-400" />
-          </IconButton>
-          <IconButton
-            variant="primary"
-            size="md"
-            tooltip="New agent"
-            onClick={() => setShowCreate(true)}
-          >
-            <PlusIcon size={16} />
-          </IconButton>
+            {hasCollapsible && (
+              <CollapseExpandAllButton
+                onExpandAll={handleExpandAll}
+                onCollapseAll={handleCollapseAll}
+              />
+            )}
+            <ViewDensityToggle value={density} onChange={onDensityChange} />
+            <IconButton
+              variant="subtle"
+              size="md"
+              tooltip="New group"
+              onClick={() => createGroupRef.current?.()}
+            >
+              <FolderPlusIcon size={16} className="text-indigo-400" />
+            </IconButton>
+            <IconButton
+              variant="primary"
+              size="md"
+              tooltip="New agent"
+              onClick={() => setShowCreate(true)}
+            >
+              <PlusIcon size={16} />
+            </IconButton>
+          </div>
         </div>
-      </div>
+      )}
 
       <GroupedAssetSection
         section="agents"
@@ -204,12 +271,111 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         getItemId={(item) => item.id}
         config={groupsConfig}
         density={density}
+        appearanceStyle={appearanceStyle}
+        tabularColumns={AGENTS_TABULAR_COLUMNS}
         normalLayout="grid"
         hideEmptyGroups={statusFilter !== 'all'}
         onChangeConfig={onChangeGroups}
         createTriggerRef={createGroupRef}
         collapseControlRef={collapseGroupsRef}
-        renderItem={(item, { moveControl, dragProps }) => {
+        renderItem={(item, { moveControl, dragProps, depth, gridTemplate }) => {
+          if (isTabular && gridTemplate) {
+            return (
+              <TabularRow
+                gridTemplate={gridTemplate}
+                dragProps={dragProps}
+                enabled={item.enabled}
+                density={density}
+              >
+                <div
+                  style={{ paddingLeft: depth * 16 }}
+                  className={`flex ${
+                    density === 'compact' ? 'items-center' : 'items-start'
+                  } gap-2 min-w-0`}
+                >
+                  <BotIcon
+                    size={13}
+                    className={`text-indigo-400/90 shrink-0 ${
+                      density === 'compact' ? '' : 'mt-0.5'
+                    }`}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-xs font-medium text-slate-50 truncate">
+                        {item.name}
+                      </span>
+                      <span className="text-[10.5px] font-mono text-slate-500 shrink-0">
+                        {item.filename}
+                      </span>
+                      {density === 'compact' && item.description && (
+                        <span className="text-[10.5px] text-slate-500 truncate min-w-0 flex-1 hidden lg:inline">
+                          — {item.description}
+                        </span>
+                      )}
+                    </div>
+                    {density !== 'compact' && item.description && (
+                      <p
+                        className={`text-[10.5px] text-slate-500 leading-snug ${
+                          density === 'expanded' ? 'mt-0.5' : 'truncate'
+                        }`}
+                      >
+                        {item.description}
+                      </p>
+                    )}
+                    {density === 'expanded' && (
+                      <div className="text-[10.5px] font-mono text-slate-500 mt-1 break-all">
+                        <LocationLink path={item.filePath} hideCopy wrap />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="min-w-0">
+                  <span
+                    className={`font-mono text-[10.5px] ${
+                      item.enabled ? 'text-slate-400' : 'text-slate-600'
+                    }`}
+                  >
+                    {item.enabled ? 'enabled' : 'disabled'}
+                  </span>
+                </div>
+
+                <TabularActions>
+                  {moveControl}
+                  <CopyUrlButton
+                    url={item.filePath}
+                    tooltip={`Copy path: ${item.filePath}`}
+                    copiedTooltip="Copied path"
+                    size="xs"
+                    iconSize={13}
+                  />
+                  <IconButton
+                    size="xs"
+                    tooltip="Edit agent"
+                    onClick={() => void handleEdit(item.id)}
+                  >
+                    <PencilIcon size={13} />
+                  </IconButton>
+                  <IconButton
+                    size="xs"
+                    variant="danger"
+                    tooltip="Delete agent"
+                    onClick={() => void onDelete(item.id)}
+                  >
+                    <TrashIcon size={13} />
+                  </IconButton>
+                </TabularActions>
+
+                <TabularActiveCell
+                  checked={item.enabled}
+                  syncing={syncingIds?.has(item.id)}
+                  tooltip={item.enabled ? 'Disable' : 'Enable'}
+                  ariaLabel={`Toggle ${item.name}`}
+                  onToggle={() => void onToggle(item.id, !item.enabled)}
+                />
+              </TabularRow>
+            )
+          }
           if (density === 'compact') {
             return (
               <div

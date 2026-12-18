@@ -8,12 +8,14 @@ import { normalizeGitRepoWebUrl } from '../shared/gitUrl'
 import {
   addCustomHarnessSetting,
   autoAssignRepoAssetSetting,
+  getAppearanceStyleSetting,
   getViewDensitySetting,
   loadSettings,
   pendingLocalSettingsWrite,
   removeCustomHarnessSetting,
   saveSectionGroupsSetting,
   saveSettings,
+  setAppearanceStyleSetting,
   setAutoSyncOnToggleSetting,
   setDiscoveredIgnoredBatchSetting,
   setDiscoveredIgnoredSetting,
@@ -145,6 +147,10 @@ function registerIpcHandlers(): void {
     getViewDensitySetting(legacyValue)
   )
   ipcMain.handle('settings:setViewDensity', (_e, value: unknown) => setViewDensitySetting(value))
+  ipcMain.handle('settings:getAppearanceStyle', () => getAppearanceStyleSetting())
+  ipcMain.handle('settings:setAppearanceStyle', (_e, value: unknown) =>
+    setAppearanceStyleSetting(value)
+  )
 
   ipcMain.handle('settings:updateCentralRoot', async (_e, newRoot: string | null) => {
     const updated = await updateCentralRootSetting(newRoot)

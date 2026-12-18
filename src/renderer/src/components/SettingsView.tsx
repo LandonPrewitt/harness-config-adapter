@@ -1,5 +1,5 @@
 import { LocationLink } from './ui/LocationLink'
-import React, { useState } from 'react'
+import React, { useId, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { PortableConfig } from './PortableConfig'
 import type { PortableSync } from '../usePortableSync'
@@ -10,12 +10,16 @@ import {
   DownloadIcon,
   ExternalLinkIcon,
   FolderOpenIcon,
+  IconHoverContext,
+  LayoutGridIcon,
   RefreshCwIcon,
   RotateCcwIcon,
-  SparklesIcon
+  SparklesIcon,
+  TableIcon
 } from './icons/AnimatedIcons'
 import { Collapsible, FadeSlide, IconButton, Tooltip } from './ui'
 import type {
+  AppearanceStyle,
   AppSettings,
   AppUpdateState,
   ConfigRepoStatus,
@@ -57,6 +61,8 @@ const COMPATIBILITY_LEDGER: Array<{
 
 interface SettingsViewProps {
   settings: AppSettings
+  appearanceStyle: AppearanceStyle
+  onAppearanceStyleChange: (next: AppearanceStyle) => void
   updateState: AppUpdateState | null
   configRepoStatus: ConfigRepoStatus | null
   harnesses?: HarnessStatus[]
@@ -73,8 +79,30 @@ interface SettingsViewProps {
   onOpenOnboarding: () => void
 }
 
+const APPEARANCE_OPTIONS: Array<{
+  key: AppearanceStyle
+  label: string
+  tooltip: string
+  renderIcon: () => React.ReactNode
+}> = [
+  {
+    key: 'classic',
+    label: 'Classic',
+    tooltip: 'Classic cards and stacked layout',
+    renderIcon: () => <LayoutGridIcon size={14} />
+  },
+  {
+    key: 'tabular',
+    label: 'Tabular Grid',
+    tooltip: 'Aligned tabular grid with slim sidebar and single-row header',
+    renderIcon: () => <TableIcon size={14} />
+  }
+]
+
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
+  appearanceStyle,
+  onAppearanceStyleChange,
   updateState,
   configRepoStatus,
   harnesses = [],
@@ -91,6 +119,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenOnboarding
 }) => {
   const [ledgerOpen, setLedgerOpen] = useState(false)
+  const [hoveredAppearance, setHoveredAppearance] = useState<AppearanceStyle | null>(null)
+  const appearancePillId = useId()
   return (
     <div className="space-y-5">
       <h1 className="text-xl font-semibold text-white">Settings</h1>
@@ -250,6 +280,51 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         onPreview={onPreview}
         planning={planning}
       />
+
+      {/* Appearance */}
+      <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-5 flex flex-wrap items-center justify-between gap-4">
+        <h2 className="text-sm font-semibold text-white">Appearance</h2>
+        <div
+          role="group"
+          aria-label="Appearance style"
+          className="inline-flex items-center gap-0.5 rounded-lg border border-slate-800 bg-[#0b0e14] p-0.5 shrink-0"
+        >
+          {APPEARANCE_OPTIONS.map((opt) => {
+            const isActive = appearanceStyle === opt.key
+            return (
+              <Tooltip key={opt.key} content={opt.tooltip}>
+                <IconHoverContext.Provider value={hoveredAppearance === opt.key}>
+                  <motion.button
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => onAppearanceStyleChange(opt.key)}
+                    onMouseEnter={() => setHoveredAppearance(opt.key)}
+                    onMouseLeave={() =>
+                      setHoveredAppearance((prev) => (prev === opt.key ? null : prev))
+                    }
+                    whileTap={{ scale: 0.95 }}
+                    className={`relative inline-flex items-center gap-1.5 px-2.5 py-[5px] rounded-md text-xs leading-4 font-medium transition-colors cursor-pointer ${
+                      isActive ? 'text-indigo-200' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId={`appearance-pill-${appearancePillId}`}
+                        transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                        className="absolute inset-0 rounded-md bg-indigo-500/20 border border-indigo-500/35"
+                      />
+                    )}
+                    <span className="relative z-10 inline-flex items-center gap-1.5">
+                      {opt.renderIcon()}
+                      <span>{opt.label}</span>
+                    </span>
+                  </motion.button>
+                </IconHoverContext.Provider>
+              </Tooltip>
+            )
+          })}
+        </div>
+      </div>
 
       {/* Auto-Sync Behavior */}
       <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-5 flex items-center justify-between gap-4">

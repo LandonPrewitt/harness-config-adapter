@@ -16,7 +16,17 @@ import {
 import { Collapsible, FadeSlide, IconButton } from './ui/MotionPrimitives'
 import { CopyUrlButton } from './ui/ClipboardButtons'
 import { Tooltip } from './ui/Tooltip'
-import type { AssetGroup, AssetGroupSection, SectionGroupsConfig } from '@shared/ipc'
+import {
+  TabularActions,
+  getTabularGridTemplate,
+  type TabularColumn
+} from './ui/TabularList'
+import type {
+  AppearanceStyle,
+  AssetGroup,
+  AssetGroupSection,
+  SectionGroupsConfig
+} from '@shared/ipc'
 import type { ViewDensity } from './ViewDensityToggle'
 import {
   assignAssetToGroup,
@@ -47,6 +57,8 @@ export interface GroupedSectionCollapseState {
 export interface GroupedItemRenderHelpers {
   moveControl: React.ReactNode
   dragProps: React.HTMLAttributes<HTMLElement>
+  depth: number
+  gridTemplate?: string
 }
 
 export interface GroupedAssetSectionProps<T> {
@@ -55,6 +67,8 @@ export interface GroupedAssetSectionProps<T> {
   getItemId: (item: T) => string
   config: SectionGroupsConfig
   density: ViewDensity
+  appearanceStyle?: AppearanceStyle
+  tabularColumns?: readonly TabularColumn[]
   normalLayout?: 'grid' | 'list'
   onChangeConfig: (next: SectionGroupsConfig) => Promise<void>
   renderItem: (item: T, helpers: GroupedItemRenderHelpers) => React.ReactNode
@@ -309,6 +323,8 @@ export function GroupedAssetSection<T>({
   getItemId,
   config,
   density,
+  appearanceStyle = 'classic',
+  tabularColumns,
   normalLayout = 'list',
   onChangeConfig,
   renderItem,
@@ -717,70 +733,75 @@ export function GroupedAssetSection<T>({
   }
 
   const hasGroups = config.groups.length > 0
+  const isTabular = appearanceStyle === 'tabular' && Boolean(tabularColumns?.length)
+  const tabularGridTemplate = useMemo(
+    () => (tabularColumns?.length ? getTabularGridTemplate(tabularColumns) : undefined),
+    [tabularColumns]
+  )
+
+  const renderWithHelpers = (item: T, depth = 0): React.ReactNode => {
+    const itemId = getItemId(item)
+    const assigned = config.assignments[itemId]
+    const currentGroupId = assigned && validGroupIds.has(assigned) ? assigned : null
+    const isSelected = hasGroups && selectedIds.has(itemId)
+    const batchMoveIds = isSelected && selectedIds.size > 1 ? Array.from(selectedIds) : [itemId]
+
+    const moveControl = hasGroups ? (
+      <MoveToGroupButton
+        currentGroupId={batchMoveIds.length > 1 ? null : currentGroupId}
+        options={groupOptions}
+        title={
+          batchMoveIds.length > 1
+            ? `Move ${batchMoveIds.length} selected items to group`
+            : 'Move to group'
+        }
+        onSelect={(nextGroupId) => {
+          if (nextGroupId !== null) expandGroup(nextGroupId)
+          if (batchMoveIds.length > 1) {
+            setSelectedIds(new Set())
+            lastSelectedIdRef.current = null
+            void onChangeConfig(assignAssetsToGroup(config, batchMoveIds, nextGroupId))
+          } else {
+            void onChangeConfig(assignAssetToGroup(config, itemId, nextGroupId))
+          }
+        }}
+      />
+    ) : null
+
+    const dragProps: React.HTMLAttributes<HTMLElement> = hasGroups
+      ? {
+          draggable: true,
+          onMouseDown: (e) => {
+            if (e.shiftKey && !isInteractiveTarget(e.target)) {
+              e.preventDefault()
+            }
+          },
+          onClick: (e) => handleItemClick(itemId, e),
+          onDragStart: (e) => {
+            const ids = selectedIds.has(itemId) ? Array.from(selectedIds) : [itemId]
+            startDrag({ kind: 'assets', ids }, e)
+          },
+          onDragEnd: endDrag,
+          style: isSelected
+            ? {
+                backgroundColor: 'rgba(99, 102, 241, 0.14)',
+                boxShadow: 'inset 3px 0 0 0 #6366f1'
+              }
+            : undefined
+        }
+      : {}
+
+    return renderItem(item, { moveControl, dragProps, depth, gridTemplate: tabularGridTemplate })
+  }
 
   const renderItemList = (bucketItems: T[]): React.ReactNode => {
     if (bucketItems.length === 0) return null
-
-    const renderWithHelpers = (item: T): React.ReactNode => {
-      const itemId = getItemId(item)
-      const assigned = config.assignments[itemId]
-      const currentGroupId = assigned && validGroupIds.has(assigned) ? assigned : null
-      const isSelected = hasGroups && selectedIds.has(itemId)
-      const batchMoveIds = isSelected && selectedIds.size > 1 ? Array.from(selectedIds) : [itemId]
-
-      const moveControl = hasGroups ? (
-        <MoveToGroupButton
-          currentGroupId={batchMoveIds.length > 1 ? null : currentGroupId}
-          options={groupOptions}
-          title={
-            batchMoveIds.length > 1
-              ? `Move ${batchMoveIds.length} selected items to group`
-              : 'Move to group'
-          }
-          onSelect={(nextGroupId) => {
-            if (nextGroupId !== null) expandGroup(nextGroupId)
-            if (batchMoveIds.length > 1) {
-              setSelectedIds(new Set())
-              lastSelectedIdRef.current = null
-              void onChangeConfig(assignAssetsToGroup(config, batchMoveIds, nextGroupId))
-            } else {
-              void onChangeConfig(assignAssetToGroup(config, itemId, nextGroupId))
-            }
-          }}
-        />
-      ) : null
-
-      const dragProps: React.HTMLAttributes<HTMLElement> = hasGroups
-        ? {
-            draggable: true,
-            onMouseDown: (e) => {
-              if (e.shiftKey && !isInteractiveTarget(e.target)) {
-                e.preventDefault()
-              }
-            },
-            onClick: (e) => handleItemClick(itemId, e),
-            onDragStart: (e) => {
-              const ids = selectedIds.has(itemId) ? Array.from(selectedIds) : [itemId]
-              startDrag({ kind: 'assets', ids }, e)
-            },
-            onDragEnd: endDrag,
-            style: isSelected
-              ? {
-                  backgroundColor: 'rgba(99, 102, 241, 0.14)',
-                  boxShadow: 'inset 3px 0 0 0 #6366f1'
-                }
-              : undefined
-          }
-        : {}
-
-      return renderItem(item, { moveControl, dragProps })
-    }
 
     if (density === 'compact') {
       return (
         <div className="rounded-xl border border-slate-800 bg-[#0e121c] divide-y divide-slate-800/70 overflow-hidden">
           {bucketItems.map((item) => (
-            <React.Fragment key={getItemId(item)}>{renderWithHelpers(item)}</React.Fragment>
+            <React.Fragment key={getItemId(item)}>{renderWithHelpers(item, 0)}</React.Fragment>
           ))}
         </div>
       )
@@ -796,7 +817,7 @@ export function GroupedAssetSection<T>({
     return (
       <div className={containerClass}>
         {bucketItems.map((item) => (
-          <React.Fragment key={getItemId(item)}>{renderWithHelpers(item)}</React.Fragment>
+          <React.Fragment key={getItemId(item)}>{renderWithHelpers(item, 0)}</React.Fragment>
         ))}
       </div>
     )
@@ -1054,14 +1075,262 @@ export function GroupedAssetSection<T>({
     )
   }
 
+  const renderTabularCreateForm = (placeholder: string, depth: number): React.ReactNode => (
+    <FadeSlide direction="down" distance={4} duration={0.16}>
+      <form
+        onSubmit={(e) => void handleSubmitCreate(e)}
+        style={{ paddingLeft: `${12 + depth * 16}px` }}
+        className="flex items-center gap-2 border-b border-indigo-500/35 bg-indigo-500/[0.08] pr-3 py-1.5"
+      >
+        <FolderPlusIcon size={14} className="text-indigo-400 shrink-0" />
+        <input
+          autoFocus
+          type="text"
+          value={draftGroupName}
+          onChange={(e) => setDraftGroupName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              setCreatingParentId(undefined)
+              setDraftGroupName('')
+            }
+          }}
+          placeholder={placeholder}
+          className="flex-1 min-w-0 bg-transparent text-xs text-white placeholder:text-slate-500 focus:outline-none"
+        />
+        <IconButton
+          type="submit"
+          disabled={!draftGroupName.trim()}
+          tooltip="Create group"
+          variant="primary"
+          size="xs"
+        >
+          <CheckIcon size={13} />
+        </IconButton>
+        <IconButton
+          onClick={() => {
+            setCreatingParentId(undefined)
+            setDraftGroupName('')
+          }}
+          tooltip="Cancel"
+          variant="ghost"
+          size="xs"
+        >
+          <XIcon size={13} />
+        </IconButton>
+      </form>
+    </FadeSlide>
+  )
+
+  const renderTabularGroupNode = (node: GroupTreeNode, depth: number): React.ReactNode => {
+    const { group } = node
+    const isCollapsed = !expandedGroups.has(group.id)
+    const directItems = itemsByGroup.get(group.id) ?? []
+    const totalCount = countSubtreeAssets(node, itemsByGroup)
+    if (hideEmptyGroups && totalCount === 0 && !subtreeContainsCreatingTarget(node)) {
+      return null
+    }
+    const isDropTarget = dropTarget === group.id
+    const isRenaming = renamingGroupId === group.id
+    const isCreatingChild = creatingParentId === group.id
+    const visibleChildren = hideEmptyGroups
+      ? node.children.filter(
+          (child) =>
+            countSubtreeAssets(child, itemsByGroup) > 0 || subtreeContainsCreatingTarget(child)
+        )
+      : node.children
+    const deleteTooltip = group.parentId
+      ? 'Delete group (items move to parent)'
+      : 'Delete group (items move to root)'
+    const actionsColIndex = Math.max(2, (tabularColumns?.length ?? 4) - 1)
+    const copyPath = getGroupCopyPath?.(group, collectSubtreeItems(node)) ?? null
+
+    return (
+      <div
+        key={group.id}
+        onDragOver={(e) => handleDragOverTarget(group.id, e)}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node)) {
+            if (dropTarget === group.id) setDropTarget(null)
+          }
+        }}
+        onDrop={(e) => void handleDropOnTarget(group.id, e)}
+        className={`transition-colors ${
+          isDropTarget ? 'bg-indigo-500/10 ring-1 ring-inset ring-indigo-500/50' : ''
+        }`}
+      >
+        <div
+          draggable={!isRenaming}
+          onDragStart={(e) => {
+            if (isRenaming) return
+            startDrag({ kind: 'group', id: group.id }, e)
+          }}
+          onDragEnd={endDrag}
+          onClick={() => {
+            if (!isRenaming) toggleCollapse(group.id)
+          }}
+          style={{ gridTemplateColumns: tabularGridTemplate }}
+          className={`group/row grid items-center gap-2 px-3 h-8 border-b border-white/[0.05] transition-colors ${
+            depth === 0 ? 'bg-white/[0.018]' : 'bg-white/[0.008]'
+          } ${isRenaming ? '' : 'cursor-pointer hover:bg-white/[0.04]'}`}
+        >
+          <div
+            style={{
+              paddingLeft: depth * 16,
+              ...(isRenaming ? { gridColumn: '1 / -1' } : {})
+            }}
+            className="flex items-center gap-1.5 min-w-0"
+          >
+            <IconButton
+              onClick={(e) => {
+                e.stopPropagation()
+                toggleCollapse(group.id)
+              }}
+              tooltip={isCollapsed ? 'Expand' : 'Collapse'}
+              aria-expanded={!isCollapsed}
+              size="xs"
+              className="p-0.5 shrink-0 text-slate-500"
+            >
+              <motion.span
+                animate={{ rotate: isCollapsed ? 0 : 90 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                className="inline-flex"
+              >
+                <ChevronRightIcon size={13} />
+              </motion.span>
+            </IconButton>
+            {isCollapsed ? (
+              <FolderIcon size={14} className="text-indigo-400 shrink-0" />
+            ) : (
+              <FolderOpenIcon size={14} className="text-indigo-400 shrink-0" />
+            )}
+            {isRenaming ? (
+              <form
+                onClick={(e) => e.stopPropagation()}
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void handleSubmitRename(group.id)
+                }}
+                className="flex items-center gap-1 flex-1 min-w-0"
+              >
+                <input
+                  autoFocus
+                  type="text"
+                  value={renameValue}
+                  onChange={(e) => setRenameValue(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      setRenamingGroupId(null)
+                      setRenameValue('')
+                    }
+                  }}
+                  className="flex-1 min-w-0 rounded bg-[#0a0c10] border border-indigo-500/60 px-2 py-0.5 text-xs text-white focus:outline-none"
+                />
+                <IconButton type="submit" tooltip="Save" variant="success" size="xs">
+                  <CheckIcon size={13} />
+                </IconButton>
+                <IconButton
+                  onClick={() => {
+                    setRenamingGroupId(null)
+                    setRenameValue('')
+                  }}
+                  tooltip="Cancel"
+                  variant="ghost"
+                  size="xs"
+                >
+                  <XIcon size={13} />
+                </IconButton>
+              </form>
+            ) : (
+              <>
+                <span className="text-[11.5px] font-semibold text-slate-200 truncate">
+                  {group.name}
+                </span>
+                <span className="text-[10.5px] text-slate-500 tabular-nums shrink-0">
+                  {totalCount}
+                </span>
+              </>
+            )}
+          </div>
+
+          {!isRenaming && (
+            <TabularActions style={{ gridColumn: actionsColIndex }}>
+              {copyPath && (
+                <CopyUrlButton
+                  url={copyPath}
+                  tooltip={`Copy path: ${copyPath}`}
+                  size="xs"
+                  iconSize={13}
+                />
+              )}
+              <IconButton
+                onClick={() => {
+                  expandGroup(group.id)
+                  setRenamingGroupId(null)
+                  setDraftGroupName('')
+                  setCreatingParentId(group.id)
+                }}
+                tooltip="New subgroup"
+                variant="ghost"
+                size="xs"
+                className="hover:text-indigo-300"
+              >
+                <FolderPlusIcon size={13} />
+              </IconButton>
+              <IconButton
+                onClick={() => {
+                  setCreatingParentId(undefined)
+                  setRenamingGroupId(group.id)
+                  setRenameValue(group.name)
+                }}
+                tooltip="Rename"
+                variant="ghost"
+                size="xs"
+              >
+                <PencilIcon size={13} />
+              </IconButton>
+              <IconButton
+                onClick={() => void handleDeleteGroup(group.id)}
+                tooltip={deleteTooltip}
+                variant="danger"
+                size="xs"
+              >
+                <TrashIcon size={13} />
+              </IconButton>
+            </TabularActions>
+          )}
+        </div>
+
+        <Collapsible open={!isCollapsed}>
+          <div inert={isCollapsed}>
+            <AnimatePresence>
+              {isCreatingChild && renderTabularCreateForm(`New subgroup in "${group.name}"…`, depth + 1)}
+            </AnimatePresence>
+
+            {visibleChildren.map((child) => renderTabularGroupNode(child, depth + 1))}
+
+            {directItems.map((item) => (
+              <React.Fragment key={getItemId(item)}>
+                {renderWithHelpers(item, depth + 1)}
+              </React.Fragment>
+            ))}
+
+            {visibleChildren.length === 0 && directItems.length === 0 && !isCreatingChild && (
+              <div
+                style={{ paddingLeft: `${12 + (depth + 1) * 16}px` }}
+                className="pr-3 py-2 text-[11px] text-slate-500 border-b border-white/[0.04]"
+              >
+                Empty group
+              </div>
+            )}
+          </div>
+        </Collapsible>
+      </div>
+    )
+  }
+
   // When filtering hides empty groups and no items match, render nothing unless creating a group
   if (hideEmptyGroups && items.length === 0 && creatingParentId === undefined) {
     return <></>
-  }
-
-  // Zero clutter when no groups exist (and not currently creating one)
-  if (!hasGroups && creatingParentId !== null) {
-    return <>{renderItemList(items)}</>
   }
 
   const visibleTree = hideEmptyGroups
@@ -1072,6 +1341,88 @@ export function GroupedAssetSection<T>({
     : tree
 
   const showUngroupedZone = ungroupedItems.length > 0 || activeDrag !== null
+
+  if (isTabular && tabularColumns && tabularGridTemplate) {
+    if (!hasGroups && creatingParentId !== null && items.length === 0) {
+      return <></>
+    }
+    const flatItems = hasGroups ? ungroupedItems : items
+    const showTabularUngrouped = hasGroups ? showUngroupedZone : flatItems.length > 0
+
+    return (
+      <div
+        ref={rootRef}
+        className="rounded-[10px] border border-white/[0.07] bg-[#0d1016] overflow-hidden"
+      >
+        <div
+          style={{ gridTemplateColumns: tabularGridTemplate }}
+          className="grid items-center gap-2 px-3 h-[30px] bg-white/[0.025] border-b border-white/[0.07] text-[10px] font-semibold uppercase tracking-[0.07em] text-slate-500 select-none"
+        >
+          {tabularColumns.map((col) => (
+            <div key={col.key} className={col.align === 'right' ? 'text-right' : 'text-left'}>
+              {col.label}
+            </div>
+          ))}
+        </div>
+
+        <AnimatePresence>
+          {creatingParentId === null && renderTabularCreateForm('New group name…', 0)}
+        </AnimatePresence>
+
+        {visibleTree.map((node) => renderTabularGroupNode(node, 0))}
+
+        {showTabularUngrouped && (
+          <div
+            onDragOver={hasGroups ? (e) => handleDragOverTarget('root', e) : undefined}
+            onDragLeave={
+              hasGroups
+                ? (e) => {
+                    if (
+                      e.currentTarget === e.target ||
+                      !e.currentTarget.contains(e.relatedTarget as Node)
+                    ) {
+                      if (dropTarget === 'root') setDropTarget(null)
+                    }
+                  }
+                : undefined
+            }
+            onDrop={hasGroups ? (e) => void handleDropOnTarget('root', e) : undefined}
+            className={`transition-colors ${
+              dropTarget === 'root' ? 'bg-indigo-500/10 ring-1 ring-inset ring-indigo-500/50' : ''
+            }`}
+          >
+            {hasGroups && (
+              <div className="flex items-center gap-2 px-3 h-7 bg-white/[0.014] border-b border-white/[0.05]">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.07em] text-slate-500">
+                  Ungrouped
+                </span>
+                <span className="text-[10px] text-slate-500 tabular-nums">
+                  {ungroupedItems.length}
+                </span>
+                {activeDrag && (
+                  <span className="text-[10.5px] text-indigo-300/80 ml-1">Drop to ungroup</span>
+                )}
+              </div>
+            )}
+            {flatItems.length > 0 ? (
+              flatItems.map((item) => (
+                <React.Fragment key={getItemId(item)}>{renderWithHelpers(item, 0)}</React.Fragment>
+              ))
+            ) : (
+              <div className="px-3 py-2.5 text-center text-[11px] text-slate-500">
+                Drop to ungroup
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  // Zero clutter when no groups exist (and not currently creating one)
+  if (!hasGroups && creatingParentId !== null) {
+    return <>{renderItemList(items)}</>
+  }
 
   return (
     <div ref={rootRef} className="space-y-3.5">

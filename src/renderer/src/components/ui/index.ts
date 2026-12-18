@@ -36,3 +36,18 @@ export {
   type IconButtonSize,
   type IconButtonVariant
 } from './MotionPrimitives'
+export {
+  TabularActions,
+  TabularActiveCell,
+  TabularHeaderBar,
+  TabularOriginCell,
+  TabularRow,
+  getTabularGridTemplate,
+  tabularSubTabClass,
+  type TabularActionsProps,
+  type TabularActiveCellProps,
+  type TabularColumn,
+  type TabularHeaderBarProps,
+  type TabularOriginCellProps,
+  type TabularRowProps
+} from './TabularList'

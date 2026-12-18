@@ -31,9 +31,17 @@ import {
   PasteUrlButton,
   RepoItemToggleButton,
   RepoUrlLink,
-  Tooltip
+  TabularActions,
+  TabularActiveCell,
+  TabularHeaderBar,
+  TabularOriginCell,
+  TabularRow,
+  Tooltip,
+  tabularSubTabClass,
+  type TabularColumn
 } from './ui'
 import type {
+  AppearanceStyle,
   CentralPluginSummary,
   ClonedPluginRepo,
   ConflictItem,
@@ -61,6 +69,14 @@ import {
   hasAnyCollapsible
 } from '../utils/collapseState'
 
+const PLUGINS_TABULAR_COLUMNS: readonly TabularColumn[] = [
+  { key: 'name', label: 'Plugin / Group', width: 'minmax(0, 1fr)' },
+  { key: 'origin', label: 'Origin', width: '110px' },
+  { key: 'harnesses', label: 'Harnesses', width: '124px' },
+  { key: 'actions', label: 'Actions', width: '132px', align: 'right' },
+  { key: 'active', label: 'Active', width: '64px', align: 'right' }
+]
+
 interface PluginsViewProps {
   openDiscovered?: boolean
   centralPlugins: CentralPluginSummary[]
@@ -75,6 +91,7 @@ interface PluginsViewProps {
   onFixPluginConfig: (pluginId: string) => Promise<void>
   density: ViewDensity
   onDensityChange: (next: ViewDensity) => void
+  appearanceStyle?: AppearanceStyle
   onTogglePluginEnabled: (pluginId: string, enabled: boolean) => Promise<void>
   onDeletePlugin: (pluginId: string) => Promise<void>
   onClonePluginRepo: (repoUrl: string) => Promise<void>
@@ -229,6 +246,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
   onFixPluginConfig,
   density,
   onDensityChange,
+  appearanceStyle = 'classic',
   onTogglePluginEnabled,
   onDeletePlugin,
   onClonePluginRepo,
@@ -373,80 +391,192 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
     }
   }
 
-  return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold text-white">Plugins</h1>
-        {subTab === 'central' && (
-          <IconButton
-            variant="subtle"
-            size="md"
-            tooltip="New group"
-            onClick={() => createGroupRef.current?.()}
-          >
-            <FolderPlusIcon size={15} className="text-indigo-400" />
-          </IconButton>
-        )}
-      </div>
+  const isTabular = appearanceStyle === 'tabular'
 
-      {/* Sub-tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setSubTab('central')}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-              subTab === 'central'
-                ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-            }`}
-          >
-            <PuzzleIcon size={14} />
-            Central ({centralPlugins.length}/{allCentralPlugins.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('repos')}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-              subTab === 'repos'
-                ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-            }`}
-          >
-            <GitBranchIcon size={14} />
-            Repos ({pluginRepos.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('discovered')}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-              subTab === 'discovered'
-                ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-            }`}
-          >
-            <SparklesIcon size={14} />
-            Found ({visibleDiscovered.length})
-          </button>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {subTab === 'central' && (
-            <StatusFilterToggle
-              value={statusFilter}
-              onChange={setStatusFilter}
-              counts={statusCounts}
-            />
-          )}
-          {hasCollapsible && (
-            <CollapseExpandAllButton
-              onExpandAll={handleExpandAll}
-              onCollapseAll={handleCollapseAll}
-            />
-          )}
-          <ViewDensityToggle value={density} onChange={onDensityChange} />
-        </div>
+  const renderTabularBundledContents = (plugin: CentralPluginSummary): React.ReactNode => {
+    const c = plugin.contents
+    const sections = [
+      { key: 'skills', label: 'Skills', tone: 'text-violet-300', items: c?.skills ?? [] },
+      { key: 'agents', label: 'Agents', tone: 'text-cyan-300', items: c?.agents ?? [] },
+      { key: 'rules', label: 'Rules', tone: 'text-teal-300', items: c?.rules ?? [] },
+      { key: 'hooks', label: 'Hooks', tone: 'text-fuchsia-300', items: c?.hooks ?? [] },
+      { key: 'mcps', label: 'MCPs', tone: 'text-blue-300', items: c?.mcps ?? [] },
+      { key: 'code', label: 'JS/TS', tone: 'text-emerald-300', items: c?.codeModules ?? [] }
+    ].filter((s) => s.items.length > 0)
+
+    if (sections.length === 0) {
+      return <div className="text-[11px] text-slate-500">No bundled contents detected.</div>
+    }
+
+    return (
+      <div className="space-y-2">
+        {sections.map((sec) => (
+          <div key={sec.key} className="space-y-0.5">
+            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.06em]">
+              <span className={sec.tone}>{sec.label}</span>
+              <span className="font-mono text-slate-500 tabular-nums">{sec.items.length}</span>
+            </div>
+            <div className="space-y-0.5">
+              {sec.items.map((item) => (
+                <div
+                  key={item.name}
+                  className="flex items-baseline justify-between gap-3 rounded-[5px] px-2 py-0.5 hover:bg-white/[0.04]"
+                >
+                  <span className="font-mono text-[11px] text-slate-200 shrink-0">{item.name}</span>
+                  {item.detail && (
+                    <span className="text-[10.5px] text-slate-500 truncate min-w-0">
+                      {item.detail}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
       </div>
+    )
+  }
+
+  return (
+    <div className={isTabular ? 'space-y-4' : 'space-y-5'}>
+      {isTabular ? (
+        <TabularHeaderBar
+          title="Plugins"
+          leftExtra={
+            <div className="flex items-center gap-1 ml-1">
+              <button
+                type="button"
+                onClick={() => setSubTab('central')}
+                className={tabularSubTabClass(subTab === 'central')}
+              >
+                <PuzzleIcon size={13} />
+                Central ({centralPlugins.length}/{allCentralPlugins.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTab('repos')}
+                className={tabularSubTabClass(subTab === 'repos')}
+              >
+                <GitBranchIcon size={13} />
+                Repos ({pluginRepos.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTab('discovered')}
+                className={tabularSubTabClass(subTab === 'discovered')}
+              >
+                <SparklesIcon size={13} />
+                Found ({visibleDiscovered.length})
+              </button>
+            </div>
+          }
+          controls={
+            <>
+              {subTab === 'central' && (
+                <StatusFilterToggle
+                  value={statusFilter}
+                  onChange={setStatusFilter}
+                  counts={statusCounts}
+                />
+              )}
+              {hasCollapsible && (
+                <CollapseExpandAllButton
+                  onExpandAll={handleExpandAll}
+                  onCollapseAll={handleCollapseAll}
+                />
+              )}
+              <ViewDensityToggle value={density} onChange={onDensityChange} />
+            </>
+          }
+          actions={
+            subTab === 'central' ? (
+              <IconButton
+                variant="subtle"
+                size="sm"
+                tooltip="New group"
+                onClick={() => createGroupRef.current?.()}
+              >
+                <FolderPlusIcon size={15} className="text-indigo-400" />
+              </IconButton>
+            ) : undefined
+          }
+        />
+      ) : (
+        <>
+          {/* Header */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-xl font-semibold text-white">Plugins</h1>
+            {subTab === 'central' && (
+              <IconButton
+                variant="subtle"
+                size="md"
+                tooltip="New group"
+                onClick={() => createGroupRef.current?.()}
+              >
+                <FolderPlusIcon size={15} className="text-indigo-400" />
+              </IconButton>
+            )}
+          </div>
+
+          {/* Sub-tabs */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSubTab('central')}
+                className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  subTab === 'central'
+                    ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+                }`}
+              >
+                <PuzzleIcon size={14} />
+                Central ({centralPlugins.length}/{allCentralPlugins.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTab('repos')}
+                className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  subTab === 'repos'
+                    ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+                }`}
+              >
+                <GitBranchIcon size={14} />
+                Repos ({pluginRepos.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTab('discovered')}
+                className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  subTab === 'discovered'
+                    ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+                }`}
+              >
+                <SparklesIcon size={14} />
+                Found ({visibleDiscovered.length})
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {subTab === 'central' && (
+                <StatusFilterToggle
+                  value={statusFilter}
+                  onChange={setStatusFilter}
+                  counts={statusCounts}
+                />
+              )}
+              {hasCollapsible && (
+                <CollapseExpandAllButton
+                  onExpandAll={handleExpandAll}
+                  onCollapseAll={handleCollapseAll}
+                />
+              )}
+              <ViewDensityToggle value={density} onChange={onDensityChange} />
+            </div>
+          </div>
+        </>
+      )}
 
       {subTab === 'central' ? (
         <FadeSlide key="central" direction="up" distance={4} duration={0.11} className="space-y-4">
@@ -473,12 +603,14 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                 getItemId={(plugin) => plugin.id}
                 config={groupsConfig}
                 density={density}
+                appearanceStyle={appearanceStyle}
+                tabularColumns={PLUGINS_TABULAR_COLUMNS}
                 normalLayout="grid"
                 hideEmptyGroups={statusFilter !== 'all'}
                 onChangeConfig={onChangeGroups}
                 createTriggerRef={createGroupRef}
                 collapseControlRef={collapseGroupsRef}
-                renderItem={(plugin, { moveControl, dragProps }) => {
+                renderItem={(plugin, { moveControl, dragProps, depth, gridTemplate }) => {
                   const pluginConflicts = conflictsByPluginId.get(plugin.id.toLowerCase()) ?? []
                   const harnessStates = plugin.enabled ? plugin.harnessStates ?? [] : []
                   const compatibilityNotes = harnessStates.filter((hs) => hs.status === 'unsupported')
@@ -496,6 +628,283 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                       <CopyUrlButton url={remote} size="xs" iconSize={13} className="shrink-0" />
                     </div>
                   )
+
+                  if (isTabular && gridTemplate) {
+                    const configuredCount = workStates.filter((h) => h.status === 'configured').length
+                    const conflictStates = workStates.filter((h) => h.status === 'conflict')
+                    const handleRowClick = (e: React.MouseEvent<HTMLDivElement>): void => {
+                      dragProps.onClick?.(e)
+                      if (e.shiftKey || e.ctrlKey || e.metaKey) return
+                      if ((e.target as HTMLElement).closest('button, a, input')) return
+                      togglePluginExpanded(plugin.id)
+                    }
+
+                    const harnessSummary = !plugin.enabled
+                      ? { label: '—', tone: 'text-slate-600 hover:text-slate-400' }
+                      : conflictStates.length > 0
+                        ? {
+                            label: `${conflictStates.length} conflict`,
+                            tone: 'text-rose-300 bg-rose-500/15 hover:bg-rose-500/25 px-1.5 py-0.5 rounded-[5px]'
+                          }
+                        : needsConfig.length > 0
+                          ? {
+                              label: `${needsConfig.length} setup`,
+                              tone: 'text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 px-1.5 py-0.5 rounded-[5px]'
+                            }
+                          : workStates.length > 0
+                            ? {
+                                label: `${configuredCount}/${workStates.length} ready${
+                                  compatibilityNotes.length > 0
+                                    ? ` · ${compatibilityNotes.length}!`
+                                    : ''
+                                }`,
+                                tone: 'text-emerald-300/90 bg-emerald-500/10 hover:bg-emerald-500/20 px-1.5 py-0.5 rounded-[5px]'
+                              }
+                            : compatibilityNotes.length > 0
+                              ? {
+                                  label: `${compatibilityNotes.length} ${
+                                    compatibilityNotes.length === 1 ? 'note' : 'notes'
+                                  }`,
+                                  tone: 'text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 px-1.5 py-0.5 rounded-[5px]'
+                                }
+                              : {
+                                  label: 'details',
+                                  tone: 'text-slate-500 hover:text-indigo-300 hover:bg-white/[0.04] px-1 py-0.5 rounded-[5px]'
+                                }
+
+                    return (
+                      <TabularRow
+                        gridTemplate={gridTemplate}
+                        dragProps={dragProps}
+                        enabled={plugin.enabled}
+                        expanded={isExpanded}
+                        density={density}
+                        interactive
+                        onClick={handleRowClick}
+                        expandedContent={
+                          <div
+                            inert={!isExpanded}
+                            style={{ paddingLeft: `${36 + depth * 16}px` }}
+                            className="bg-[#090b10] border-t border-white/[0.06] pr-3.5 py-2.5 space-y-2.5"
+                          >
+                            {source && density !== 'expanded' && <div>{source}</div>}
+                            {workStates.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {workStates.map((hs) => (
+                                  <Tooltip key={hs.harnessId} content={hs.reason}>
+                                    <span
+                                      className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full border ${
+                                        hs.status === 'configured'
+                                          ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
+                                          : hs.status === 'needs-setup' || hs.status === 'outdated'
+                                            ? 'bg-amber-500/15 text-amber-200 border-amber-500/35'
+                                            : hs.status === 'conflict'
+                                              ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
+                                              : 'bg-slate-800/80 text-slate-400 border-slate-700'
+                                      }`}
+                                    >
+                                      {hs.status === 'configured' && <CheckIcon size={10} />}
+                                      {(hs.status === 'needs-setup' ||
+                                        hs.status === 'outdated' ||
+                                        hs.status === 'conflict') && (
+                                        <AlertTriangleIcon size={10} />
+                                      )}
+                                      {hs.harnessName}
+                                      {{
+                                        'needs-setup': ' · Setup',
+                                        outdated: ' · Outdated',
+                                        conflict: ' · Conflict',
+                                        skipped: ' · Skipped',
+                                        cleanup: ' · Cleanup',
+                                        configured: ''
+                                      }[hs.status]}
+                                    </span>
+                                  </Tooltip>
+                                ))}
+                                {needsConfig.length > 0 && (
+                                  <IconButton
+                                    size="xs"
+                                    variant="primary"
+                                    disabled={fixingPluginId === plugin.id}
+                                    tooltip={
+                                      fixingPluginId === plugin.id
+                                        ? 'Fixing…'
+                                        : 'Fix & configure harnesses'
+                                    }
+                                    onClick={() => void handleFixPlugin(plugin.id)}
+                                  >
+                                    <WandIcon size={12} animate={fixingPluginId === plugin.id} />
+                                  </IconButton>
+                                )}
+                              </div>
+                            )}
+                            {compatibilityNotes.length > 0 && (
+                              <CompatibilityNotes notes={compatibilityNotes} />
+                            )}
+                            {renderTabularBundledContents(plugin)}
+                          </div>
+                        }
+                      >
+                        <div
+                          style={{ paddingLeft: depth * 16 }}
+                          className={`flex ${
+                            density === 'compact' ? 'items-center' : 'items-start'
+                          } gap-1.5 min-w-0`}
+                        >
+                          <motion.button
+                            type="button"
+                            aria-label={`Toggle ${plugin.displayName} details`}
+                            aria-expanded={isExpanded}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              togglePluginExpanded(plugin.id)
+                            }}
+                            animate={{ rotate: isExpanded ? 90 : 0 }}
+                            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                            className={`inline-flex shrink-0 cursor-pointer rounded text-slate-500 hover:text-slate-300 focus-visible:outline-indigo-400 ${
+                              density === 'compact' ? '' : 'mt-0.5'
+                            }`}
+                          >
+                            <ChevronRightIcon size={13} />
+                          </motion.button>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                              <span className="text-xs font-medium text-slate-50 truncate">
+                                {plugin.displayName}
+                              </span>
+                              {plugin.version && (
+                                <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                                  v{plugin.version}
+                                </span>
+                              )}
+                              {density !== 'compact' && (
+                                <div className="hidden md:inline-flex items-center gap-1 shrink-0">
+                                  {renderComponentBadges(plugin)}
+                                </div>
+                              )}
+                              {pluginConflicts.length > 0 && (
+                                <Tooltip
+                                  content={`Conflict in ${pluginConflicts.map((c) => c.harnessName).join(', ')}`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      onOpenConflicts()
+                                    }}
+                                    className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 shrink-0 cursor-pointer"
+                                  >
+                                    <AlertTriangleIcon size={10} />
+                                    {pluginConflicts.length === 1
+                                      ? pluginConflicts[0].harnessName
+                                      : `${pluginConflicts.length} conflicts`}
+                                  </button>
+                                </Tooltip>
+                              )}
+                              {density === 'compact' && plugin.description && (
+                                <span className="text-[10.5px] text-slate-500 truncate min-w-0 flex-1 hidden lg:inline">
+                                  — {plugin.description}
+                                </span>
+                              )}
+                            </div>
+                            {density !== 'compact' && plugin.description && (
+                              <p
+                                className={`text-[10.5px] text-slate-500 leading-snug ${
+                                  density === 'expanded' ? 'mt-0.5' : 'truncate'
+                                }`}
+                              >
+                                {plugin.description}
+                              </p>
+                            )}
+                            {density === 'expanded' && (
+                              <div className="mt-1 space-y-1">
+                                {source}
+                                <div className="text-[10.5px] font-mono text-slate-500 break-all">
+                                  <LocationLink path={plugin.pluginPath} hideCopy wrap />
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="min-w-0">
+                          <TabularOriginCell
+                            enabled={plugin.enabled}
+                            origin={plugin.origin}
+                            repoSlug={plugin.repoSlug}
+                          />
+                        </div>
+
+                        <div className="min-w-0">
+                          <Tooltip content="Toggle harness & contents details">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                togglePluginExpanded(plugin.id)
+                              }}
+                              className={`font-mono text-[10.5px] transition-colors cursor-pointer whitespace-nowrap truncate max-w-full ${harnessSummary.tone}`}
+                            >
+                              {harnessSummary.label}
+                            </button>
+                          </Tooltip>
+                        </div>
+
+                        <TabularActions softShow={isExpanded}>
+                          {plugin.enabled && needsConfig.length > 0 && (
+                            <IconButton
+                              size="xs"
+                              variant="primary"
+                              disabled={fixingPluginId === plugin.id}
+                              tooltip={
+                                fixingPluginId === plugin.id
+                                  ? 'Configuring…'
+                                  : `Fix ${needsConfig.map((h) => h.harnessName).join(', ')}`
+                              }
+                              onClick={() => void handleFixPlugin(plugin.id)}
+                            >
+                              <WandIcon size={12} animate={fixingPluginId === plugin.id} />
+                            </IconButton>
+                          )}
+                          {moveControl}
+                          <CopyUrlButton
+                            url={plugin.pluginPath}
+                            tooltip={`Copy path: ${plugin.pluginPath}`}
+                            copiedTooltip="Copied path"
+                            size="xs"
+                            iconSize={13}
+                          />
+                          <IconButton
+                            size="xs"
+                            tooltip="Open plugin folder"
+                            onClick={() => void onOpenPath(plugin.pluginPath)}
+                          >
+                            <FolderOpenIcon size={13} />
+                          </IconButton>
+                          <IconButton
+                            size="xs"
+                            variant="danger"
+                            tooltip={
+                              plugin.origin === 'repo'
+                                ? 'Unlink from central'
+                                : 'Delete plugin'
+                            }
+                            onClick={() => void onDeletePlugin(plugin.id)}
+                          >
+                            <TrashIcon size={13} />
+                          </IconButton>
+                        </TabularActions>
+
+                        <TabularActiveCell
+                          checked={plugin.enabled}
+                          syncing={syncingIds?.has(plugin.id)}
+                          tooltip={plugin.enabled ? 'Disable plugin' : 'Enable plugin'}
+                          ariaLabel={`Toggle ${plugin.displayName}`}
+                          onToggle={() => void onTogglePluginEnabled(plugin.id, !plugin.enabled)}
+                        />
+                      </TabularRow>
+                    )
+                  }
                   if (density === 'compact') {
                     return (
                       <div

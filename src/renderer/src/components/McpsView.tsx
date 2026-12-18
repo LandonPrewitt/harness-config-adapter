@@ -3,6 +3,7 @@ import { CompatibilityNotes } from './CompatibilityNotes'
 import React, { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
+  AlertTriangleIcon,
   CopyIcon,
   EyeOffIcon,
   FolderInputIcon,
@@ -20,15 +21,22 @@ import {
   AnimatedModal,
   BuiltInAssetBadge,
   BuiltInAssetNotice,
+  CopyUrlButton,
   FadeSlide,
   HideAllBuiltInButton,
   IconButton,
   InlineSyncIndicator,
   Select,
+  TabularActions,
+  TabularActiveCell,
+  TabularHeaderBar,
+  TabularRow,
   Tooltip,
-  type SelectOption
+  type SelectOption,
+  type TabularColumn
 } from './ui'
 import type {
+  AppearanceStyle,
   CanonicalMcpEntry,
   DiscoveredHarnessAsset,
   ScanResult,
@@ -55,6 +63,13 @@ const TRANSPORT_OPTIONS: SelectOption[] = [
   { value: 'sse', label: 'SSE', description: 'Server-Sent Events' }
 ]
 
+const MCPS_TABULAR_COLUMNS: readonly TabularColumn[] = [
+  { key: 'name', label: 'Server / Group', width: 'minmax(0, 1fr)' },
+  { key: 'transport', label: 'Transport', width: '92px' },
+  { key: 'actions', label: 'Actions', width: '116px', align: 'right' },
+  { key: 'active', label: 'Active', width: '64px', align: 'right' }
+]
+
 interface McpsViewProps {
   mcps: CanonicalMcpEntry[]
   compatibility?: ScanResult['mcpCompatibility']
@@ -64,6 +79,7 @@ interface McpsViewProps {
   onChangeGroups: (next: SectionGroupsConfig) => Promise<void>
   density: ViewDensity
   onDensityChange: (next: ViewDensity) => void
+  appearanceStyle?: AppearanceStyle
   onSaveMcp: (entry: CanonicalMcpEntry) => Promise<void>
   onToggleMcp?: (entry: CanonicalMcpEntry, enabled: boolean) => Promise<void>
   onDeleteMcp: (serverId: string) => Promise<void>
@@ -82,6 +98,7 @@ export const McpsView: React.FC<McpsViewProps> = ({
   onChangeGroups,
   density,
   onDensityChange,
+  appearanceStyle = 'classic',
   onSaveMcp,
   onToggleMcp,
   onDeleteMcp,
@@ -176,41 +193,92 @@ export const McpsView: React.FC<McpsViewProps> = ({
     setShowModal(false)
   }
 
+  const isTabular = appearanceStyle === 'tabular'
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold text-white">MCP Servers</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusFilterToggle
-            value={statusFilter}
-            onChange={setStatusFilter}
-            counts={statusCounts}
-          />
-          {hasCollapsible && (
-            <CollapseExpandAllButton
-              onExpandAll={handleExpandAll}
-              onCollapseAll={handleCollapseAll}
+    <div className={isTabular ? 'space-y-4' : 'space-y-5'}>
+      {isTabular ? (
+        <TabularHeaderBar
+          title="MCP Servers"
+          leftExtra={
+            <Tooltip content={`${enabledCount} of ${sortedMcps.length} enabled`}>
+              <span className="text-[10.5px] font-mono px-2 py-0.5 rounded-full bg-white/[0.05] text-slate-400 border border-white/[0.08] tabular-nums">
+                {enabledCount}/{sortedMcps.length}
+              </span>
+            </Tooltip>
+          }
+          controls={
+            <>
+              <StatusFilterToggle
+                value={statusFilter}
+                onChange={setStatusFilter}
+                counts={statusCounts}
+              />
+              {hasCollapsible && (
+                <CollapseExpandAllButton
+                  onExpandAll={handleExpandAll}
+                  onCollapseAll={handleCollapseAll}
+                />
+              )}
+              <ViewDensityToggle value={density} onChange={onDensityChange} />
+            </>
+          }
+          actions={
+            <>
+              <IconButton
+                variant="subtle"
+                size="sm"
+                tooltip="New group"
+                onClick={() => createGroupRef.current?.()}
+              >
+                <FolderPlusIcon size={15} className="text-indigo-400" />
+              </IconButton>
+              <IconButton
+                variant="primary"
+                size="sm"
+                tooltip="Add MCP server"
+                onClick={openNew}
+              >
+                <PlusIcon size={15} />
+              </IconButton>
+            </>
+          }
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-xl font-semibold text-white">MCP Servers</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusFilterToggle
+              value={statusFilter}
+              onChange={setStatusFilter}
+              counts={statusCounts}
             />
-          )}
-          <ViewDensityToggle value={density} onChange={onDensityChange} />
-          <IconButton
-            variant="subtle"
-            size="md"
-            tooltip="New group"
-            onClick={() => createGroupRef.current?.()}
-          >
-            <FolderPlusIcon size={15} className="text-indigo-400" />
-          </IconButton>
-          <IconButton
-            variant="primary"
-            size="md"
-            tooltip="Add MCP server"
-            onClick={openNew}
-          >
-            <PlusIcon size={15} />
-          </IconButton>
+            {hasCollapsible && (
+              <CollapseExpandAllButton
+                onExpandAll={handleExpandAll}
+                onCollapseAll={handleCollapseAll}
+              />
+            )}
+            <ViewDensityToggle value={density} onChange={onDensityChange} />
+            <IconButton
+              variant="subtle"
+              size="md"
+              tooltip="New group"
+              onClick={() => createGroupRef.current?.()}
+            >
+              <FolderPlusIcon size={15} className="text-indigo-400" />
+            </IconButton>
+            <IconButton
+              variant="primary"
+              size="md"
+              tooltip="Add MCP server"
+              onClick={openNew}
+            >
+              <PlusIcon size={15} />
+            </IconButton>
+          </div>
         </div>
-      </div>
+      )}
 
       <GroupedAssetSection
         section="mcps"
@@ -218,13 +286,144 @@ export const McpsView: React.FC<McpsViewProps> = ({
         getItemId={(server) => server.id}
         config={groupsConfig}
         density={density}
+        appearanceStyle={appearanceStyle}
+        tabularColumns={MCPS_TABULAR_COLUMNS}
         normalLayout="list"
         hideEmptyGroups={statusFilter !== 'all'}
         onChangeConfig={onChangeGroups}
         createTriggerRef={createGroupRef}
         collapseControlRef={collapseGroupsRef}
-        renderItem={(server, { moveControl, dragProps }) => {
+        renderItem={(server, { moveControl, dragProps, depth, gridTemplate }) => {
           const notes = server.enabled ? compatibility?.filter((note) => note.assetId === server.id) ?? [] : []
+          if (isTabular && gridTemplate) {
+            const commandText =
+              server.transport === 'stdio'
+                ? `${server.command ?? ''} ${(server.args ?? []).join(' ')}`.trim()
+                : (server.url ?? '')
+            return (
+              <TabularRow
+                gridTemplate={gridTemplate}
+                dragProps={dragProps}
+                enabled={server.enabled}
+                density={density}
+              >
+                <div
+                  style={{ paddingLeft: depth * 16 }}
+                  className={`flex ${
+                    density === 'compact' ? 'items-center' : 'items-start'
+                  } gap-2 min-w-0`}
+                >
+                  <PlugIcon
+                    size={13}
+                    className={`text-indigo-400/90 shrink-0 ${
+                      density === 'compact' ? '' : 'mt-0.5'
+                    }`}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-xs font-medium text-slate-50 truncate">
+                        {server.id}
+                      </span>
+                      {notes.length > 0 && (
+                        <Tooltip
+                          content={notes.map((n) => `${n.harnessName}: ${n.reason}`).join(' · ')}
+                        >
+                          <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
+                            <AlertTriangleIcon size={10} />
+                            {notes.length}
+                          </span>
+                        </Tooltip>
+                      )}
+                      {density === 'compact' && commandText && (
+                        <span className="text-[10.5px] font-mono text-slate-500 truncate min-w-0 flex-1">
+                          {server.transport === 'stdio'
+                            ? commandText
+                            : server.url && <LocationLink url={server.url} hideCopy />}
+                        </span>
+                      )}
+                    </div>
+                    {density !== 'compact' && commandText && (
+                      <div
+                        className={`text-[10.5px] font-mono text-slate-500 leading-snug ${
+                          density === 'expanded' ? 'break-all mt-0.5' : 'truncate'
+                        }`}
+                      >
+                        {server.transport === 'stdio'
+                          ? commandText
+                          : server.url && (
+                              <LocationLink
+                                url={server.url}
+                                hideCopy
+                                wrap={density === 'expanded'}
+                              />
+                            )}
+                      </div>
+                    )}
+                    {density === 'expanded' && server.env && Object.keys(server.env).length > 0 && (
+                      <div className="text-[10.5px] font-mono text-slate-500 mt-1">
+                        Env: {Object.keys(server.env).join(', ')}
+                      </div>
+                    )}
+                    {notes.length > 0 && (
+                      <div className="mt-1">
+                        <CompatibilityNotes notes={notes} />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="min-w-0">
+                  <span
+                    className={`font-mono text-[10.5px] ${
+                      server.enabled ? 'text-slate-400' : 'text-slate-600'
+                    }`}
+                  >
+                    {server.enabled ? server.transport : 'disabled'}
+                  </span>
+                </div>
+
+                <TabularActions>
+                  {moveControl}
+                  {commandText && (
+                    <CopyUrlButton
+                      url={commandText}
+                      tooltip={server.transport === 'stdio' ? 'Copy command' : 'Copy URL'}
+                      copiedTooltip="Copied!"
+                      size="xs"
+                      iconSize={13}
+                    />
+                  )}
+                  <IconButton
+                    size="xs"
+                    tooltip="Edit MCP server"
+                    onClick={() => openEdit(server)}
+                  >
+                    <PencilIcon size={13} />
+                  </IconButton>
+                  <IconButton
+                    size="xs"
+                    variant="danger"
+                    tooltip="Delete MCP server"
+                    onClick={() => void onDeleteMcp(server.id)}
+                  >
+                    <TrashIcon size={13} />
+                  </IconButton>
+                </TabularActions>
+
+                <TabularActiveCell
+                  checked={server.enabled}
+                  syncing={syncingIds?.has(server.id)}
+                  tooltip={server.enabled ? 'Disable server' : 'Enable server'}
+                  ariaLabel={`Toggle ${server.id}`}
+                  onToggle={() =>
+                    void (onToggleMcp
+                      ? onToggleMcp(server, !server.enabled)
+                      : onSaveMcp({ ...server, enabled: !server.enabled }))
+                  }
+                />
+              </TabularRow>
+            )
+          }
           if (density === 'compact') {
             return (
               <div

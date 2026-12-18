@@ -48,6 +48,8 @@ contextBridge.exposeInMainWorld('api', {
   getSettings,
   getViewDensity: async () => 'normal',
   setViewDensity: async () => {},
+  getAppearanceStyle: async () => 'classic',
+  setAppearanceStyle: async () => {},
   openExternalUrl: async url => { openedUrls.push(url) },
   getOpenedUrls: () => openedUrls,
   setPortableEnableState: enabled => new Promise((resolve, reject) => {

@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('api', {
   platform: 'darwin',
   getSettings,
   getViewDensity: async () => 'compact',
+  getAppearanceStyle: async () => 'classic',
+  setAppearanceStyle: async () => {},
   getUpdateState: async () => ({ currentVersion: '1.0.0', status: 'idle' }),
   onUpdateStateChanged: () => {},
   getConfigRepoStatus: async () => null,

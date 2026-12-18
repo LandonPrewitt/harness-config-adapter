@@ -1253,3 +1253,20 @@ export const PackageIcon: React.FC<AnimatedIconProps> = ({
     </IconSvg>
   )
 }
+
+export const TableIcon: React.FC<AnimatedIconProps> = ({
+  size = 16,
+  className,
+  animate,
+  strokeWidth
+}) => {
+  const { isActive, handlers } = useActiveState(animate)
+  return (
+    <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <motion.path d="M3 9h18" animate={{ y: isActive ? -0.6 : 0 }} transition={SPRING} />
+      <motion.path d="M3 15h18" animate={{ y: isActive ? 0.6 : 0 }} transition={SPRING} />
+      <motion.path d="M9 9v12" animate={{ x: isActive ? 0.7 : 0 }} transition={SPRING} />
+    </IconSvg>
+  )
+}
