@@ -269,7 +269,7 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
     const messages = {
       restore: 'Restore missing sources and links on this machine.',
       review: 'Review changes from both machines before combining them.',
-      push: 'Send changes from this machine.', pull: 'Apply changes from another machine.',
+      push: '', pull: 'Apply changes from another machine.',
       current: 'Configuration is synchronized.'
     }
     if (request.action === 'check') return { ...state, status, message: messages[status] }

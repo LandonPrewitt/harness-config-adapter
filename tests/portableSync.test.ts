@@ -184,6 +184,7 @@ it('combines folder assignments without skipping a simultaneous text conflict', 
 
 it('previews first export, pulls with backup, and rejects stale decisions', async () => {
   const first = await check(a)
+  expect(first).toMatchObject({ status: 'push', message: '' })
   expect(first.local).toContain('asset-groups.json')
   expect(await fs.readdir(a)).not.toContain('sources.json')
   await seed()
