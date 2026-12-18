@@ -315,6 +315,15 @@ export async function updateManagedGitignore(
   }
 }
 
+// Never copy embedded access tokens into the manifest or the Settings panel.
+function portableRemote(raw: string): string {
+  if (!/^(git\+)?https?:\/\//i.test(raw)) return raw
+  const url = new URL(raw)
+  if (!url.username && !url.password && !url.search && !url.hash) return raw
+  url.username = url.password = url.search = url.hash = ''
+  return url.toString()
+}
+
 export async function syncConfigManifest(centralRoot: string): Promise<ConfigSourcesManifest> {
   const [skillRepoList, pluginRepoList] = await Promise.all([
     listRepositories(centralRoot),
@@ -323,7 +332,7 @@ export async function syncConfigManifest(centralRoot: string): Promise<ConfigSou
 
   const skillRepos: ManifestSkillRepoEntry[] = []
   for (const repo of skillRepoList) {
-    const url = repo.remoteUrl.trim()
+    const url = portableRemote(repo.remoteUrl.trim())
     if (!url) continue
 
     const enabledSkills: ManifestSkillLink[] = []
@@ -367,7 +376,7 @@ export async function syncConfigManifest(centralRoot: string): Promise<ConfigSou
 
   const pluginRepos: ManifestPluginRepoEntry[] = []
   for (const repo of pluginRepoList) {
-    const url = repo.remoteUrl.trim()
+    const url = portableRemote(repo.remoteUrl.trim())
     if (!url) continue
 
     const enabledPlugins: ManifestPluginLink[] = []
@@ -446,7 +455,7 @@ export async function getConfigRepoStatus(centralRoot: string): Promise<ConfigRe
       runGitCommand(['config', '--get', 'remote.origin.url'], centralRoot).catch(() => ''),
       runGitCommand(['rev-parse', '--abbrev-ref', 'HEAD'], centralRoot).catch(() => '')
     ])
-    remoteUrl = rawRemote || null
+    remoteUrl = portableRemote(rawRemote) || null
     branch = rawBranch || null
   }
 

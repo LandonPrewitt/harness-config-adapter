@@ -1,4 +1,4 @@
-import { writeAssetGroups } from './assetGroupsStore'
+import { exportConfig, publishConfig } from './sources/publishConfig'
 import { locateInFileManager } from './fileManager'
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
 import fs from 'node:fs'
@@ -28,8 +28,7 @@ import {
   cloneConfigRepo,
   getConfigRepoStatus,
   pullConfigRepo,
-  restoreFromManifest,
-  syncConfigManifest
+  restoreFromManifest
 } from './sources/configManifest'
 import {
   discoverExternalAssets,
@@ -487,11 +486,18 @@ function registerIpcHandlers(): void {
     return getConfigRepoStatus(settings.centralRoot)
   })
 
+  ipcMain.handle('configRepo:publish', async () => {
+    try {
+      return await publishConfig(await loadSettings())
+    } catch {
+      return { ok: false, message: 'Could not load configuration for publishing.' }
+    }
+  })
+
   ipcMain.handle('configRepo:syncManifest', async () => {
     try {
       const settings = await loadSettings()
-      await writeAssetGroups(settings)
-      const manifest = await syncConfigManifest(settings.centralRoot)
+      const manifest = await exportConfig(settings)
       return {
         ok: true,
         message: `Synced sources.json (${manifest.skillRepos.length} skill repo${manifest.skillRepos.length === 1 ? '' : 's'}, ${manifest.pluginRepos.length} plugin repo${manifest.pluginRepos.length === 1 ? '' : 's'}) & .gitignore.`

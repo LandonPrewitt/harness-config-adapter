@@ -14,6 +14,7 @@ import {
   RefreshCwIcon,
   RotateCcwIcon,
   SaveIcon,
+  UploadIcon,
   SparklesIcon,
   XIcon
 } from './icons/AnimatedIcons'
@@ -67,6 +68,8 @@ const COMPATIBILITY_LEDGER: Array<{
   { harnessIds: ['claude-desktop', 'continue', 'kiro', 'trae', 'amp', 'augment', 'amazon-q', 'factory-droid', 'pi'], harness: 'Claude Desktop / Continue / Kiro / Trae / Amp / Augment / Amazon Q / Factory Droid / Pi', supported: 'Skills & MCPs (per harness)', mcpFormat: 'JSON / Custom' }
 ]
 
+type ConfigAction = 'restore' | 'pull' | 'clone' | 'manifest' | 'publish'
+
 interface SettingsViewProps {
   settings: AppSettings
   updateState: AppUpdateState | null
@@ -78,6 +81,7 @@ interface SettingsViewProps {
   onPickCentralRoot: () => Promise<void>
   onResetCentralRoot: () => Promise<void>
   onOpenCentralRoot: () => Promise<void>
+  onPublishConfig: () => Promise<{ ok: boolean; message: string }>
   onSyncConfigManifest: () => Promise<{ ok: boolean; message: string }>
   onRestoreConfigSources: () => Promise<ConfigRepoSyncResult>
   onCloneConfigRepo: (repoUrl: string) => Promise<ConfigRepoSyncResult>
@@ -98,6 +102,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onResetCentralRoot,
   onOpenCentralRoot,
   onSyncConfigManifest,
+  onPublishConfig,
   onRestoreConfigSources,
   onCloneConfigRepo,
   onPullConfigRepo,
@@ -107,9 +112,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [ledgerOpen, setLedgerOpen] = useState(false)
   const [cloneOpen, setCloneOpen] = useState(false)
   const [cloneUrl, setCloneUrl] = useState('')
-  const [configBusy, setConfigBusy] = useState<null | 'restore' | 'pull' | 'clone' | 'manifest'>(
-    null
-  )
+  const [configBusy, setConfigBusy] = useState<ConfigAction | null>(null)
   const [configFeedback, setConfigFeedback] = useState<{ ok: boolean; message: string } | null>(
     null
   )
@@ -117,9 +120,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const missingCount = countMissingConfigSources(configRepoStatus)
 
   const runConfigAction = async (
-    action: 'restore' | 'pull' | 'clone' | 'manifest',
+    action: ConfigAction,
     fn: () => Promise<{ ok: boolean; message: string }>
   ): Promise<void> => {
+    setConfigFeedback(null)
     setConfigBusy(action)
     try {
       const res = await fn()
@@ -358,7 +362,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               variant="subtle"
               size="md"
               disabled={configBusy !== null}
-              tooltip="Sync sources.json & .gitignore"
+              tooltip="Save portable config locally"
               onClick={() => void runConfigAction('manifest', onSyncConfigManifest)}
             >
               {configBusy === 'manifest' ? (
@@ -367,6 +371,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <SaveIcon size={15} />
               )}
             </IconButton>
+
+            {configRepoStatus?.isGitRepo && configRepoStatus.remoteUrl && (
+              <IconButton
+                variant="subtle"
+                size="md"
+                disabled={configBusy !== null}
+                tooltip="Commit and push portable config to origin"
+                onClick={() => void runConfigAction('publish', onPublishConfig)}
+              >
+                {configBusy === 'publish' ? (
+                  <RefreshCwIcon size={15} animate />
+                ) : (
+                  <UploadIcon size={15} />
+                )}
+              </IconButton>
+            )}
           </div>
         </div>
 

@@ -334,6 +334,7 @@ export interface AdapterApi {
 
   // Portable config manifest & Git repo sync
   getConfigRepoStatus: () => Promise<ConfigRepoStatus>
+  publishConfig: () => Promise<{ ok: boolean; message: string }>
   syncConfigManifest: () => Promise<{ ok: boolean; message: string }>
   restoreConfigSources: () => Promise<ConfigRepoSyncResult>
   cloneConfigRepo: (repoUrl: string) => Promise<ConfigRepoSyncResult>

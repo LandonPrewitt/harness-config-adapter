@@ -829,6 +829,24 @@ export const DownloadIcon: React.FC<AnimatedIconProps> = ({
   )
 }
 
+export const UploadIcon: React.FC<AnimatedIconProps> = ({
+  size = 16,
+  className,
+  animate,
+  strokeWidth
+}) => {
+  const { isActive, handlers } = useActiveState(animate)
+  return (
+    <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <motion.g animate={{ y: isActive ? -2 : 0 }} transition={SPRING}>
+        <polyline points="7 8 12 3 17 8" />
+        <line x1="12" x2="12" y1="15" y2="3" />
+      </motion.g>
+    </IconSvg>
+  )
+}
+
 export const SparklesIcon: React.FC<AnimatedIconProps> = ({
   size = 16,
   className,

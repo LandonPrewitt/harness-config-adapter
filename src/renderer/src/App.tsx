@@ -449,8 +449,8 @@ export default function App(): React.JSX.Element {
     notify('success', 'Central directory reset to default')
   }
 
-  const handleSyncConfigManifest = async (): Promise<{ ok: boolean; message: string }> => {
-    const res = await window.api.syncConfigManifest()
+  const handleConfigExport = async (publish: boolean): Promise<{ ok: boolean; message: string }> => {
+    const res = await (publish ? window.api.publishConfig() : window.api.syncConfigManifest())
     await refresh()
     notify(res.ok ? 'success' : 'error', res.message)
     return res
@@ -1621,7 +1621,8 @@ export default function App(): React.JSX.Element {
             onPickCentralRoot={handlePickCentralRoot}
             onResetCentralRoot={handleResetCentralRoot}
             onOpenCentralRoot={() => window.api.openPathInExplorer(settings.centralRoot)}
-            onSyncConfigManifest={handleSyncConfigManifest}
+            onSyncConfigManifest={() => handleConfigExport(false)}
+            onPublishConfig={() => handleConfigExport(true)}
             onRestoreConfigSources={handleRestoreConfigSources}
             onCloneConfigRepo={(url) => handleCloneConfigRepo(url, true)}
             onPullConfigRepo={handlePullConfigRepo}
