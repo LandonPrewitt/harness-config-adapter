@@ -47,6 +47,7 @@ import {
 } from './StatusFilterToggle'
 import { CollapseExpandAllButton } from './CollapseExpandAllButton'
 import { HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
+import { DeleteDiscoveredButton } from './DeleteDiscoveredAsset'
 import {
   GroupedAssetSection,
   type GroupedSectionCollapseHandle
@@ -1106,6 +1107,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                       >
                         <EyeOffIcon size={14} />
                       </IconButton>
+                      <DeleteDiscoveredButton asset={asset} size="xs" />
                       <IconButton
                         size="xs"
                         tooltip="Open folder"
@@ -1175,6 +1177,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                       >
                         <EyeOffIcon size={15} />
                       </IconButton>
+                      <DeleteDiscoveredButton asset={asset} />
                       <IconButton
                         size="md"
                         variant="subtle"

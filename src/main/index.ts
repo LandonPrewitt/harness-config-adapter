@@ -27,7 +27,8 @@ import {
   runApplySync,
   runPlanSync,
   runResolveConflict,
-  runScan
+  runScanAnd,
+  withFreshScan
 } from './syncBridge'
 import {
   cloneConfigRepo,
@@ -37,6 +38,7 @@ import {
   switchConfigRepo
 } from './sources/configManifest'
 import {
+  deleteDiscoveredAsset,
   discoverExternalAssets,
   importDiscoveredAsset,
   replaceDuplicateAsset
@@ -230,25 +232,18 @@ function registerIpcHandlers(): void {
   // Core sync engine
   ipcMain.handle('sync:scan', async (_e, options?: ScanOptions) => {
     const settings = await loadSettings()
-    const scan = await runScan(settings, options)
-    const [discoveredAssets, disabledSkills, instructions, agents, disabledPlugins, pluginRepos] =
-      await Promise.all([
-        discoverExternalAssets(scan, settings.ignoredDiscoveredIds ?? []),
-        listDisabledSkills(settings.centralRoot),
-        listInstructions(settings.centralRoot),
-        listAgents(settings.centralRoot),
-        listDisabledPlugins(settings.centralRoot),
-        listPluginRepos(settings.centralRoot)
-      ])
-    return {
-      ...scan,
-      discoveredAssets,
-      disabledSkills,
-      instructions,
-      agents,
-      disabledPlugins,
-      pluginRepos
-    }
+    return runScanAnd(settings, options, async scan => {
+      const [discoveredAssets, disabledSkills, instructions, agents, disabledPlugins, pluginRepos] =
+        await Promise.all([
+          discoverExternalAssets(scan, settings.ignoredDiscoveredIds ?? []),
+          listDisabledSkills(settings.centralRoot),
+          listInstructions(settings.centralRoot),
+          listAgents(settings.centralRoot),
+          listDisabledPlugins(settings.centralRoot),
+          listPluginRepos(settings.centralRoot)
+        ])
+      return { ...scan, discoveredAssets, disabledSkills, instructions, agents, disabledPlugins, pluginRepos }
+    })
   })
 
   ipcMain.handle('sync:plan', async () => {
@@ -270,15 +265,21 @@ function registerIpcHandlers(): void {
   )
 
   // Local skills & canonical MCPs
-  ipcMain.handle('assets:importDiscovered', async (_e, assetId: string, mode?: TransferMode) => {
-    const settings = await loadSettings()
-    return importDiscoveredAsset(settings.centralRoot, assetId, mode)
-  })
+  let pendingDiscoveryMutation = Promise.resolve()
+  function mutateDiscovered<T>(operation: () => Promise<T>): Promise<T> {
+    const result = pendingDiscoveryMutation.then(operation)
+    pendingDiscoveryMutation = result.then(() => {}, () => {})
+    return result
+  }
 
-  ipcMain.handle('assets:replaceDuplicate', async (_e, assetId: string) => {
-    const settings = await loadSettings()
-    return replaceDuplicateAsset(settings, assetId)
-  })
+  ipcMain.handle('assets:importDiscovered', (_e, assetId: string, mode?: TransferMode) =>
+    mutateDiscovered(async () => importDiscoveredAsset((await loadSettings()).centralRoot, assetId, mode)))
+
+  ipcMain.handle('assets:deleteDiscovered', (_e, assetId: string, token: string) =>
+    mutateDiscovered(() => withFreshScan(loadSettings, scan => deleteDiscoveredAsset(scan, assetId, token))))
+
+  ipcMain.handle('assets:replaceDuplicate', (_e, assetId: string) =>
+    mutateDiscovered(async () => replaceDuplicateAsset(await loadSettings(), assetId)))
 
   ipcMain.handle(
     'skills:create',

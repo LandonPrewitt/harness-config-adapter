@@ -21,12 +21,15 @@ export async function readText(file: string): Promise<string | undefined> {
 }
 
 // Stage alongside the destination. A new file must never replace a concurrent creation.
-export async function writeChecked(file: string, original: string | undefined, next: string) {
+export async function writeChecked(
+  file: string, original: string | undefined, next: string, beforeReplace?: () => Promise<unknown>
+) {
   if (original === next) return
   await fs.mkdir(path.dirname(file), { recursive: true })
   const tmp = file + '.' + randomUUID() + '.tmp'
   try {
     await fs.writeFile(tmp, next, { flag: 'wx', mode: 0o600 })
+    await beforeReplace?.()
     if (await readText(file) !== original) throw new Error('File changed. Preview again.')
     if (original === undefined) await fs.link(tmp, file)
     else await fs.rename(tmp, file)

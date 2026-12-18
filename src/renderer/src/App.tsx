@@ -50,6 +50,7 @@ import {
 } from './utils/optimisticToggle'
 import { OnboardingModal } from './components/OnboardingModal'
 import { SyncPreviewModal } from './components/SyncPreviewModal'
+import { DiscoveredDeletion } from './components/DeleteDiscoveredAsset'
 import { HarnessesView } from './components/HarnessesView'
 import { SkillsView } from './components/SkillsView'
 import { InstructionsView } from './components/InstructionsView'
@@ -236,7 +237,7 @@ export default function App(): React.JSX.Element | null {
     null
   )
   const [restoringConfig, setRestoringConfig] = useState(false)
-  const [toast, setToast] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
+  const [toast, setToast] = useState<{ kind: 'success' | 'error'; text: string; backupPath?: string } | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [syncingToggleKeys, setSyncingToggleKeys] = useState<Set<string>>(() => new Set())
 
@@ -282,11 +283,11 @@ export default function App(): React.JSX.Element | null {
     [syncSyncingToggleKeysState]
   )
 
-  const notify = useCallback((kind: 'success' | 'error', text: string) => {
-    setToast({ kind, text })
+  const notify = useCallback((kind: 'success' | 'error', text: string, backupPath?: string) => {
+    setToast({ kind, text, backupPath })
     window.setTimeout(() => {
       setToast((prev) => (prev?.text === text ? null : prev))
-    }, 4000)
+    }, backupPath ? 10000 : 4000)
   }, [])
 
   const handleDensityChange = useCallback((next: ViewDensity) => {
@@ -898,7 +899,7 @@ export default function App(): React.JSX.Element | null {
     { key: 'settings', label: 'Settings', icon: <SettingsIcon size={16} /> }
   ]
 
-  return (
+  const workspace = (
     <div className="h-screen w-screen flex bg-[#0b0e14] text-slate-100 overflow-hidden">
       {/* Sidebar */}
       <aside
@@ -1725,9 +1726,25 @@ export default function App(): React.JSX.Element | null {
             }`}
           >
             {toast.text}
+            {toast.backupPath && (
+              <div className="mt-1 max-w-xs font-normal"><LocationLink path={toast.backupPath} /></div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
     </div>
+  )
+
+  return (
+    <DiscoveredDeletion onDeleted={(id, { message, backupPath }) => {
+      setScan(previous => previous && {
+        ...previous,
+        discoveredAssets: previous.discoveredAssets?.filter(asset => asset.id !== id)
+      })
+      notify('success', message, backupPath)
+      void refresh()
+    }}>
+      {workspace}
+    </DiscoveredDeletion>
   )
 }

@@ -12,6 +12,7 @@ import {
 import { BuiltInAssetBadge } from './ui/BuiltInAssetBadge'
 import { Collapsible, IconButton } from './ui/MotionPrimitives'
 import { Tooltip } from './ui/Tooltip'
+import { DeleteDiscoveredButton } from './DeleteDiscoveredAsset'
 
 export const BuiltInBadge: React.FC<{ harnessName: string; reason?: string }> = ({
   harnessName,
@@ -111,6 +112,7 @@ export const HiddenDiscoveredDrawer: React.FC<HiddenDiscoveredDrawerProps> = ({
             <EyeIcon size={14} />
           </IconButton>
         )}
+        <DeleteDiscoveredButton asset={asset} size="sm" />
         {asset.canImport && onImport && (
           <IconButton
             disabled={busyId === asset.id}

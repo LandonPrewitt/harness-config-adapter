@@ -1,2 +1,2 @@
 export { BUILT_IN_HARNESSES } from './harnesses/registry'
-export { runScan, runPlanSync, runApplySync, runResolveConflict } from './sync/engine'
+export { runScan, runScanAnd, runPlanSync, runApplySync, runResolveConflict, withFreshScan } from './sync/engine'

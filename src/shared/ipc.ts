@@ -170,6 +170,7 @@ export interface DiscoveredHarnessAsset {
   detail?: string
   canImport: boolean
   canReplace?: boolean
+  deletionToken?: string
   conflictId?: string
   duplicateHarnesses?: string[]
   isBuiltIn?: boolean
@@ -284,6 +285,7 @@ export interface AdapterApi {
     assetId: string,
     mode?: TransferMode
   ) => Promise<{ ok: boolean; message: string }>
+  deleteDiscoveredAsset: (assetId: string, token: string) => Promise<{ message: string; backupPath: string }>
   replaceDuplicateAsset: (
     assetId: string
   ) => Promise<{ ok: boolean; message: string; backupPath?: string }>

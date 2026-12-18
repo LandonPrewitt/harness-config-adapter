@@ -49,6 +49,7 @@ const api: AdapterApi = {
 
   importDiscoveredAsset: (assetId: string, mode?: TransferMode) =>
     ipcRenderer.invoke('assets:importDiscovered', assetId, mode),
+  deleteDiscoveredAsset: (assetId, token) => ipcRenderer.invoke('assets:deleteDiscovered', assetId, token),
   replaceDuplicateAsset: (assetId: string) =>
     ipcRenderer.invoke('assets:replaceDuplicate', assetId),
   createSkill: (input) => ipcRenderer.invoke('skills:create', input),

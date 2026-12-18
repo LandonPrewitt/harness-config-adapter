@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import type {
-  AppSettings, ConflictResolutionAction, ScanOptions, SyncApplyResult, SyncPlanPreview
+  AppSettings, ConflictResolutionAction, ScanOptions, ScanResult, SyncApplyResult, SyncPlanPreview
 } from '../../shared/ipc'
 import { linkSkill, resolveSkill } from '../linking'
 import { removeDisabled, removeManagedEntry } from '../linking/disabled'
@@ -36,15 +36,18 @@ async function snapshot(
 }
 
 export function runScan(settings: AppSettings, options?: ScanOptions) {
-  return serialized(
-    async () =>
-      (
-        await snapshot(settings, {
-          includeRepos: true,
-          refreshVersions: options?.refreshVersions
-        })
-      ).scan
-  )
+  return runScanAnd(settings, options, async scan => scan)
+}
+
+export function runScanAnd<T>(settings: AppSettings, options: ScanOptions | undefined, operation: (scan: ScanResult) => Promise<T>) {
+  return serialized(async () => {
+    const { scan } = await snapshot(settings, { includeRepos: true, refreshVersions: options?.refreshVersions })
+    return operation(scan)
+  })
+}
+
+export function withFreshScan<T>(loadSettings: () => Promise<AppSettings>, operation: (scan: ScanResult) => Promise<T>) {
+  return serialized(async () => operation((await inspect(await loadSettings(), { includeRepos: false })).scan))
 }
 
 export function runPlanSync(settings: AppSettings): Promise<SyncPlanPreview> {

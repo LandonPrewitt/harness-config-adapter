@@ -56,6 +56,7 @@ import {
 } from './StatusFilterToggle'
 import { CollapseExpandAllButton } from './CollapseExpandAllButton'
 import { HiddenDiscoveredDrawer } from './HiddenDiscoveredDrawer'
+import { DeleteDiscoveredButton } from './DeleteDiscoveredAsset'
 import { MarkdownEditorModal } from './MarkdownEditorModal'
 import {
   GroupedAssetSection,
@@ -596,6 +597,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                       >
                         <EyeOffIcon size={15} />
                       </IconButton>
+                      <DeleteDiscoveredButton asset={asset} />
                       <IconButton
                         size="md"
                         variant="subtle"

@@ -8,6 +8,7 @@ import { digest, openState } from '../../core/state/store'
 import { runResolveConflict } from '../../core'
 import { parseSkillFrontmatter } from './gitSources'
 import { readCanonicalMcps, saveCanonicalMcp } from './localAssets'
+import { deleteDiscoveredSource, deletionPaths, deletionSnapshot, isStandalonePlugin } from './discoveredDeletion'
 import type {
   AppSettings,
   DiscoveredHarnessAsset,
@@ -177,10 +178,11 @@ export async function discoverExternalAssets(
   scan: ScanResult,
   ignoredIds: string[] = []
 ): Promise<DiscoveredHarnessAsset[]> {
-  discoveredCache.clear()
+  const found = new Map<string, StoredDiscoveredAsset>()
   const ignoredSet = new Set(ignoredIds)
   const results: DiscoveredHarnessAsset[] = []
-  const state = await openState(scan.centralRoot).catch(() => ({ entries: {} as Record<string, { managed?: string; ignored?: string }> }))
+  const ownership = await openState(scan.centralRoot).catch(() => undefined)
+  const state = ownership ?? { entries: {} as Record<string, { managed?: string; ignored?: string }> }
 
   const centralSkillsReal = await safeRealpath(path.join(scan.centralRoot, 'skills'))
   const centralSourcesReal = await safeRealpath(path.join(scan.centralRoot, '.sources'))
@@ -316,7 +318,7 @@ export async function discoverExternalAssets(
             conflictId: matchingConflict?.id
           }
           results.push(dto)
-          discoveredCache.set(id, { dto, harness })
+          found.set(id, { dto, harness })
         }
       }
       await scanSkillsDir(harness.skillsPath, 0)
@@ -369,7 +371,7 @@ export async function discoverExternalAssets(
               conflictId: matchingConflict?.id
             }
             results.push(dto)
-            discoveredCache.set(id, { dto, harness, rawMcpValue: rawVal })
+            found.set(id, { dto, harness, rawMcpValue: rawVal })
           }
         } catch {
           // Unparseable harness config — skip discovery silently
@@ -407,7 +409,7 @@ export async function discoverExternalAssets(
         canReplace: alreadyInCentral
       }
       results.push(dto)
-      discoveredCache.set(id, { dto, harness })
+      found.set(id, { dto, harness })
     }
 
     if (
@@ -443,7 +445,7 @@ export async function discoverExternalAssets(
             canReplace: alreadyInCentral
           }
           results.push(dto)
-          discoveredCache.set(id, { dto, harness })
+          found.set(id, { dto, harness })
         }
       }
     }
@@ -491,7 +493,7 @@ export async function discoverExternalAssets(
         canReplace: alreadyInCentral
       }
       results.push(dto)
-      discoveredCache.set(id, { dto, harness })
+      found.set(id, { dto, harness })
     }
 
     // 5. Surface harness plugin directories for visibility
@@ -508,6 +510,25 @@ export async function discoverExternalAssets(
         const stateId = digest([harness.id, 'plugin', e.name, entryPath])
         const managedFp = state.entries[stateId]?.managed
         if (managedFp && (await fingerprint(entryPath).catch(() => '')) === managedFp) {
+          continue
+        }
+        if (await isStandalonePlugin(harness, entryPath).catch(() => false)) {
+          const id = makeAssetId([harness.id, 'plugin', e.name, entryPath])
+          const dto: DiscoveredHarnessAsset = {
+            id,
+            harnessId: harness.id,
+            harnessName: harness.name,
+            kind: 'plugin',
+            assetId: e.name,
+            displayName: e.name,
+            description: `Local plugin in ${harness.name}`,
+            sourcePath: entryPath,
+            alreadyInCentral: false,
+            isSymlink: false,
+            canImport: false
+          }
+          results.push(dto)
+          found.set(id, { dto, harness })
           continue
         }
         visible.push(e)
@@ -532,11 +553,12 @@ export async function discoverExternalAssets(
         canImport: false
       }
       results.push(dto)
-      discoveredCache.set(id, { dto, harness })
+      found.set(id, { dto, harness })
     }
   }
 
   // Annotate built-in status, user-ignored status, and cross-harness duplicates
+  const isUnshared = deletionPaths(scan)
   for (const item of results) {
     const builtIn = detectBuiltInAsset(
       item.harnessId,
@@ -548,6 +570,14 @@ export async function discoverExternalAssets(
     item.isBuiltIn = builtIn.isBuiltIn
     item.builtInReason = builtIn.reason
     item.ignored = ignoredSet.has(item.id)
+    if (ownership) {
+      const snapshot = await deletionSnapshot(scan, item, ownership.entries, isUnshared).catch(() => undefined)
+      const stored = found.get(item.id)!
+      if (snapshot && (snapshot.raw === undefined || digest(readServers(stored.harness.mcpFormat,
+        snapshot.raw)[item.assetId]) === digest(stored.rawMcpValue))) {
+        item.deletionToken = snapshot.token
+      }
+    }
   }
 
   const byKey = new Map<string, DiscoveredHarnessAsset[]>()
@@ -568,12 +598,24 @@ export async function discoverExternalAssets(
     }
   }
 
+  discoveredCache.clear()
+  for (const [id, item] of found) discoveredCache.set(id, item)
   return results.sort(
     (a, b) =>
       a.kind.localeCompare(b.kind) ||
       a.harnessName.localeCompare(b.harnessName) ||
       a.assetId.localeCompare(b.assetId)
   )
+}
+
+export async function deleteDiscoveredAsset(scan: ScanResult, id: string, token: string) {
+  const item = typeof id === 'string' ? discoveredCache.get(id) : undefined
+  if (!item?.dto.deletionToken || token !== item.dto.deletionToken) {
+    throw new Error('This item is no longer available for deletion. Rescan and try again.')
+  }
+  const result = await deleteDiscoveredSource(scan, item.dto, token)
+  discoveredCache.delete(id)
+  return result
 }
 
 export async function replaceDuplicateAsset(
