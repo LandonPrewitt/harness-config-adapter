@@ -332,8 +332,10 @@ export default function App(): React.JSX.Element | null {
   }, [notify])
 
   const [configRevision, setConfigRevision] = useState(0)
+  const latestRefreshRef = useRef(0)
   const refresh = useCallback(
     async (options?: { refreshVersions?: boolean }, fromPortable = false) => {
+      const refreshId = ++latestRefreshRef.current
       try {
         const [loadedSettings, scanResult, repoStatus] = await Promise.all([
           window.api.getSettings().then(result => {
@@ -346,6 +348,9 @@ export default function App(): React.JSX.Element | null {
           }),
           window.api.getConfigRepoStatus().catch(() => null)
         ])
+        if (!fromPortable) setConfigRevision(value => value + 1)
+        // A newer refresh is on its way. Showing this one could briefly undo a toggle it already includes.
+        if (refreshId !== latestRefreshRef.current) return
         const mergedScan =
           pendingOptimisticRef.current.size > 0
             ? applyPendingOptimisticToggles(scanResult, pendingOptimisticRef.current.values())
@@ -353,11 +358,10 @@ export default function App(): React.JSX.Element | null {
         setSettings(loadedSettings)
         setScan(mergedScan)
         setConfigRepoStatus(repoStatus)
-        if (!fromPortable) setConfigRevision(value => value + 1)
       } catch (err: unknown) {
         notify('error', err instanceof Error ? err.message : 'Failed to scan machine')
       } finally {
-        setLoading(false)
+        if (refreshId === latestRefreshRef.current) setLoading(false)
       }
     },
     [notify]

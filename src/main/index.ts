@@ -27,6 +27,7 @@ import {
   updateCentralRootSetting
 } from './settingsStore'
 import {
+  changeBetweenScans,
   runApplySync,
   runPlanSync,
   runResolveConflict,
@@ -140,6 +141,11 @@ function createWindow(): void {
   } else {
     void win.loadFile(path.join(__dirname, '../renderer/index.html'))
   }
+}
+
+/** Changes the central folder without overlapping a scan. Settings are read once it is our turn. */
+function changeCentral<T>(change: (centralRoot: string) => Promise<T>): Promise<T> {
+  return changeBetweenScans(async () => change((await loadSettings()).centralRoot))
 }
 
 function registerIpcHandlers(): void {
@@ -327,15 +333,11 @@ function registerIpcHandlers(): void {
     }
   )
 
-  ipcMain.handle('skills:setEnabled', async (_e, skillId: string, enabled: boolean) => {
-    const settings = await loadSettings()
-    return setSkillEnabled(settings.centralRoot, skillId, enabled)
-  })
+  ipcMain.handle('skills:setEnabled', (_e, skillId: string, enabled: boolean) =>
+    changeCentral(root => setSkillEnabled(root, skillId, enabled)))
 
-  ipcMain.handle('skills:delete', async (_e, skillId: string) => {
-    const settings = await loadSettings()
-    return deleteCentralSkill(settings.centralRoot, skillId)
-  })
+  ipcMain.handle('skills:delete', (_e, skillId: string) =>
+    changeCentral(root => deleteCentralSkill(root, skillId)))
 
   // Modular global instructions
   ipcMain.handle('instructions:create', async (_e, input: { name: string; content: string }) => {
@@ -353,15 +355,11 @@ function registerIpcHandlers(): void {
     return saveInstruction(settings.centralRoot, instructionId, content)
   })
 
-  ipcMain.handle('instructions:setEnabled', async (_e, instructionId: string, enabled: boolean) => {
-    const settings = await loadSettings()
-    return setInstructionEnabled(settings.centralRoot, instructionId, enabled)
-  })
+  ipcMain.handle('instructions:setEnabled', (_e, instructionId: string, enabled: boolean) =>
+    changeCentral(root => setInstructionEnabled(root, instructionId, enabled)))
 
-  ipcMain.handle('instructions:delete', async (_e, instructionId: string) => {
-    const settings = await loadSettings()
-    return deleteInstruction(settings.centralRoot, instructionId)
-  })
+  ipcMain.handle('instructions:delete', (_e, instructionId: string) =>
+    changeCentral(root => deleteInstruction(root, instructionId)))
 
   // Agent configurations
   ipcMain.handle(
@@ -382,25 +380,17 @@ function registerIpcHandlers(): void {
     return saveAgent(settings.centralRoot, agentId, content)
   })
 
-  ipcMain.handle('agents:setEnabled', async (_e, agentId: string, enabled: boolean) => {
-    const settings = await loadSettings()
-    return setAgentEnabled(settings.centralRoot, agentId, enabled)
-  })
+  ipcMain.handle('agents:setEnabled', (_e, agentId: string, enabled: boolean) =>
+    changeCentral(root => setAgentEnabled(root, agentId, enabled)))
 
-  ipcMain.handle('agents:delete', async (_e, agentId: string) => {
-    const settings = await loadSettings()
-    return deleteAgent(settings.centralRoot, agentId)
-  })
+  ipcMain.handle('agents:delete', (_e, agentId: string) =>
+    changeCentral(root => deleteAgent(root, agentId)))
 
-  ipcMain.handle('mcps:save', async (_e, entry: CanonicalMcpEntry) => {
-    const settings = await loadSettings()
-    return saveCanonicalMcp(settings.centralRoot, entry)
-  })
+  ipcMain.handle('mcps:save', (_e, entry: CanonicalMcpEntry) =>
+    changeCentral(root => saveCanonicalMcp(root, entry)))
 
-  ipcMain.handle('mcps:delete', async (_e, serverId: string) => {
-    const settings = await loadSettings()
-    return deleteCanonicalMcp(settings.centralRoot, serverId)
-  })
+  ipcMain.handle('mcps:delete', (_e, serverId: string) =>
+    changeCentral(root => deleteCanonicalMcp(root, serverId)))
 
   // Git .sources/ repo manager
   ipcMain.handle('repos:list', async () => {
@@ -426,14 +416,8 @@ function registerIpcHandlers(): void {
   ipcMain.handle(
     'repos:setSkillEnabled',
     async (_e, slug: string, relativePath: string, skillName: string, enabled: boolean) => {
-      const settings = await loadSettings()
-      const skills = await setRepoSkillEnabled(
-        settings.centralRoot,
-        slug,
-        relativePath,
-        skillName,
-        enabled
-      )
+      const skills = await changeCentral(root =>
+        setRepoSkillEnabled(root, slug, relativePath, skillName, enabled))
       if (enabled) {
         await autoAssignRepoAssetSetting(
           'skills',
@@ -477,14 +461,8 @@ function registerIpcHandlers(): void {
   ipcMain.handle(
     'pluginRepos:setPluginEnabled',
     async (_e, slug: string, relativePath: string, pluginName: string, enabled: boolean) => {
-      const settings = await loadSettings()
-      const plugins = await setRepoPluginEnabled(
-        settings.centralRoot,
-        slug,
-        relativePath,
-        pluginName,
-        enabled
-      )
+      const plugins = await changeCentral(root =>
+        setRepoPluginEnabled(root, slug, relativePath, pluginName, enabled))
       if (enabled) {
         await autoAssignRepoAssetSetting(
           'plugins',
@@ -504,15 +482,11 @@ function registerIpcHandlers(): void {
     return removePluginRepo(settings.centralRoot, slug)
   })
 
-  ipcMain.handle('plugins:setEnabled', async (_e, pluginId: string, enabled: boolean) => {
-    const settings = await loadSettings()
-    return setCentralPluginEnabled(settings.centralRoot, pluginId, enabled)
-  })
+  ipcMain.handle('plugins:setEnabled', (_e, pluginId: string, enabled: boolean) =>
+    changeCentral(root => setCentralPluginEnabled(root, pluginId, enabled)))
 
-  ipcMain.handle('plugins:delete', async (_e, pluginId: string) => {
-    const settings = await loadSettings()
-    return deleteCentralPlugin(settings.centralRoot, pluginId)
-  })
+  ipcMain.handle('plugins:delete', (_e, pluginId: string) =>
+    changeCentral(root => deleteCentralPlugin(root, pluginId)))
 
   // Portable config manifest & Git repo sync
   ipcMain.handle('configRepo:portableSync', (_event, request) => portableSync(loadSettings, request))

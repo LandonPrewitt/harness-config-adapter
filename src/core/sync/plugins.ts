@@ -7,6 +7,7 @@ import { contextModeBundle } from '../harnesses/contextModeBundle'
 import { declarativePluginManifests } from '../harnesses/pluginManifests'
 import { inspectOpenCodeSource } from '../harnesses/opencodePlugin'
 import { entry, fingerprint, inspectSkill, linkSkill, move, resolveSkill } from '../linking'
+import { treeSignature } from '../linking/treeSignature'
 import { digest } from '../state/store'
 
 export interface PluginInspection {
@@ -396,6 +397,32 @@ function requireSeparatePaths(...paths: string[]): void {
   })
 }
 
+type AdaptedPlugin = { incompatible: string } | { fingerprint: string }
+const adaptedPlugins = new Map<string, { signature: string; result: AdaptedPlugin }>()
+
+/**
+ * Works out what a harness's copy of a plugin should contain. Building that copy can mean copying
+ * thousands of files, so the answer is remembered until something in the plugin's source changes.
+ */
+async function adaptedPlugin(sourceDir: string, pluginId: string, targetFormat: PluginFormatKind): Promise<AdaptedPlugin> {
+  const key = digest([path.resolve(sourceDir), pluginId, targetFormat])
+  // Taken before building, so an edit made during the build is noticed next time.
+  const signature = digest([await fs.realpath(sourceDir), await treeSignature(sourceDir)])
+  const known = adaptedPlugins.get(key)
+  if (known?.signature === signature) return known.result
+
+  const tempBase = await fs.mkdtemp(path.join(os.tmpdir(), 'hca-plugin-inspect-'))
+  try {
+    const stagedDir = path.join(tempBase, pluginId)
+    const { incompatible } = await buildAdaptedPlugin(sourceDir, pluginId, targetFormat, stagedDir)
+    const result = incompatible ? { incompatible } : { fingerprint: await fingerprint(stagedDir) }
+    adaptedPlugins.set(key, { signature, result })
+    return result
+  } finally {
+    await fs.rm(tempBase, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
 export async function inspectPlugin(
   sourceDir: string,
   pluginId: string,
@@ -404,33 +431,27 @@ export async function inspectPlugin(
   managed?: string
 ): Promise<PluginInspection> {
   requireSeparatePaths(sourceDir, targetPath)
-  const current = await fingerprint(targetPath)
-
-  const tempBase = await fs.mkdtemp(path.join(os.tmpdir(), 'hca-plugin-inspect-'))
-  try {
-    const stagedDir = path.join(tempBase, pluginId)
-    const built = await buildAdaptedPlugin(sourceDir, pluginId, targetFormat, stagedDir)
-    if (built.incompatible) {
-      return { action: 'unsupported', reason: built.incompatible, fingerprint: current }
-    }
-    const desired = await fingerprint(stagedDir)
-    if (current === 'missing') {
-      return { action: 'create', reason: 'Plugin is missing from the harness.', fingerprint: current }
-    }
-    if (current !== managed) {
-      return {
-        action: 'conflict',
-        reason: 'The harness has an unmanaged or locally modified plugin.',
-        fingerprint: current
-      }
-    }
-    if (current === desired) {
-      return { action: 'unchanged', reason: 'Managed plugin copy is current.', fingerprint: current }
-    }
-    return { action: 'update', reason: 'Refresh the managed plugin copy.', fingerprint: current }
-  } finally {
-    await fs.rm(tempBase, { recursive: true, force: true }).catch(() => undefined)
+  const [current, adapted] = await Promise.all([
+    fingerprint(targetPath),
+    adaptedPlugin(sourceDir, pluginId, targetFormat)
+  ])
+  if ('incompatible' in adapted) {
+    return { action: 'unsupported', reason: adapted.incompatible, fingerprint: current }
   }
+  if (current === 'missing') {
+    return { action: 'create', reason: 'Plugin is missing from the harness.', fingerprint: current }
+  }
+  if (current !== managed) {
+    return {
+      action: 'conflict',
+      reason: 'The harness has an unmanaged or locally modified plugin.',
+      fingerprint: current
+    }
+  }
+  if (current === adapted.fingerprint) {
+    return { action: 'unchanged', reason: 'Managed plugin copy is current.', fingerprint: current }
+  }
+  return { action: 'update', reason: 'Refresh the managed plugin copy.', fingerprint: current }
 }
 
 export async function commitPlugin(

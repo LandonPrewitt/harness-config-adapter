@@ -26,6 +26,13 @@ function serialized<T>(operation: () => Promise<T>) {
   return result
 }
 
+/**
+ * Runs a change to the central folder once any scan or sync in progress has finished, and holds the
+ * next one until the change is done. A scan that overlaps a change sees half of it: for example, it
+ * lists a skill as enabled, then reports every harness link to its old location as a duplicate.
+ */
+export const changeBetweenScans = serialized
+
 async function snapshot(
   settings: AppSettings,
   options?: { includeRepos?: boolean; refreshVersions?: boolean }
