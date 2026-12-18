@@ -1,4 +1,5 @@
 import { readAssetGroups, writeAssetGroups } from './assetGroupsStore'
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { app } from 'electron'
@@ -8,13 +9,77 @@ import type {
   AppSettings,
   AssetGroupSection,
   CustomHarnessDefinition,
-  SectionGroupsConfig
+  SectionGroupsConfig,
+  ViewDensity
 } from '../shared/ipc'
 
 const SETTINGS_FILENAME = 'adapter-settings.json'
 
+type LocalSettings = Partial<AppSettings> & { viewDensity?: unknown }
+
+let pendingWrite: Promise<void> | undefined
+
+export function pendingLocalSettingsWrite(): Promise<void> | undefined {
+  return pendingWrite
+}
+
+function queueSettingsWrite<T>(write: () => Promise<T>): Promise<T> {
+  const result = (pendingWrite ?? Promise.resolve()).then(write)
+  const settled = result.then(() => {}, () => {})
+  pendingWrite = settled
+  void settled.then(() => {
+    if (pendingWrite === settled) pendingWrite = undefined
+  })
+  return result
+}
+
 function getSettingsPath(): string {
   return path.join(app.getPath('userData'), SETTINGS_FILENAME)
+}
+
+async function readSettingsFile(): Promise<LocalSettings> {
+  try {
+    return (JSON.parse(await fs.readFile(getSettingsPath(), 'utf8')) as LocalSettings | null) ?? {}
+  } catch (error) {
+    if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === 'ENOENT') return {}
+    throw error
+  }
+}
+
+async function writeSettingsFile(settings: LocalSettings): Promise<void> {
+  const file = getSettingsPath()
+  const temporary = `${file}.${randomUUID()}.tmp`
+  await fs.mkdir(path.dirname(file), { recursive: true })
+  try {
+    await fs.writeFile(temporary, JSON.stringify(settings, null, 2) + '\n', { flag: 'wx', flush: true })
+    await fs.rename(temporary, file)
+  } finally {
+    await fs.rm(temporary, { force: true })
+  }
+}
+
+function parseViewDensity(value: unknown): ViewDensity | undefined {
+  if (value === 'compact' || value === 'normal' || value === 'expanded') return value
+}
+
+export function getViewDensitySetting(legacyValue: unknown): Promise<ViewDensity> {
+  return queueSettingsWrite(async () => {
+    const settings = await readSettingsFile()
+    const saved = parseViewDensity(settings.viewDensity)
+    if (saved) return saved
+    const legacy = parseViewDensity(legacyValue)
+    if (legacy) await writeSettingsFile({ ...settings, viewDensity: legacy })
+    return legacy ?? 'normal'
+  })
+}
+
+export async function setViewDensitySetting(value: unknown): Promise<void> {
+  const viewDensity = parseViewDensity(value)
+  if (!viewDensity) throw new Error('Invalid view density.')
+  return queueSettingsWrite(async () => {
+    const settings = await readSettingsFile()
+    if (settings.viewDensity !== viewDensity) await writeSettingsFile({ ...settings, viewDensity })
+  })
 }
 
 function defaultSettings(): AppSettings {
@@ -32,10 +97,8 @@ function defaultSettings(): AppSettings {
 }
 
 async function loadLocalSettings(): Promise<AppSettings> {
-  const settingsPath = getSettingsPath()
   try {
-    const raw = await fs.readFile(settingsPath, 'utf8')
-    const parsed = JSON.parse(raw) as Partial<AppSettings>
+    const parsed = await readSettingsFile()
     const defaultRoot = getDefaultCentralRoot()
     const centralRoot = parsed.centralRoot?.trim() || defaultRoot
     return {
@@ -71,11 +134,12 @@ async function saveGroups(settings: AppSettings): Promise<AppSettings> {
   return saveSettings(settings)
 }
 
-export async function saveSettings(settings: AppSettings): Promise<AppSettings> {
-  const settingsPath = getSettingsPath()
-  await fs.mkdir(path.dirname(settingsPath), { recursive: true })
-  await fs.writeFile(settingsPath, JSON.stringify(settings, null, 2) + '\n', 'utf8')
-  return settings
+export function saveSettings(settings: AppSettings): Promise<AppSettings> {
+  return queueSettingsWrite(async () => {
+    const current = await readSettingsFile()
+    await writeSettingsFile({ ...settings, viewDensity: parseViewDensity(current.viewDensity) })
+    return settings
+  })
 }
 
 export async function updateCentralRootSetting(newRoot: string | null): Promise<AppSettings> {

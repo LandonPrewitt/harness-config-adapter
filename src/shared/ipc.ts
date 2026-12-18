@@ -243,12 +243,15 @@ export interface ScanOptions {
   refreshVersions?: boolean
 }
 
+export type ViewDensity = 'compact' | 'normal' | 'expanded'
+
 export interface AdapterApi {
   platform: NodeJS.Platform
-  flushViewDensity: () => void
 
   // Settings & onboarding
   getSettings: () => Promise<AppSettings>
+  getViewDensity: (legacyValue: string | null) => Promise<ViewDensity>
+  setViewDensity: (density: ViewDensity) => Promise<void>
   updateCentralRoot: (newRoot: string | null) => Promise<AppSettings>
   pickDirectory: () => Promise<string | null>
   completeOnboarding: () => Promise<AppSettings>

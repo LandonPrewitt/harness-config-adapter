@@ -8,7 +8,9 @@ import { normalizeGitRepoWebUrl } from '../shared/gitUrl'
 import {
   addCustomHarnessSetting,
   autoAssignRepoAssetSetting,
+  getViewDensitySetting,
   loadSettings,
+  pendingLocalSettingsWrite,
   removeCustomHarnessSetting,
   saveSectionGroupsSetting,
   saveSettings,
@@ -17,6 +19,7 @@ import {
   setDiscoveredIgnoredSetting,
   setHarnessEnabledSetting,
   setPortableEnableStateSetting,
+  setViewDensitySetting,
   unassignRepoAssetSetting,
   updateCentralRootSetting
 } from './settingsStore'
@@ -132,10 +135,12 @@ function createWindow(): void {
 }
 
 function registerIpcHandlers(): void {
-  ipcMain.on('view-density:flush', ({ sender }) => sender.session.flushStorageData())
-
   // Settings & onboarding
   ipcMain.handle('settings:get', async () => loadSettings())
+  ipcMain.handle('settings:getViewDensity', (_e, legacyValue: unknown) =>
+    getViewDensitySetting(legacyValue)
+  )
+  ipcMain.handle('settings:setViewDensity', (_e, value: unknown) => setViewDensitySetting(value))
 
   ipcMain.handle('settings:updateCentralRoot', async (_e, newRoot: string | null) => {
     const updated = await updateCentralRootSetting(newRoot)
@@ -634,6 +639,13 @@ app.whenReady().then(() => {
       createWindow()
     }
   })
+})
+
+app.on('before-quit', (event) => {
+  const pendingWrite = pendingLocalSettingsWrite()
+  if (!pendingWrite) return
+  event.preventDefault()
+  void pendingWrite.then(() => app.quit())
 })
 
 app.on('window-all-closed', () => {

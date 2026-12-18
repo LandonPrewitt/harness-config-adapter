@@ -9,6 +9,7 @@ const getSettings = async () => ({
 contextBridge.exposeInMainWorld('api', {
   platform: 'win32',
   getSettings,
+  getViewDensity: async () => 'normal',
   setPortableEnableState: enabled => new Promise((resolve, reject) => {
     finishSave = ok => {
       if (!ok) return reject(new Error('Could not save options.'))

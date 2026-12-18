@@ -203,16 +203,9 @@ export default function App(): React.JSX.Element | null {
     }, 1000)
     return () => window.clearInterval(id)
   }, [liveSyncState])
-  const [viewDensity, setViewDensity] = useState<ViewDensity>(() => {
-    const saved = window.localStorage.getItem('hca:view-density')
-    return saved === 'compact' || saved === 'normal' || saved === 'expanded' ? saved : 'normal'
-  })
-  const handleDensityChange = useCallback((next: ViewDensity) => {
-    setViewDensity(next)
-    window.localStorage.setItem('hca:view-density', next)
-    // Chromium batches localStorage writes, which can be lost on a force quit.
-    window.api.flushViewDensity()
-  }, [])
+  const [viewDensity, setViewDensity] = useState<ViewDensity>('normal')
+  const savedViewDensity = useRef<ViewDensity>('normal')
+  const densityChange = useRef(0)
   const [forceOnboarding, setForceOnboarding] = useState(false)
   const [updateState, setUpdateState] = useState<AppUpdateState | null>(null)
   const [configRepoStatus, setConfigRepoStatus] = useState<ConfigRepoStatus | null>(null)
@@ -274,6 +267,20 @@ export default function App(): React.JSX.Element | null {
     }, 4000)
   }, [])
 
+  const handleDensityChange = useCallback((next: ViewDensity) => {
+    const change = ++densityChange.current
+    setViewDensity(next)
+    void window.api.setViewDensity(next)
+      .then(() => {
+        savedViewDensity.current = next
+      })
+      .catch(() => {
+        if (change !== densityChange.current) return
+        setViewDensity(savedViewDensity.current)
+        notify('error', 'Could not save your view density.')
+      })
+  }, [notify])
+
   const [configRevision, setConfigRevision] = useState(0)
   const refresh = useCallback(
     async (options?: { refreshVersions?: boolean }, fromPortable = false) => {
@@ -307,8 +314,29 @@ export default function App(): React.JSX.Element | null {
   )
 
   useEffect(() => {
-    void refresh({ refreshVersions: true })
-  }, [refresh])
+    let active = true
+    let legacyDensity: string | null = null
+    try {
+      legacyDensity = window.localStorage.getItem('hca:view-density')
+    } catch {
+      // Some renderer origins do not have access to legacy storage.
+    }
+    void window.api.getViewDensity(legacyDensity)
+      .then((density) => {
+        if (!active) return
+        savedViewDensity.current = density
+        setViewDensity(density)
+      })
+      .catch(() => {
+        if (active) notify('error', 'Could not load your saved view density.')
+      })
+      .finally(() => {
+        if (active) void refresh({ refreshVersions: true })
+      })
+    return () => {
+      active = false
+    }
+  }, [notify, refresh])
 
   useEffect(() => {
     if (!loading) return

@@ -13,9 +13,10 @@ import type {
 
 const api: AdapterApi = {
   platform: process.platform,
-  flushViewDensity: () => ipcRenderer.send('view-density:flush'),
 
   getSettings: () => ipcRenderer.invoke('settings:get'),
+  getViewDensity: (legacyValue) => ipcRenderer.invoke('settings:getViewDensity', legacyValue),
+  setViewDensity: (density) => ipcRenderer.invoke('settings:setViewDensity', density),
   updateCentralRoot: (newRoot: string | null) =>
     ipcRenderer.invoke('settings:updateCentralRoot', newRoot),
   pickDirectory: () => ipcRenderer.invoke('settings:pickDirectory'),

@@ -1,5 +1,6 @@
 import React, { useId, useState } from 'react'
 import { motion } from 'motion/react'
+import type { ViewDensity } from '../../../shared/ipc'
 import {
   AlignJustifyIcon,
   IconHoverContext,
@@ -8,7 +9,7 @@ import {
 } from './icons/AnimatedIcons'
 import { Tooltip } from './ui/Tooltip'
 
-export type ViewDensity = 'compact' | 'normal' | 'expanded'
+export type { ViewDensity } from '../../../shared/ipc'
 
 interface ViewDensityToggleProps {
   value: ViewDensity
