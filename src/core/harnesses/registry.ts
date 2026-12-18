@@ -40,7 +40,8 @@ export const BUILT_IN_HARNESSES: BuiltInHarnessSpec[] = [
       skillsPath: path.join(home, '.claude', 'skills'),
       instructionsPath: path.join(home, '.claude', 'CLAUDE.md'),
       agentsPath: path.join(home, '.claude', 'agents'),
-      pluginsPath: path.join(home, '.claude', 'plugins'),
+      // Claude Code loads plugins saved beside skills. It ignores folders copied into ~/.claude/plugins.
+      pluginsPath: path.join(home, '.claude', 'skills'),
       mcpConfigPath: path.join(home, '.claude.json')
     })
   },

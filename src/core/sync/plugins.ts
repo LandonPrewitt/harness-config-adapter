@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import type { PluginFormatKind } from '../../shared/ipc'
+import type { HarnessStatus, PluginFormatKind } from '../../shared/ipc'
 import { contextModeBundle } from '../harnesses/contextModeBundle'
 import { declarativePluginManifests } from '../harnesses/pluginManifests'
 import { inspectOpenCodeSource } from '../harnesses/opencodePlugin'
@@ -48,6 +48,11 @@ export async function commitOpenCodePluginLink(source: string, target: string, m
     return commitPlugin(source, path.basename(target), target, 'opencode', managed, resolution)
   }
   return resolution ? resolveSkill(source, target, resolution.backup, resolution.action) : linkSkill(source, target, managed)
+}
+
+/** Where this app used to copy Claude Code plugins. Claude Code never loaded them from there. */
+export function unusedPluginsPath(h: HarnessStatus): string | undefined {
+  return h.id === 'claude-code' ? path.join(path.dirname(h.skillsPath), 'plugins') : undefined
 }
 
 async function isFile(p: string): Promise<boolean> {
@@ -343,7 +348,8 @@ export async function buildAdaptedPlugin(
     }
     // .claude-plugin/plugin.json
     const manifest: Record<string, unknown> = {
-      name: meta.name,
+      // Claude Code rejects names with these characters.
+      name: /[\s@:/\\]/.test(meta.name) ? pluginId : meta.name,
       description: meta.description
     }
     if (meta.version) manifest.version = meta.version

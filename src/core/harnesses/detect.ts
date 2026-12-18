@@ -27,7 +27,8 @@ async function countSkills(dirPath: string, depth = 0, visited = new Set<string>
     }
     if (await fs.access(path.join(fullPath, 'SKILL.md')).then(() => true, () => false)) {
       count += 1
-    } else if (!isLink && depth < 5) {
+    } else if (!isLink && depth < 5 &&
+        !await fs.access(path.join(fullPath, '.claude-plugin', 'plugin.json')).then(() => true, () => false)) {
       const real = await fs.realpath(fullPath).catch(() => path.resolve(fullPath))
       const key = process.platform === 'win32' ? real.toLowerCase() : real
       if (!visited.has(key)) {

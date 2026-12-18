@@ -12,7 +12,7 @@ import { inspect, type Work } from './inspect'
 import { commitBlock } from './instructions'
 import { commitMcp } from './mcp'
 import { removeLegacyOpenCodeRegistration } from './opencodeConfig'
-import { commitOpenCodePluginLink, commitPlugin } from './plugins'
+import { commitOpenCodePluginLink, commitPlugin, unusedPluginsPath } from './plugins'
 import { deletionPaths } from '../../main/sources/discoveredDeletion'
 import { inspectDisabledAgentRemoval } from './agents'
 
@@ -98,6 +98,10 @@ async function commit(scan: ScanResult, row: Work, managed?: string,
       }
       if (harness.pluginFormat === 'opencode' && item.sourcePath) {
         if (await inspectOpenCodeSource(item.sourcePath)) throw new Error('Plugin source changed. Preview again.')
+        await removeManagedEntry(item.targetPath, managed, true)
+        return { fingerprint: 'missing' }
+      }
+      if (path.dirname(item.targetPath) === unusedPluginsPath(harness)) {
         await removeManagedEntry(item.targetPath, managed, true)
         return { fingerprint: 'missing' }
       }

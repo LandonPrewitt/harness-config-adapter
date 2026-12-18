@@ -20,7 +20,7 @@ import { compileInstructions, inspectBlock, type BlockEdit } from './instruction
 import { digest, openState } from '../state/store'
 import { current, readConfig, readRegistry } from './mcp'
 import { hasContextModeRegistration, inspectLegacyOpenCodeRegistration } from './opencodeConfig'
-import { inspectOpenCodePluginLink, inspectPlugin, unsupportedOpenCodePlugin } from './plugins'
+import { inspectOpenCodePluginLink, inspectPlugin, unsupportedOpenCodePlugin, unusedPluginsPath } from './plugins'
 import { inspectCentralAgentLink, inspectDisabledAgentRemoval } from './agents'
 
 export interface Work {
@@ -444,6 +444,18 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
           if (h.pluginsPath && h.pluginFormat && h.pluginFormat !== 'none') {
             const targetPluginsDir = await fs.realpath(h.pluginsPath).catch(() => path.resolve(h.pluginsPath!))
             const isCentralPlugins = !path.relative(centralPlugins, targetPluginsDir)
+            const sharesSkillsFolder = h.pluginsPath === h.skillsPath
+            const unusedPath = unusedPluginsPath(h)
+            const unusedCopies = !unusedPath ? [] : (await Promise.all(
+              (await fs.readdir(unusedPath).catch(() => [] as string[])).map(async (name): Promise<[string, Work] | null> => {
+                const row = prepare('plugin', name, path.join(unusedPath, name))
+                if (!row.managed) return null
+                const removal = await inspectRemoval(path.join(unusedPath, name), row.managed, true).catch(() => undefined)
+                // An edited copy belongs to the user now. It still appears under discovered plugins.
+                return removal?.action === 'remove'
+                  ? row.record('remove', `Remove the old copy that ${h.name} did not load.`, removal.fingerprint) : null
+              })
+            )).filter((r): r is [string, Work] => r !== null)
             const [activePluginGroups, disabledPluginGroups] = await Promise.all([
               Promise.all(
                 plugins.map(async (plugin): Promise<Array<[string, Work]>> => {
@@ -496,6 +508,12 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
                   if (isCentralPlugins) {
                     return [row.record('unchanged', 'Already in the central plugins directory.')]
                   }
+                  if (sharesSkillsFolder && isCentralSkills) {
+                    return [row.record('skip', `${h.name} uses the central skills folder directly, so plugins cannot be added to it.`)]
+                  }
+                  if (sharesSkillsFolder && centralSkillNameSet.has(plugin.id.toLowerCase())) {
+                    return [row.record('skip', `A skill named "${plugin.id}" already uses this plugin's folder in ${h.name}.`)]
+                  }
                   try {
                     const result = await inspectPlugin(
                       plugin.pluginPath,
@@ -543,7 +561,7 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
                     })
                   )
             ])
-            return planBundledSkillCleanup([...activePluginGroups.flat(), ...disabledPluginGroups.flat()], h.pluginFormat === 'opencode')
+            return planBundledSkillCleanup([...activePluginGroups.flat(), ...disabledPluginGroups.flat(), ...unusedCopies], h.pluginFormat === 'opencode')
           }
 
           const target = integrationTarget(h)
@@ -653,6 +671,8 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
   const pluginsWithState = plugins.map((plugin) => {
     const harnessStates: PluginHarnessConfigState[] = items
       .filter((i) => i.kind === 'plugin' && i.assetId === plugin.id)
+      // Clearing out an old copy does not describe the state of the current one.
+      .filter((i, _, all) => i.action !== 'remove' || !all.some(o => o.harnessId === i.harnessId && o.action !== 'remove'))
       .map((i) => ({
         harnessId: i.harnessId,
         harnessName: i.harnessName,

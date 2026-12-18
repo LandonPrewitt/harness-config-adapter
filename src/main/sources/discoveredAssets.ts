@@ -215,6 +215,7 @@ export async function discoverExternalAssets(
   const targetHarnesses = scan.harnesses.filter((h) => h.detected || h.enabled)
 
   for (const harness of targetHarnesses) {
+    const sharesSkillsFolder = harness.pluginsPath === harness.skillsPath
     // 1. Discover pre-existing skills outside the central store
     const harnessSkillsReal = await safeRealpath(harness.skillsPath)
     if (!isInsideDir(harnessSkillsReal, centralSkillsReal)) {
@@ -228,6 +229,9 @@ export async function discoverExternalAssets(
           const fullPath = path.join(dirPath, entry.name)
           const stat = await fs.lstat(fullPath).catch(() => null)
           if (!stat) continue
+
+          // Reported with the plugins below, including everything inside it.
+          if (depth === 0 && sharesSkillsFolder && await isStandalonePlugin(harness, fullPath).catch(() => false)) continue
 
           const isSymlink = stat.isSymbolicLink()
           if (isSymlink) {
@@ -499,9 +503,10 @@ export async function discoverExternalAssets(
     }
 
     // 5. Surface harness plugin directories for visibility
-    const pluginDirs = harness.pluginsPath
-      ? [{ name: 'plugins', folderPath: harness.pluginsPath }]
-      : [{ name: 'plugins', folderPath: path.join(harnessParentDir, 'plugins') }]
+    const pluginDirs = [...new Set([
+      harness.pluginsPath ?? path.join(harnessParentDir, 'plugins'),
+      ...(sharesSkillsFolder ? [path.join(harnessParentDir, 'plugins')] : [])
+    ])].map(folderPath => ({ name: 'plugins', folderPath }))
     for (const { name: extraFolder, folderPath } of pluginDirs) {
       const folderEntries = await fs.readdir(folderPath, { withFileTypes: true }).catch(() => null)
       if (!folderEntries) continue
@@ -533,7 +538,8 @@ export async function discoverExternalAssets(
           found.set(id, { dto, harness })
           continue
         }
-        visible.push(e)
+        // Anything else in a shared folder is a skill, which is listed above.
+        if (!sharesSkillsFolder || folderPath !== harness.skillsPath) visible.push(e)
       }
       if (visible.length === 0) continue
 

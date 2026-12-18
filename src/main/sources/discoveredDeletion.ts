@@ -63,7 +63,9 @@ export function deletionPaths(scan: Pick<ScanResult, 'centralRoot' | 'harnesses'
     resourcePaths(harness).map(([kind, target]) => ({ harness, kind, target })))
   return async (harness: HarnessStatus, kind: DiscoveredAssetKind, source: string): Promise<boolean> => {
     const targets = [scan.centralRoot, ...paths
-      .filter(other => other.harness !== harness || other.kind !== kind)
+      .filter(other => other.harness !== harness || other.kind !== kind &&
+        // Claude Code keeps skills and plugins as separate folders inside one parent.
+        !(harness.pluginsPath === harness.skillsPath && [kind, other.kind].every(k => k === 'skill' || k === 'plugin')))
       .map(other => other.target)]
     for (const target of targets) {
       let real = resolved.get(target)
