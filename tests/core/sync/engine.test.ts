@@ -67,9 +67,10 @@ it('keeps only expected incompatibilities out of sync preview and apply', async 
     { harnessId: 'test-opencode', assetId: 'events', status: 'unsupported', reason: 'Unsupported MCP transport for opencode-mcp-json' }
   ])
 
-  const skill = path.join(root, 'skills', 'local.md')
-  const local = path.join(home, 'no-loader', 'skills', 'local.md')
+  const skill = path.join(root, 'skills', 'local', 'SKILL.md')
+  const local = path.join(home, 'no-loader', 'skills', 'local', 'SKILL.md')
   await fs.mkdir(path.dirname(local), { recursive: true })
+  await fs.mkdir(path.dirname(skill), { recursive: true })
   await fs.writeFile(local, 'local')
   await fs.writeFile(skill, 'central')
   await registry({ events: sse, invalid: { transport: 'sse' } })
@@ -77,11 +78,11 @@ it('keeps only expected incompatibilities out of sync preview and apply', async 
   expect(mixed.items).toHaveLength(3)
   expect(mixed.items).toEqual(expect.arrayContaining([
     expect.objectContaining({ action: 'skip', assetId: 'invalid', reason: 'Invalid MCP URL' }),
-    expect.objectContaining({ action: 'conflict', assetId: 'local.md' }),
-    expect.objectContaining({ action: 'create', assetId: 'local.md' })
+    expect.objectContaining({ action: 'conflict', assetId: 'local' }),
+    expect.objectContaining({ action: 'create', assetId: 'local' })
   ]))
   expect(await runApplySync(settings, mixed.planId)).toMatchObject({
-    applied: 1, conflicts: [{ assetId: 'local.md' }], errors: [],
+    applied: 1, conflicts: [{ assetId: 'local' }], errors: [],
     warnings: ['Test OpenCode — invalid — Invalid MCP URL']
   })
 })

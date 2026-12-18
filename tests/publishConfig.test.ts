@@ -73,7 +73,7 @@ it('publishes literal filenames alongside an ignored enabled skill and retries s
   await fs.writeFile(path.join(root, file), 'local')
   const manifest = await exportConfig(settings())
   expect(manifest.skillRepos[0].enabledSkills[0].skillName).toBe('dev')
-  expect(await fs.readFile(path.join(root, '.gitignore'), 'utf8')).toContain('skills/dev/')
+  expect((await fs.readFile(path.join(root, '.gitignore'), 'utf8')).split('\n')).toContain('skills/dev')
   expect(await publish()).toMatchObject({ ok: true })
   expect((await origin('ls-tree', '-r', '--name-only', 'test-config', 'skills')).split('\n')).toEqual([file])
 

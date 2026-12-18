@@ -1,3 +1,4 @@
+import fsSync from 'node:fs'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -9,6 +10,25 @@ import { ensureCentralRoot } from '../../src/main/sources/localAssets'
 import type { AppSettings } from '../../src/shared/ipc'
 
 const tempDirs: string[] = []
+
+function supportsFileSymlinks(): boolean {
+  if (process.platform !== 'win32') return true
+  const dir = fsSync.mkdtempSync(path.join(os.tmpdir(), 'hca-symlink-probe-'))
+  try {
+    const target = path.join(dir, 'target.md')
+    fsSync.writeFileSync(target, 'probe')
+    fsSync.symlinkSync(target, path.join(dir, 'link.md'), 'file')
+    return true
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'EPERM' || code === 'EACCES') return false
+    throw error
+  } finally {
+    fsSync.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const canSymlinkFiles = supportsFileSymlinks()
 
 async function makeTempDir(): Promise<string> {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'hca-agents-sync-test-')))
@@ -83,7 +103,7 @@ describe('central agent sync and disable removal', () => {
     expect(stillExists).toBe(false)
   })
 
-  it('recognizes central links and removes only links to disabled agents in reviewed sync', async () => {
+  it.runIf(canSymlinkFiles)('recognizes central links and removes only links to disabled agents in reviewed sync', async () => {
     const home = await makeTempDir()
     const centralRoot = path.join(home, '.agents')
     const config = path.join(home, '.config', 'opencode')

@@ -256,14 +256,15 @@ function buildManagedGitignoreBlock(manifest: ConfigSourcesManifest | null): str
   if (manifest) {
     for (const repo of manifest.skillRepos) {
       for (const skill of repo.enabledSkills) {
-        dynamicLines.add(`skills/${skill.skillName}/`)
-        dynamicLines.add(`.disabled/skills/${skill.skillName}/`)
+        // Omit trailing slashes so Git ignores both POSIX symlinks and Windows directory junctions.
+        dynamicLines.add(`skills/${skill.skillName}`)
+        dynamicLines.add(`.disabled/skills/${skill.skillName}`)
       }
     }
     for (const repo of manifest.pluginRepos) {
       for (const plugin of repo.enabledPlugins) {
-        dynamicLines.add(`plugins/${plugin.pluginName}/`)
-        dynamicLines.add(`.disabled/plugins/${plugin.pluginName}/`)
+        dynamicLines.add(`plugins/${plugin.pluginName}`)
+        dynamicLines.add(`.disabled/plugins/${plugin.pluginName}`)
       }
     }
   }

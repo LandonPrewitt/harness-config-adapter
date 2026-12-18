@@ -53,11 +53,12 @@ describe('deleting a discovered harness asset', () => {
     const standaloneInstruction = path.join(harness.configRootPath!, 'instructions', 'personal.md')
     const plugin = path.join(harness.configRootPath!, 'plugins', 'local-plugin.ts')
     const sibling = path.join(harness.configRootPath!, 'plugins', 'sibling.ts')
-    const target = path.join(root, 'elsewhere.txt')
+    const target = path.join(root, 'elsewhere')
+    const targetFile = path.join(target, 'outside.txt')
     await write(path.join(skill, 'SKILL.md'))
     await write(path.join(skill, 'notes.txt'))
-    await write(target, 'outside')
-    await fs.symlink(target, path.join(skill, 'external-link'), 'file')
+    await write(targetFile, 'outside')
+    await fs.symlink(target, path.join(skill, 'external-link'), process.platform === 'win32' ? 'junction' : 'dir')
     for (const file of [agent, standaloneInstruction, harness.instructionsPath!, plugin, sibling]) {
       await write(file)
     }
@@ -71,9 +72,13 @@ describe('deleting a discovered harness asset', () => {
       const { backupPath } = await deleteDiscoveredAsset(scan, asset.id, asset.deletionToken!)
       await expect(fs.lstat(source)).rejects.toMatchObject({ code: 'ENOENT' })
       expect(await fs.readFile(source === skill ? path.join(backupPath, 'notes.txt') : backupPath, 'utf8')).toBe('# Local\n')
-      if (source === skill) expect(await fs.readlink(path.join(backupPath, 'external-link'))).toBe(target)
+      if (source === skill) {
+        const link = path.join(backupPath, 'external-link')
+        expect((await fs.lstat(link)).isSymbolicLink()).toBe(true)
+        expect(await fs.realpath(link)).toBe(target)
+      }
     }
-    expect(await fs.readFile(target, 'utf8')).toBe('outside')
+    expect(await fs.readFile(targetFile, 'utf8')).toBe('outside')
     expect((await discoverExternalAssets(scan)).map(asset => asset.sourcePath)).toEqual([sibling])
   })
 
@@ -128,31 +133,35 @@ describe('deleting a discovered harness asset', () => {
   it('refuses built-in, read-only, managed, linked, shared and aggregate sources', async () => {
     const readOnly = path.join(harness.skillsPath, 'readonly.md')
     const copied = path.join(harness.skillsPath, 'managed.md')
-    const external = path.join(root, 'external.md')
+    const external = path.join(root, 'external-skill')
     const pluginRegistry = path.join(harness.configRootPath!, 'plugins', 'installed_plugins.json')
     await write(readOnly)
     await fs.chmod(readOnly, 0o400)
-    await write(path.join(harness.skillsPath, 'bundled', 'item', 'SKILL.md'))
-    await write(copied)
-    await write(external)
-    await fs.symlink(external, path.join(harness.skillsPath, 'linked.md'), 'file')
-    await write(pluginRegistry, '{}')
-    await write(harness.instructionsPath!, '# Personal\n<!-- BEGIN: harness-config-adapter managed instructions -->\ntext\n<!-- END: harness-config-adapter managed instructions -->\n')
-    await write(harness.mcpConfigPath!, config)
-    await write(path.join(scan.centralRoot, '.adapter-state.json'), JSON.stringify({
-      version: 1, entries: { [digest([harness.id, 'skill', 'managed.md', copied])]: { managed: 'old fingerprint' } }
-    }))
-    scan.harnesses.push({
-      ...harness, id: 'other', detected: false, enabled: false,
-      skillsPath: path.join(root, 'other', 'skills'), instructionsPath: undefined
-    })
-    const items = await discoverExternalAssets(scan)
-    expect(items.map(item => item.assetId)).toEqual(expect.arrayContaining([
-      'readonly.md', 'managed.md', 'linked.md', 'item', 'plugins', 'selected', 'opencode-agents.md'
-    ]))
-    expect(items.every(item => !item.deletionToken)).toBe(true)
-    for (const item of items) {
-      await expect(deleteDiscoveredAsset(scan, item.id, 'forged')).rejects.toThrow(/no longer available/)
+    try {
+      await write(path.join(harness.skillsPath, 'bundled', 'item', 'SKILL.md'))
+      await write(copied)
+      await write(path.join(external, 'SKILL.md'))
+      await fs.symlink(external, path.join(harness.skillsPath, 'linked-skill'), process.platform === 'win32' ? 'junction' : 'dir')
+      await write(pluginRegistry, '{}')
+      await write(harness.instructionsPath!, '# Personal\n<!-- BEGIN: harness-config-adapter managed instructions -->\ntext\n<!-- END: harness-config-adapter managed instructions -->\n')
+      await write(harness.mcpConfigPath!, config)
+      await write(path.join(scan.centralRoot, '.adapter-state.json'), JSON.stringify({
+        version: 1, entries: { [digest([harness.id, 'skill', 'managed.md', copied])]: { managed: 'old fingerprint' } }
+      }))
+      scan.harnesses.push({
+        ...harness, id: 'other', detected: false, enabled: false,
+        skillsPath: path.join(root, 'other', 'skills'), instructionsPath: undefined
+      })
+      const items = await discoverExternalAssets(scan)
+      expect(items.map(item => item.assetId)).toEqual(expect.arrayContaining([
+        'readonly.md', 'managed.md', 'linked-skill', 'item', 'plugins', 'selected', 'opencode-agents.md'
+      ]))
+      expect(items.every(item => !item.deletionToken)).toBe(true)
+      for (const item of items) {
+        await expect(deleteDiscoveredAsset(scan, item.id, 'forged')).rejects.toThrow(/no longer available/)
+      }
+    } finally {
+      await fs.chmod(readOnly, 0o600).catch(() => {})
     }
   })
 
