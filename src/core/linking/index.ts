@@ -206,7 +206,8 @@ export async function resolveSkill(
   target: string,
   backupPath: string,
   action: 'adopt' | 'backup-and-replace',
-  copyMode = false
+  copyMode = false,
+  expected?: string
 ): Promise<Result> {
   const local = await entry(target)
   if (!local) throw new Error(`Missing local skill: ${target}`)
@@ -214,5 +215,5 @@ export async function resolveSkill(
   if (action === 'adopt' && local.isSymbolicLink()) {
     throw new Error('Adopt the original skill instead of a symbolic link.')
   }
-  return replace(source, target, backupPath, action === 'adopt', undefined, copyMode)
+  return replace(source, target, backupPath, action === 'adopt', expected, copyMode)
 }

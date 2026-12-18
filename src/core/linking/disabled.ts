@@ -84,7 +84,8 @@ export async function removeManagedEntry(
   await move(target, saved)
   try {
     if (await fingerprint(saved) !== managed) throw new Error('Skill changed during removal.')
-    await fs.rm(saved, { recursive: true, force: true })
+    if (managed.startsWith('link:')) await fs.unlink(saved)
+    else await fs.rm(saved, { recursive: true, force: true })
   } catch (failure) {
     try {
       await move(saved, target)

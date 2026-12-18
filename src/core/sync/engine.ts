@@ -13,6 +13,8 @@ import { commitBlock } from './instructions'
 import { commitMcp } from './mcp'
 import { removeLegacyOpenCodeRegistration } from './opencodeConfig'
 import { commitOpenCodePluginLink, commitPlugin } from './plugins'
+import { deletionPaths } from '../../main/sources/discoveredDeletion'
+import { inspectDisabledAgentRemoval } from './agents'
 
 // The desktop app has one active preview. Never accept a path or plan body from IPC.
 let preview: { id: string; settings: string; signatures: Map<string, string> } | undefined
@@ -66,10 +68,11 @@ export function runPlanSync(settings: AppSettings): Promise<SyncPlanPreview> {
   })
 }
 
-async function commit(root: string, row: Work, managed?: string,
+async function commit(scan: ScanResult, row: Work, managed?: string,
   resolution?: { backup: string; action: 'adopt' | 'backup-and-replace' }
 ): Promise<{ fingerprint: string; warning?: string }> {
   const { item, block, entry, harness, fingerprint } = row
+  const root = scan.centralRoot
   if (block) {
     if (resolution?.action === 'adopt') throw new Error('Edit individual instruction modules to adopt local text.')
     return commitBlock(root, item.targetPath, block, resolution?.backup)
@@ -107,6 +110,14 @@ async function commit(root: string, row: Work, managed?: string,
   }
   if (item.kind !== 'skill' && item.kind !== 'agent') throw new Error('Unsupported sync operation')
   const copyMode = item.kind === 'skill' && Boolean(harness.copySkills)
+  if (item.kind === 'agent' && item.action === 'remove') {
+    const removal = await inspectDisabledAgentRemoval(root, harness, item.targetPath, managed, deletionPaths(scan))
+    if (removal?.action !== 'remove' || removal.fingerprint !== fingerprint) {
+      throw new Error('Agent or its directory changed. Preview again.')
+    }
+    await removeDisabled(root, item.assetId, item.targetPath, fingerprint, 'agents')
+    return { fingerprint: 'missing' }
+  }
   if (item.action === 'remove' && managed) {
     if (row.bundledPluginRemoval) {
       const directory = await fs.realpath(path.dirname(item.targetPath))
@@ -119,7 +130,7 @@ async function commit(root: string, row: Work, managed?: string,
       item.assetId,
       item.targetPath,
       managed,
-      item.kind === 'agent' ? 'agents' : 'skills',
+      'skills',
       copyMode
     )
     return { fingerprint: 'missing' }
@@ -162,7 +173,7 @@ export function runApplySync(settings: AppSettings, planId: string): Promise<Syn
         continue
       }
       try {
-        const saved = await commit(settings.centralRoot, row, state.entries[id]?.managed)
+        const saved = await commit(scan, row, state.entries[id]?.managed)
         if (saved.warning) result.warnings.push(saved.warning)
         if (item.action === 'remove') delete state.entries[id]
         else state.entries[id] = { managed: saved.fingerprint }
@@ -182,7 +193,7 @@ export function runResolveConflict(
 ): Promise<{ ok: boolean; message: string; backupPath?: string }> {
   return serialized(async () => {
     const expected = conflicts.get(conflictId)
-    const { state, work } = await inspect(settings, { includeRepos: false })
+    const { state, work, scan } = await inspect(settings, { includeRepos: false })
     const row = work.get(conflictId)
     if (!row || row.item.action !== 'conflict' || row.signature !== expected) {
       throw new Error('Conflict changed or expired. Scan again.')
@@ -200,7 +211,7 @@ export function runResolveConflict(
       const folder = harness.id.replace(/[^a-zA-Z0-9_-]/g, '_')
       backupPath = path.join(settings.centralRoot, '.backups', stamp, folder,
         entry ? path.basename(action === 'adopt' ? item.sourcePath! : item.targetPath) : item.assetId)
-      const saved = await commit(settings.centralRoot, row, undefined, { backup: backupPath, action })
+      const saved = await commit(scan, row, undefined, { backup: backupPath, action })
       if (saved.fingerprint === 'missing') delete state.entries[conflictId]
       else state.entries[conflictId] = { managed: saved.fingerprint }
       message = action === 'adopt' ? 'Adopted the local version.' : 'Backed up and replaced the local version.'

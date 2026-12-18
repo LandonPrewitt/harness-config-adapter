@@ -57,7 +57,7 @@ function resourcePaths(harness: HarnessStatus): Array<[DiscoveredAssetKind, stri
   return paths
 }
 
-export function deletionPaths(scan: ScanResult) {
+export function deletionPaths(scan: Pick<ScanResult, 'centralRoot' | 'harnesses'>) {
   const resolved = new Map<string, Promise<string>>()
   const paths = scan.harnesses.flatMap(harness =>
     resourcePaths(harness).map(([kind, target]) => ({ harness, kind, target })))
@@ -77,15 +77,12 @@ export function deletionPaths(scan: ScanResult) {
   }
 }
 
-export async function deletionSnapshot(
-  scan: ScanResult,
-  dto: DiscoveredHarnessAsset,
-  entries: Awaited<ReturnType<typeof openState>>['entries'],
-  isUnshared = deletionPaths(scan)
-): Promise<{ token: string; raw?: string } | undefined> {
-  const harness = scan.harnesses.find(h => h.id === dto.harnessId)
-  if (!harness || !(harness.detected || harness.enabled) || dto.isBuiltIn || dto.isSymlink) return
-  const { kind, assetId, sourcePath: source } = dto
+export async function isSafeHarnessAssetPath(
+  harness: HarnessStatus,
+  kind: DiscoveredAssetKind,
+  source: string,
+  isUnshared: ReturnType<typeof deletionPaths>
+) {
   if (!path.isAbsolute(source) || path.normalize(source) !== source) return
   const parent = path.dirname(source)
   const harnessParent = path.dirname(harness.skillsPath)
@@ -108,7 +105,20 @@ export async function deletionSnapshot(
 
   // Compare both declared and resolved locations; never mutate through a redirected parent.
   if (!exactPath(parent, await fs.realpath(parent))) return
-  if (!(await isUnshared(harness, kind, source))) return
+  return isUnshared(harness, kind, source)
+}
+
+export async function deletionSnapshot(
+  scan: ScanResult,
+  dto: DiscoveredHarnessAsset,
+  entries: Awaited<ReturnType<typeof openState>>['entries'],
+  isUnshared = deletionPaths(scan)
+): Promise<{ token: string; raw?: string } | undefined> {
+  const harness = scan.harnesses.find(h => h.id === dto.harnessId)
+  if (!harness || !(harness.detected || harness.enabled) || dto.isBuiltIn || dto.isSymlink) return
+  const { kind, assetId, sourcePath: source } = dto
+  if (!(await isSafeHarnessAssetPath(harness, kind, source, isUnshared))) return
+  const parent = path.dirname(source)
 
   const ownerId = kind === 'instruction'
     ? digest([kind, source])

@@ -1,21 +1,24 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { BUILT_IN_HARNESSES, runApplySync, runPlanSync } from '../../src/core'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BUILT_IN_HARNESSES, runApplySync, runPlanSync, runScan } from '../../src/core'
 import { createAgent, setAgentEnabled } from '../../src/main/sources/agentsStore'
+import { deleteDiscoveredAsset, discoverExternalAssets, replaceDuplicateAsset } from '../../src/main/sources/discoveredAssets'
 import { ensureCentralRoot } from '../../src/main/sources/localAssets'
 import type { AppSettings } from '../../src/shared/ipc'
 
 const tempDirs: string[] = []
 
 async function makeTempDir(): Promise<string> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hca-agents-sync-test-'))
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'hca-agents-sync-test-')))
   tempDirs.push(dir)
   return dir
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!
     await fs.rm(dir, { recursive: true, force: true })
@@ -25,6 +28,7 @@ afterEach(async () => {
 describe('central agent sync and disable removal', () => {
   it('syncs central agents/*.md to custom harness agentsPath and removes them when disabled', async () => {
     const tmp = await makeTempDir()
+    vi.spyOn(os, 'homedir').mockReturnValue(tmp)
     const centralRoot = path.join(tmp, '.agents')
     const harnessSkills = path.join(tmp, 'harness', 'skills')
     const harnessAgents = path.join(tmp, 'harness', 'agents')
@@ -77,5 +81,95 @@ describe('central agent sync and disable removal', () => {
     expect(apply2.errors).toEqual([])
     const stillExists = await fs.lstat(targetAgent).then(() => true, () => false)
     expect(stillExists).toBe(false)
+  })
+
+  it('recognizes central links and removes only links to disabled agents in reviewed sync', async () => {
+    const home = await makeTempDir()
+    const centralRoot = path.join(home, '.agents')
+    const config = path.join(home, '.config', 'opencode')
+    const agents = path.join(config, 'agents')
+    vi.spyOn(os, 'homedir').mockReturnValue(home)
+    vi.stubEnv('OPENCODE_CONFIG_DIR', config)
+    await ensureCentralRoot(centralRoot)
+    await fs.mkdir(agents, { recursive: true })
+
+    const active = path.join(centralRoot, 'agents')
+    const disabled = path.join(centralRoot, '.disabled', 'agents')
+    for (const name of ['working', 'superpowers', 'explicitly-disabled', 'copy', 'unrelated']) {
+      await fs.writeFile(path.join(active, `${name}.md`), `Central ${name}`)
+    }
+    const working = path.join(agents, 'working.md')
+    const dangling = path.join(agents, 'superpowers.md')
+    const disabledLink = path.join(agents, 'explicitly-disabled.md')
+    const localCopy = path.join(agents, 'copy.md')
+    const unrelated = path.join(agents, 'unrelated.md')
+    await fs.symlink(path.relative(agents, path.join(active, 'working.md')), working, 'file')
+    await fs.writeFile(dangling, 'Former local duplicate')
+    await fs.symlink(path.relative(agents, path.join(disabled, 'explicitly-disabled.md')), disabledLink, 'file')
+    await fs.writeFile(localCopy, 'Local copy')
+    const unrelatedTarget = path.join(disabled, 'copy.md')
+    await fs.symlink(unrelatedTarget, unrelated, 'file')
+
+    const settings: AppSettings = {
+      centralRoot,
+      isCustomCentralRoot: true,
+      onboardingCompleted: true,
+      enabledHarnesses: { ...Object.fromEntries(BUILT_IN_HARNESSES.map(h => [h.id, false])), opencode: true },
+      customHarnesses: []
+    }
+    const discoverAgents = async () => (await discoverExternalAssets(await runScan(settings)))
+      .filter(item => item.harnessId === 'opencode' && item.kind === 'agent')
+    const cached = (await discoverAgents()).find(item => item.assetId === 'superpowers.md')!
+    expect(cached.canReplace).toBe(true)
+    await fs.unlink(dangling)
+    await fs.symlink(path.join(active, 'superpowers.md'), dangling, 'file')
+    await expect(replaceDuplicateAsset(settings, cached.id)).rejects.toThrow('can no longer be replaced safely')
+    expect((await fs.lstat(dangling)).isSymbolicLink()).toBe(true)
+
+    for (const name of ['superpowers', 'explicitly-disabled', 'copy', 'unrelated']) {
+      await setAgentEnabled(centralRoot, `${name}.md`, false)
+    }
+    await expect(fs.realpath(dangling)).rejects.toMatchObject({ code: 'ENOENT' })
+    const discovered = await discoverAgents()
+    expect(discovered.map(item => item.assetId)).toEqual(['copy.md', 'unrelated.md'])
+    const copy = discovered.find(item => item.assetId === 'copy.md')!
+    expect(copy).toMatchObject({ alreadyInCentral: true, canReplace: false, deletionToken: expect.any(String) })
+
+    const shared = await runPlanSync({
+      ...settings,
+      customHarnesses: [{ id: 'shared', name: 'Shared', skillsPath: path.join(home, 'shared', 'skills'), agentsPath: agents }],
+      enabledHarnesses: { ...settings.enabledHarnesses, shared: false }
+    })
+    expect(shared.items.some(item => item.kind === 'agent' && item.action === 'remove')).toBe(false)
+
+    const reviewed = await runPlanSync(settings)
+    const movedAgents = path.join(config, 'moved-agents')
+    await fs.rename(agents, movedAgents)
+    await fs.symlink(movedAgents, agents, process.platform === 'win32' ? 'junction' : 'dir')
+    const rejected = await runApplySync(settings, reviewed.planId)
+    expect(rejected.errors.map(error => error.itemId)).toContain(reviewed.items.find(item => item.targetPath === dangling)?.id)
+    expect((await fs.lstat(dangling)).isSymbolicLink()).toBe(true)
+    await fs.unlink(agents)
+    await fs.rename(movedAgents, agents)
+
+    const plan = await runPlanSync(settings)
+    const agentItems = plan.items.filter(item => item.kind === 'agent')
+    expect(agentItems.map(item => [item.assetId, item.action]).sort()).toEqual([
+      ['explicitly-disabled.md', 'remove'], ['superpowers.md', 'remove'], ['working.md', 'unchanged']
+    ])
+    expect((await runApplySync(settings, plan.planId)).errors).toEqual([])
+    await expect(fs.lstat(dangling)).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(fs.lstat(disabledLink)).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(fs.readFile(path.join(disabled, 'superpowers.md'), 'utf8')).resolves.toBe('Central superpowers')
+    await expect(fs.readFile(path.join(disabled, 'explicitly-disabled.md'), 'utf8')).resolves.toBe('Central explicitly-disabled')
+    await expect(fs.readFile(working, 'utf8')).resolves.toBe('Central working')
+    expect((await fs.lstat(working)).isSymbolicLink()).toBe(true)
+    await expect(fs.readlink(unrelated)).resolves.toBe(unrelatedTarget)
+    await expect(fs.readFile(localCopy, 'utf8')).resolves.toBe('Local copy')
+
+    const refreshedCopy = (await discoverAgents()).find(item => item.assetId === 'copy.md')!
+    const deleted = await deleteDiscoveredAsset(await runScan(settings), refreshedCopy.id, refreshedCopy.deletionToken!)
+    await expect(fs.readFile(deleted.backupPath, 'utf8')).resolves.toBe('Local copy')
+    await expect(fs.readFile(path.join(disabled, 'copy.md'), 'utf8')).resolves.toBe('Central copy')
   })
 })

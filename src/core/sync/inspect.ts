@@ -6,6 +6,7 @@ import type {
 import { ensureCentralRoot, listCentralSkills } from '../../main/sources/localAssets'
 import { listRepositories } from '../../main/sources/gitSources'
 import { listCentralPlugins, listPluginRepos } from '../../main/sources/pluginsStore'
+import { deletionPaths } from '../../main/sources/discoveredDeletion'
 import { detectHarnesses } from '../harnesses/detect'
 import { toNative } from '../harnesses/mcp'
 import { inspectOpenCodeSource } from '../harnesses/opencodePlugin'
@@ -17,6 +18,7 @@ import { digest, openState } from '../state/store'
 import { current, readConfig, readRegistry } from './mcp'
 import { inspectLegacyOpenCodeRegistration } from './opencodeConfig'
 import { inspectOpenCodePluginLink, inspectPlugin, unsupportedOpenCodePlugin } from './plugins'
+import { inspectCentralAgentLink, inspectDisabledAgentRemoval } from './agents'
 
 export interface Work {
   item: SyncPlanItem
@@ -186,6 +188,7 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
 
   const centralSkillNameSet = new Set(skills.map((s) => s.id.toLowerCase()))
   const centralRoot = await fs.realpath(root)
+  const isUnshared = deletionPaths({ centralRoot: root, harnesses })
   const sourceFingerprintCache = new Map<string, Promise<string>>()
   const skillTargetDirectories = await Promise.all(harnesses.map(h =>
     fs.realpath(h.skillsPath).catch((error: NodeJS.ErrnoException) =>
@@ -362,6 +365,12 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
                   return row.record('unchanged', 'Already in the central agents directory.')
                 }
                 try {
+                  const link = await inspectCentralAgentLink(root, target)
+                  if (link) {
+                    return link.pointsToActive
+                      ? row.record('unchanged', 'Already linked to the central agent.', link.fingerprint)
+                      : row.record('skip', 'Linked to the disabled central agent.', link.fingerprint)
+                  }
                   const result = await inspectSkill(
                     agent.filePath,
                     target,
@@ -381,9 +390,8 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
                   disabledAgentList.map(async (name): Promise<[string, Work] | null> => {
                     const target = path.join(h.agentsPath!, name)
                     const row = prepare('agent', name, target)
-                    if (!row.managed) return null
                     try {
-                      const removal = await inspectRemoval(target, row.managed)
+                      const removal = await inspectDisabledAgentRemoval(root, h, target, row.managed, isUnshared)
                       return removal ? row.record(removal.action, removal.reason, removal.fingerprint) : null
                     } catch {
                       return row.record('skip', 'Cannot verify ownership of disabled agent.')

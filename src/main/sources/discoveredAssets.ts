@@ -2,13 +2,15 @@ import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { readServers } from '../../core/formats'
+import { detectHarnesses } from '../../core/harnesses/detect'
 import { fromNative } from '../../core/harnesses/mcp'
 import { fingerprint, linkSkill, resolveSkill } from '../../core/linking'
+import { inspectCentralAgentLink } from '../../core/sync/agents'
 import { digest, openState } from '../../core/state/store'
 import { runResolveConflict } from '../../core'
 import { parseSkillFrontmatter } from './gitSources'
 import { readCanonicalMcps, saveCanonicalMcp } from './localAssets'
-import { deleteDiscoveredSource, deletionPaths, deletionSnapshot, isStandalonePlugin } from './discoveredDeletion'
+import { deleteDiscoveredSource, deletionPaths, deletionSnapshot, isSafeHarnessAssetPath, isStandalonePlugin } from './discoveredDeletion'
 import type {
   AppSettings,
   DiscoveredHarnessAsset,
@@ -200,17 +202,13 @@ export async function discoverExternalAssets(
       if (f.toLowerCase().endsWith('.md')) centralInstructionFiles.add(f.toLowerCase())
     }
   }
-  const centralAgentsReal = await safeRealpath(path.join(scan.centralRoot, 'agents'))
-  const centralAgentFiles = new Set<string>()
-  for (const dir of [
-    path.join(scan.centralRoot, 'agents'),
-    path.join(scan.centralRoot, '.disabled', 'agents')
-  ]) {
-    const files = await fs.readdir(dir).catch(() => [] as string[])
-    for (const f of files) {
-      if (f.toLowerCase().endsWith('.md')) centralAgentFiles.add(f.toLowerCase())
-    }
-  }
+  const [activeAgents, disabledAgents] = await Promise.all(['agents', path.join('.disabled', 'agents')].map(async (dir) => {
+    const files = await fs.readdir(path.join(scan.centralRoot, dir), { withFileTypes: true }).catch(() => [])
+    return files.filter(file => file.isFile()).map(file => file.name)
+  }))
+  const activeAgentFiles = new Set(activeAgents)
+  const centralAgentFiles = new Set([...activeAgents, ...disabledAgents].map(name => name.toLowerCase()))
+  const isUnshared = deletionPaths(scan)
 
   const targetHarnesses = scan.harnesses.filter((h) => h.detected || h.enabled)
 
@@ -460,8 +458,7 @@ export async function discoverExternalAssets(
       if (!stat) continue
       const isSymlink = stat.isSymbolicLink()
       if (isSymlink) {
-        const targetReal = await safeRealpath(fullPath)
-        if (isInsideDir(targetReal, centralAgentsReal)) continue
+        if (await inspectCentralAgentLink(scan.centralRoot, fullPath).catch(() => undefined)) continue
       } else if (!stat.isFile()) {
         continue
       } else {
@@ -490,7 +487,8 @@ export async function discoverExternalAssets(
         alreadyInCentral,
         isSymlink,
         canImport: !isSymlink && !alreadyInCentral,
-        canReplace: alreadyInCentral
+        canReplace: !isSymlink && activeAgentFiles.has(entry.name) &&
+          Boolean(await isSafeHarnessAssetPath(harness, 'agent', fullPath, isUnshared).catch(() => false))
       }
       results.push(dto)
       found.set(id, { dto, harness })
@@ -558,7 +556,6 @@ export async function discoverExternalAssets(
   }
 
   // Annotate built-in status, user-ignored status, and cross-harness duplicates
-  const isUnshared = deletionPaths(scan)
   for (const item of results) {
     const builtIn = detectBuiltInAsset(
       item.harnessId,
@@ -727,14 +724,22 @@ export async function replaceDuplicateAsset(
 
   if (dto.kind === 'agent') {
     const centralAgentPath = path.join(settings.centralRoot, 'agents', dto.assetId)
-    const existsCentral = await fs.lstat(centralAgentPath).then(() => true, () => false)
-    if (!existsCentral) {
-      throw new Error(`Central agent "${dto.assetId}" was not found.`)
+    const harnesses = await detectHarnesses(settings)
+    const currentHarness = harnesses.find(h => h.id === harness.id)
+    const isUnshared = deletionPaths({ centralRoot: settings.centralRoot, harnesses })
+    if (!currentHarness || !(await isSafeHarnessAssetPath(currentHarness, 'agent', dto.sourcePath, isUnshared)) ||
+        !(await fs.lstat(dto.sourcePath)).isFile()) {
+      throw new Error('The local agent changed or can no longer be replaced safely. Rescan and try again.')
+    }
+    const expected = await fingerprint(dto.sourcePath)
+    if (!expected.startsWith('file:')) throw new Error('The local agent changed. Rescan and try again.')
+    if (!(await fs.lstat(centralAgentPath).catch(() => undefined))?.isFile()) {
+      throw new Error(`Central agent "${dto.assetId}" is no longer active. Rescan and try again.`)
     }
     const stamp = new Date().toISOString().replace(/[:.]/g, '-') + '-' + crypto.randomUUID().slice(0, 8)
     const folder = harness.id.replace(/[^a-zA-Z0-9_-]/g, '_')
     const backupPath = path.join(settings.centralRoot, '.backups', stamp, folder, dto.assetId)
-    await resolveSkill(centralAgentPath, dto.sourcePath, backupPath, 'backup-and-replace')
+    await resolveSkill(centralAgentPath, dto.sourcePath, backupPath, 'backup-and-replace', false, expected)
     discoveredCache.delete(discoveredId)
     return {
       ok: true,
