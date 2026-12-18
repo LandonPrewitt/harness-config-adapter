@@ -46,6 +46,25 @@ function hasServerDefinition(file: string, text: string): boolean {
         (ts.isArrowFunction(prop.initializer) || ts.isFunctionExpression(prop.initializer))))
 }
 
+let lastBundle: { fingerprint: string; valid: boolean } | undefined
+
+function hasCompiledSetup(file: string, source: string): boolean {
+  const { statements } = ts.createSourceFile(file, source, ts.ScriptTarget.Latest)
+  const setup = statements.some(s => ts.isFunctionDeclaration(s) && s.name?.text === 'setup' && s.body)
+  if (!setup) return false
+  const defaults = new Set(statements.flatMap(s =>
+    ts.isExportDeclaration(s) && !s.moduleSpecifier && s.exportClause && ts.isNamedExports(s.exportClause)
+      ? s.exportClause.elements.filter(e => e.name.text === 'default').map(e => e.propertyName?.text)
+      : []))
+  return statements.some(s => ts.isVariableStatement(s) && s.declarationList.declarations.some(d => {
+    if (!ts.isIdentifier(d.name) || !defaults.has(d.name.text) || !d.initializer ||
+        !ts.isObjectLiteralExpression(d.initializer)) return false
+    const properties = d.initializer.properties
+    return properties.some(p => ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === 'id') &&
+      properties.some(p => ts.isShorthandPropertyAssignment(p) && p.name.text === 'setup')
+  }))
+}
+
 /** Recognize supported source layouts without importing or executing a repository's code. */
 export async function inspectOpenCodeSource(sourceDir: string): Promise<string | undefined> {
   const directory = await fs.realpath(sourceDir)
@@ -74,12 +93,11 @@ export async function inspectOpenCodeSource(sourceDir: string): Promise<string |
     // The published Context Mode bundle exports a compiled { id, server, setup }
     // object, not a source-level Plugin.define call. Never execute it during scans.
     if (candidate === './opencode/plugin.js' && await contextModeBundle(directory) === directory) {
-      const definition = /var (\w+) = \{ id: PLUGIN_ID, server, setup \};/.exec(source)
-      if (definition && source.includes('async function setup(') &&
-          source.includes(definition[1] + ' as default,')) {
-        return digest([directory, candidate, rawPackage, source])
+      const fingerprint = digest([directory, candidate, rawPackage, source])
+      if (lastBundle?.fingerprint !== fingerprint) {
+        lastBundle = { fingerprint, valid: hasCompiledSetup(file, source) }
       }
-      return undefined
+      return lastBundle.valid ? fingerprint : undefined
     }
     return hasServerDefinition(file, source)
       ? digest([directory, candidate, rawPackage, source])

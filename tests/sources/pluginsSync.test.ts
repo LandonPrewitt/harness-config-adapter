@@ -356,6 +356,65 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
     }
   })
 
+  it('links the packaged Context Mode V2 server, preserves manual registrations and cleans up on disable', async () => {
+    const tmp = await makeTempDir()
+    vi.spyOn(os, 'homedir').mockReturnValue(tmp)
+    const centralRoot = path.join(tmp, 'central')
+    await ensureCentralRoot(centralRoot)
+    const name = 'mksglu-context-mode'
+    const root = path.join(centralRoot, 'plugins', name)
+    const release = path.join(root, 'plugins', 'claude-code')
+    const server = path.join(release, 'opencode', 'plugin.js')
+    await fs.mkdir(path.dirname(server), { recursive: true })
+    await fs.mkdir(path.join(root, 'skills', 'ctx-doctor'), { recursive: true })
+    await fs.writeFile(path.join(root, 'skills', 'ctx-doctor', 'SKILL.md'), '# Doctor')
+    await fs.writeFile(path.join(root, 'package.json'), '{"name":"context-mode"}')
+    const pkg = {
+      name: 'context-mode', repository: { url: 'git+https://github.com/mksglu/context-mode.git' },
+      exports: { './server': './opencode/plugin.js' }
+    }
+    await fs.writeFile(path.join(release, 'package.json'), JSON.stringify(pkg))
+    const source = 'async function setup(ctx) {}\nvar bundled = { id: PLUGIN_ID, server, setup };\nexport { bundled as default, setup };'
+    await fs.writeFile(server, source)
+    const oc = path.join(tmp, 'opencode')
+    const config = path.join(oc, 'opencode.jsonc')
+    const pluginsPath = path.join(oc, 'plugins')
+    const target = path.join(pluginsPath, name)
+    const skillsPath = path.join(oc, 'skills')
+    await fs.mkdir(oc)
+    const settings: AppSettings = {
+      centralRoot, isCustomCentralRoot: true, onboardingCompleted: true,
+      enabledHarnesses: Object.fromEntries(BUILT_IN_HARNESSES.map(h => [h.id, h.id === 'cursor'])),
+      customHarnesses: [{ id: 'test-opencode', name: 'OpenCode', skillsPath, pluginsPath,
+        pluginFormat: 'opencode', mcpConfigPath: config, mcpFormat: 'opencode-mcp-json' }]
+    }
+    async function sync(action: string) {
+      const plan = await runPlanSync(settings)
+      expect(plan.items.find(i => i.harnessId === 'test-opencode' && i.assetId === name)?.action).toBe(action)
+      expect((await runApplySync(settings, plan.planId)).errors).toEqual([])
+    }
+    const registered = '{ // preserve\n "plugins": ["context-mode@2.2.20"], }'
+    await fs.writeFile(config, registered)
+    await sync('unchanged')
+    expect(await fs.readFile(config, 'utf8')).toBe(registered)
+    await expect(fs.lstat(target)).rejects.toMatchObject({ code: 'ENOENT' })
+    await fs.writeFile(config, '{"plugin":[]}')
+    await sync('create')
+    expect(await fs.realpath(target)).toBe(await fs.realpath(release))
+    expect(await fs.readFile(path.join(target, 'opencode', 'plugin.js'), 'utf8')).toBe(source)
+    expect(await fs.readFile(path.join(skillsPath, 'ctx-doctor', 'SKILL.md'), 'utf8')).toBe('# Doctor')
+    await sync('unchanged')
+    await setCentralPluginEnabled(centralRoot, name, false)
+    await sync('remove')
+    await expect(fs.lstat(target)).rejects.toMatchObject({ code: 'ENOENT' })
+    await setCentralPluginEnabled(centralRoot, name, true)
+    await sync('create')
+    await fs.writeFile(server, '// ' + source.replaceAll('\n', ' '))
+    const scan = await runScan(settings)
+    expect(scan.plugins?.find(p => p.id === name)?.harnessStates?.some(h =>
+      h.harnessId === 'test-opencode' && h.status === 'unsupported')).toBe(true)
+  })
+
   it('links native OpenCode sources and removes only an owned legacy npm entry on reviewed sync', async () => {
     const tmp = await makeTempDir()
     vi.spyOn(os, 'homedir').mockReturnValue(tmp)
