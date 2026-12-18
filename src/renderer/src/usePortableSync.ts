@@ -1,9 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { PortableSyncRequest, PortableSyncState } from '@shared/ipc'
+import type { PortableSyncRequest, PortableSyncState, SyncApplyResult } from '@shared/ipc'
 
 type LocalAction = { action: 'save' } | { action: 'restoreLocal' } | { action: 'clone'; url: string }
 type Request = PortableSyncRequest | LocalAction
 type Feedback = { ok: boolean; message: string }
+
+/**
+ * Whether the "Configuration updated" notice should stay after the harness preview closes.
+ * Reviewing the preview acknowledges it, whether the user applies or dismisses it; only a
+ * failed apply leaves harness changes waiting.
+ */
+export function keepsPreviewNotice(applied?: Pick<SyncApplyResult, 'errors'>): boolean {
+  return !!applied?.errors.length
+}
 
 export function usePortableSync(
   root: string | undefined,

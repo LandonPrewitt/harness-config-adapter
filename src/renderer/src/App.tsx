@@ -33,6 +33,7 @@ import type {
   CustomHarnessDefinition,
   ScanResult,
   SectionGroupsConfig,
+  SyncApplyResult,
   SyncPlanPreview,
   TransferMode
 } from '@shared/ipc'
@@ -55,7 +56,7 @@ import { AgentsView } from './components/AgentsView'
 import { McpsView } from './components/McpsView'
 import { PluginsView } from './components/PluginsView'
 import { ConflictsView } from './components/ConflictsView'
-import { usePortableSync } from './usePortableSync'
+import { keepsPreviewNotice, usePortableSync } from './usePortableSync'
 import { countMissingConfigSources, SettingsView } from './components/SettingsView'
 import type { ViewDensity } from './components/ViewDensityToggle'
 import {
@@ -410,14 +411,18 @@ export default function App(): React.JSX.Element {
     }
   }
 
+  const closeSyncPreview = (applied?: SyncApplyResult): void => {
+    setSyncPlan(null)
+    manualPreviewOpenRef.current = false
+    if (!keepsPreviewNotice(applied)) portable.clearPreview()
+  }
+
   const handleApplySync = async (): Promise<void> => {
     if (!syncPlan) return
     setApplyingSync(true)
     try {
       const result = await window.api.applySync(syncPlan.planId)
-      if (!result.errors.length) portable.clearPreview()
-      setSyncPlan(null)
-      manualPreviewOpenRef.current = false
+      closeSyncPreview(result)
       setSyncWarnings(Array.from(new Set(result.warnings ?? [])))
       await refresh()
       const hasIssues =
@@ -1642,10 +1647,7 @@ export default function App(): React.JSX.Element {
         applying={applyingSync}
         onConfirm={handleApplySync}
         onResolveConflict={handleResolveConflict}
-        onClose={() => {
-          setSyncPlan(null)
-          manualPreviewOpenRef.current = false
-        }}
+        onClose={() => closeSyncPreview()}
       />
 
       {/* Toast */}
