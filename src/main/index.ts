@@ -132,6 +132,8 @@ function createWindow(): void {
 }
 
 function registerIpcHandlers(): void {
+  ipcMain.on('view-density:flush', ({ sender }) => sender.session.flushStorageData())
+
   // Settings & onboarding
   ipcMain.handle('settings:get', async () => loadSettings())
 

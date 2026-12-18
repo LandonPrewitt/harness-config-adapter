@@ -208,6 +208,8 @@ export default function App(): React.JSX.Element {
   const handleDensityChange = useCallback((next: ViewDensity) => {
     setViewDensity(next)
     window.localStorage.setItem('hca:view-density', next)
+    // Chromium batches localStorage writes, which can be lost on a force quit.
+    window.api.flushViewDensity()
   }, [])
   const [forceOnboarding, setForceOnboarding] = useState(false)
   const [updateState, setUpdateState] = useState<AppUpdateState | null>(null)

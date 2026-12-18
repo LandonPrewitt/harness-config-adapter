@@ -13,6 +13,7 @@ import type {
 
 const api: AdapterApi = {
   platform: process.platform,
+  flushViewDensity: () => ipcRenderer.send('view-density:flush'),
 
   getSettings: () => ipcRenderer.invoke('settings:get'),
   updateCentralRoot: (newRoot: string | null) =>

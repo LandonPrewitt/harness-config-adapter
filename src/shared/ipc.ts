@@ -245,6 +245,7 @@ export interface ScanOptions {
 
 export interface AdapterApi {
   platform: NodeJS.Platform
+  flushViewDensity: () => void
 
   // Settings & onboarding
   getSettings: () => Promise<AppSettings>
