@@ -130,9 +130,9 @@ describe('compareMajorMinor', () => {
 
 describe('evaluateHarnessVersion', () => {
   it.each([
-    ['antigravity', '2.41.1', 'app-metadata', 'v2.41.x', 'v1.0 – v1.5', 'newer'],
-    ['opencode', '2.6.3', 'cli', 'v2.6.x', 'v0.1 – v2.5', 'newer'],
-    ['vscode-copilot', '1.148.0', 'app-metadata', 'v1.148.x', 'v1.99 – v1.149', 'supported']
+    ['antigravity', '2.41.1', 'app-metadata', 'v2.41.x', 'v1.0 – v1.6', 'newer'],
+    ['opencode', '2.6.3', 'cli', 'v2.6.x', 'v0.1 – v2.6', 'supported'],
+    ['vscode-copilot', '1.148.0', 'app-metadata', 'v1.148.x', 'v1.99 – v1.151', 'supported']
   ] as const)('lists independent macOS and Windows ranges for %s', (id, version, via, macosRange, windowsRange, windowsStatus) => {
     expect(evaluateHarnessVersion(id, version, via, 'darwin')).toMatchObject({
       installedVersion: version,
@@ -163,6 +163,16 @@ describe('evaluateHarnessVersion', () => {
 
   const evaluateWindows = (id: string, version?: string, via?: 'cli') =>
     evaluateHarnessVersion(id, version, via, 'win32')
+
+  it.each([
+    ['codex-cli', '0.179.0', '0.180.0'],
+    ['antigravity', '1.6.0', '1.7.0'],
+    ['opencode', '2.6.3', '2.7.0'],
+    ['vscode-copilot', '1.151.0', '1.152.0']
+  ])('accepts the current Windows release of %s and warns on the next minor', (id, installed, next) => {
+    expect(evaluateWindows(id, installed).status).toBe('supported')
+    expect(evaluateWindows(id, next).status).toBe('newer')
+  })
 
   it('returns supported for versions within the declared range including active installed versions', () => {
     const claude = evaluateWindows('claude-code', '2.1.349', 'cli')

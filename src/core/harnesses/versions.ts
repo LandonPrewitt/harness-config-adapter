@@ -70,14 +70,14 @@ export const HARNESS_VERSION_SPECS: Record<string, HarnessVersionSpec> = {
   },
   'codex-cli': {
     minVersion: '0.1.0',
-    maxVersion: '0.178.0',
-    displayRange: 'v0.1 – v0.178',
+    maxVersion: '0.179.0',
+    displayRange: 'v0.1 – v0.179',
     cliCandidates: [{ bin: 'codex', args: ['--version'] }]
   },
   antigravity: {
     minVersion: '1.0.0',
-    maxVersion: '1.5.0',
-    displayRange: 'v1.0 – v1.5',
+    maxVersion: '1.6.0',
+    displayRange: 'v1.0 – v1.6',
     macosMajorMinor: '2.41',
     cliCandidates: [
       { bin: 'agy', args: ['--version'] },
@@ -102,8 +102,8 @@ export const HARNESS_VERSION_SPECS: Record<string, HarnessVersionSpec> = {
   },
   opencode: {
     minVersion: '0.1.0',
-    maxVersion: '2.5.0',
-    displayRange: 'v0.1 – v2.5',
+    maxVersion: '2.6.0',
+    displayRange: 'v0.1 – v2.6',
     macosMajorMinor: '2.6',
     cliCandidates: [{ bin: 'opencode', args: ['--version'] }]
   },
@@ -179,8 +179,8 @@ export const HARNESS_VERSION_SPECS: Record<string, HarnessVersionSpec> = {
   },
   'vscode-copilot': {
     minVersion: '1.99.0',
-    maxVersion: '1.149.0',
-    displayRange: 'v1.99 – v1.149',
+    maxVersion: '1.151.0',
+    displayRange: 'v1.99 – v1.151',
     macosMajorMinor: '1.148',
     cliCandidates: [{ bin: 'code', args: ['--version'] }],
     appMetadataPaths: {
