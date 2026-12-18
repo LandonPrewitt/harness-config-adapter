@@ -15,6 +15,11 @@ type EnableState = {
 }
 const emptyState = (): EnableState => ({ paths: new Set(), links: new Map(), mcps: new Map(), json: new Map() })
 
+export function withEnableState(name: string, state?: EnableState): string {
+  const asset = assetPath.exec(name)?.[1]
+  return asset && state?.paths.has(asset) ? disabledPrefix + name : name
+}
+
 function manifestStates(manifest: ConfigSourcesManifest, saved: EnableState, state?: EnableState) {
   const project = (key: string, link: { disabled?: boolean }) => {
     if (typeof link.disabled === 'boolean') saved.links.set(key, link.disabled)
@@ -105,7 +110,7 @@ export async function portableTree(
       const opposite = disabled ? active : saved.paths
       if (opposite.has(asset)) throw new Error('Resolve duplicate enabled and disabled assets before syncing.')
       current.add(asset)
-      name = (state?.paths.has(asset) ? disabledPrefix : '') + enabledPath
+      name = withEnableState(enabledPath, state)
     }
     if ([MANIFEST_FILENAME, 'mcps.json'].includes(name) && mode.startsWith('100') && type === 'blob') {
       const data = JSON.parse(await git(['cat-file', 'blob', blob]))

@@ -204,8 +204,22 @@ async function testLayout() {
       assert.equal(await evaluate(`${files}.closest('[inert]').id`), await evaluate(`${disclosure}.getAttribute('aria-controls')`))
       await evaluate(`${disclosure}.click()`)
       await waitFor(`${disclosure}.getAttribute('aria-expanded') === 'true' && !${files}.closest('[inert]')`)
-      assert.deepEqual(await evaluate(`[...${files}.children].map(file => file.textContent)`), [
-        'skills/removed/SKILL.md', 'asset-groups.json'
+      const categories = `[...${files}.querySelectorAll('section')].map(section => section.getAttribute('aria-label'))`
+      assert.deepEqual(await evaluate(categories), ['Skills', 'Agents', 'Instructions', 'MCP servers', 'Git sources & settings'])
+      const skills = `${files}.querySelector('[aria-label="Skills"]')`
+      const rows = root => `[...${root}.querySelectorAll('li')].map(file => [
+        file.firstElementChild.textContent, file.lastElementChild.textContent,
+        !!file.querySelector('button[aria-label^="Show in file manager"]'), !!file.querySelector('button[aria-label="Copy path"]')
+      ])`
+      assert.deepEqual(await evaluate(rows(skills)), [
+        ['skills/removed/SKILL.md', 'Removed', false, false],
+        ['references/example.md', 'Added', true, true],
+        ['SKILL.md', 'Modified', true, true]
+      ])
+      assert.equal(await evaluate(`${skills}.textContent.includes('skills/tips/')`), true)
+      assert.equal(await evaluate(`new Set([...${skills}.querySelectorAll('li')].map(row => getComputedStyle(row.lastElementChild).color)).size`), 3)
+      assert.deepEqual(await evaluate(rows(`${files}.querySelector('[aria-label="Agents"]')`)), [
+        ['.disabled/agents/help.md', 'Added', true, true]
       ])
       assert.deepEqual(await evaluate(`window.api.getPortableSyncRequests()`), requests)
 
@@ -214,7 +228,7 @@ async function testLayout() {
       await evaluate(`window.api.finishPortableEnableStateSave(true)`)
       await waitFor(`${checked(false)} && !${toggle}.disabled && ${confirmation}.textContent === 'Enable states stay on this device.'`)
       assert.equal(await evaluate(`${confirmation}.getBoundingClientRect().left > ${toggleLabel}.getBoundingClientRect().right`), true)
-      assert.deepEqual(await evaluate(`[...${files}.children].map(file => file.textContent)`), ['skills/removed/SKILL.md'])
+      assert.deepEqual(await evaluate(categories), ['Skills', 'Agents', 'Instructions', 'MCP servers'])
       await evaluate(`${disclosure}.click()`)
       await waitFor(`${disclosure}.getAttribute('aria-expanded') === 'false' && !!${files}.closest('[inert]')`)
 
@@ -240,6 +254,13 @@ async function testLayout() {
       assert.deepEqual(await evaluate(`window.api.getPortableSyncRequests().find(request => request.action === 'push')`), {
         action: 'push', token: 'upload-snapshot'
       })
+      await evaluate(`window.api.showIncomingPortableChanges()`)
+      await evaluate(`[...${card}.querySelectorAll('button')].find(button => button.textContent === 'Check for updates').click()`)
+      await waitFor(`${card}.textContent.includes('Updates available')`)
+      await evaluate(`${disclosure}.click()`)
+      const incoming = `${card}.querySelector('[aria-label="Incoming files"]')`
+      await waitFor(`${incoming}?.querySelector('[aria-label="Plugins"]') && !${incoming}.closest('[inert]')`)
+      assert.deepEqual(await evaluate(rows(incoming)), [['.disabled/plugins/example/index.js', 'Added', false, false]])
       await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('Compatibility Ledger')).click()`)
       await waitFor(`document.querySelector('main table tbody tr')?.offsetWidth > 0`)
     } else {

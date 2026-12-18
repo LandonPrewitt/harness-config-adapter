@@ -4,6 +4,7 @@ import type { PortableSync } from '../usePortableSync'
 import { CheckIcon, GitBranchIcon, RefreshCwIcon, XIcon } from './icons/AnimatedIcons'
 import { AnimatedModal, IconButton } from './ui'
 import { LocationLink } from './ui/LocationLink'
+import { PortableChanges } from './PortableChanges'
 
 type Resolutions = NonNullable<PortableSyncRequest['resolutions']>
 type Props = {
@@ -99,13 +100,14 @@ function ReviewContent({
           state.conflicts.map((file) => {
             const selected = choices[file.path]
             const manual = selected?.content ?? file.local ?? file.remote ?? ''
+            const localPath = state.localChanges.find(change => change.path === file.path)?.localPath
             return (
               <fieldset
                 key={file.path}
                 className="min-w-0 space-y-3 rounded-lg border border-slate-700 p-3"
               >
                 <legend className="max-w-full break-all px-2 font-mono text-indigo-200">
-                  {file.local === null ? file.path : <LocationLink path={file.path} basePath={root} wrap />}
+                  {file.local !== null && localPath ? <LocationLink path={localPath} basePath={root} displayPath={file.path} wrap /> : file.path}
                 </legend>
                 <div className="grid grid-cols-2 gap-3">
                   {(['local', 'remote'] as const).map((side) => (
@@ -168,19 +170,15 @@ function ReviewContent({
           })
         ) : (
           <div className="grid grid-cols-2 gap-4">
-            {(['local', 'remote'] as const).map((side) => (
-              <div key={side} className="min-w-0">
+            {([['This device', state.localChanges], ['Remote', state.remoteChanges]] as const).map(([label, changes]) => (
+              <section key={label} aria-label={label} className="min-w-0">
                 <h4 className="mb-2 font-medium text-indigo-200">
-                  {side === 'local' ? 'This device' : 'Remote'} ({state[side].length})
+                  {label} ({changes.length})
                 </h4>
-                <ul className="space-y-1.5 font-mono">
-                  {state[side].map((path) => (
-                    <li className="break-all" key={path}>
-                      {side === 'local' ? <LocationLink path={path} basePath={root} wrap /> : path}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+                {changes.length ? <PortableChanges changes={changes} root={root} heading="h5" /> : (
+                  <p className="text-slate-400">No file changes.</p>
+                )}
+              </section>
             ))}
           </div>
         )}

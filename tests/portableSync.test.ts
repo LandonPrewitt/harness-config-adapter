@@ -54,6 +54,32 @@ async function disableAgent(root: string) {
   await fs.rename(path.join(root, 'agents/test.md'), path.join(root, '.disabled/agents/test.md'))
 }
 
+it('previews Git additions, modifications, and removals with their exact paths', async () => {
+  const added = process.platform === 'win32' ? 'agents/sp ace-é.md' : 'agents/\t sp\nace-é .md '
+  expect((await check(a)).localChanges).toContainEqual({
+    path: 'agents/test.md', status: 'added', localPath: 'agents/test.md'
+  })
+  expect((await check(a)).localChanges).toContainEqual({ path: 'sources.json', status: 'added' })
+  await write(a, 'agents/removed.md', 'remove this')
+  await seed()
+  await write(a, added, 'new agent')
+  await write(a, 'agents/test.md', 'updated')
+  await fs.unlink(path.join(a, 'agents/removed.md'))
+
+  const preview = await check(a)
+  expect(preview.localChanges).toEqual([
+    { path: added, status: 'added', localPath: added },
+    { path: 'agents/removed.md', status: 'removed' },
+    { path: 'agents/test.md', status: 'modified', localPath: 'agents/test.md' }
+  ])
+  expect((await check(a, { action: 'push', token: preview.token })).status).toBe('current')
+  const incoming = await check(b)
+  expect(incoming.status).toBe('pull')
+  expect(incoming.remoteChanges).toEqual(preview.localChanges.map(({ path, status }) => ({ path, status })))
+  expect((await check(b, { action: 'pull', token: incoming.token })).status).toBe('current')
+  expect(await read(b, added)).toBe('new agent')
+}, 60000)
+
 it('omits local enable states from a new remote while leaving the local assets as they were', async () => {
   await disableAgent(a)
   await write(a, 'mcps.json', mcp(false))
@@ -72,16 +98,30 @@ it('ignores state-only changes both ways and keeps local state on a download wit
   await disableAgent(a)
   const [server] = await readCanonicalMcps(a)
   await saveCanonicalMcp(a, { ...server, enabled: false })
-  expect(await check(a, undefined, false)).toMatchObject({ status: 'current', local: [], remote: [] })
-  const optedIn = await act(a, 'push', true)
+  expect(await check(a, undefined, false)).toMatchObject({ status: 'current', localChanges: [], remoteChanges: [] })
+  const enabledPreview = await check(a, undefined, true)
+  expect(enabledPreview.localChanges).toEqual([
+    { path: '.disabled/agents/test.md', status: 'added', localPath: '.disabled/agents/test.md' },
+    { path: 'agents/test.md', status: 'removed' },
+    { path: 'mcps.json', status: 'modified', localPath: 'mcps.json' }
+  ])
+  const optedIn = await check(a, { action: 'push', token: enabledPreview.token }, true)
   expect(optedIn.status, optedIn.message).toBe('current')
   const off = await check(b, undefined, false)
-  expect(off).toMatchObject({ status: 'current', local: [], remote: [] })
+  expect(off).toMatchObject({ status: 'current', localChanges: [], remoteChanges: [] })
   expect((await check(b, { action: 'pull', token: off.token }, false)).status).toBe('error')
   expect((await check(b)).status).toBe('pull')
   await write(a, '.disabled/agents/test.md', 'incoming')
   await write(a, 'mcps.json', mcp(false, 'updated'))
+  expect((await check(a, undefined, false)).localChanges).toEqual([
+    { path: 'agents/test.md', status: 'modified', localPath: '.disabled/agents/test.md' },
+    { path: 'mcps.json', status: 'modified', localPath: 'mcps.json' }
+  ])
   expect((await act(a, 'push')).status).toBe('current')
+  expect((await check(b, undefined, false)).remoteChanges).toEqual([
+    { path: 'agents/test.md', status: 'modified' },
+    { path: 'mcps.json', status: 'modified' }
+  ])
   const result = await act(b, 'pull', false)
   expect(result, result.message).toMatchObject({ status: 'current', applied: true })
   expect(await read(b, 'agents/test.md')).toBe('incoming')

@@ -394,12 +394,20 @@ export interface AppUpdateState {
   isPackaged: boolean
 }
 
+export type PortableFileChange = {
+  path: string
+  status: 'added' | 'modified' | 'removed'
+  localPath?: string
+}
+
 export type PortableSyncState = {
   status: 'disconnected' | 'current' | 'push' | 'pull' | 'review' | 'conflict' | 'restore' | 'error'
   message: string
   lastSync: number | null
   local: string[]
   remote: string[]
+  localChanges: PortableFileChange[]
+  remoteChanges: PortableFileChange[]
   conflicts: Array<{ path: string; local: string | null; remote: string | null; editable: boolean }>
   token: string
   applied?: boolean

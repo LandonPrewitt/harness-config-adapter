@@ -21,6 +21,8 @@ function model(status: PortableSyncState['status']): PortableSync {
       message: 'Details',
       local: ['local.json'],
       remote: ['remote.json'],
+      localChanges: [{ path: 'local.json', status: 'modified', localPath: 'local.json' }],
+      remoteChanges: [{ path: 'remote.json', status: 'added' }],
       conflicts: []
     },
     feedback: undefined,
@@ -102,6 +104,10 @@ describe('Portable Config', () => {
     )
     expect(markup).toContain('local.json')
     expect(markup).toContain('remote.json')
+    expect(markup).toContain('Show in file manager /config/local.json')
+    expect(markup).not.toContain('Show in file manager /config/remote.json')
+    expect(markup).toContain('Modified')
+    expect(markup).toContain('Added')
     expect(markup).toContain('Combine changes')
   })
 

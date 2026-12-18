@@ -5,6 +5,7 @@ let portableEnableState = true
 let finishSave
 let rejectHarnessSave
 let uploaded = false
+let incoming = false
 let discoveredAssets = []
 const syncRequests = []
 const openedUrls = []
@@ -80,15 +81,28 @@ contextBridge.exposeInMainWorld('api', {
     missingSkillRepos: [], missingPluginRepos: [], missingSkillLinks: [], missingPluginLinks: []
   }),
   getPortableSyncRequests: () => syncRequests,
+  showIncomingPortableChanges: () => { incoming = true },
   portableSync: async request => {
     syncRequests.push(request)
     if (request.action === 'push') uploaded = true
+    const localChanges = uploaded ? [] : [
+      { path: 'skills/tips/SKILL.md', status: 'modified', localPath: 'skills/tips/SKILL.md' },
+      { path: '.disabled/agents/help.md', status: 'added', localPath: '.disabled/agents/help.md' },
+      { path: 'skills/tips/references/example.md', status: 'added', localPath: 'skills/tips/references/example.md' },
+      { path: 'skills/removed/SKILL.md', status: 'removed' },
+      { path: '.disabled/instructions/team.md', status: 'removed' },
+      { path: 'mcps.json', status: 'modified', localPath: 'mcps.json' },
+      ...(portableEnableState ? [{ path: 'asset-groups.json', status: 'modified' }] : [])
+    ]
+    const remoteChanges = incoming ? [{ path: '.disabled/plugins/example/index.js', status: 'added' }] : []
     return {
-      status: uploaded ? 'current' : 'push',
+      status: incoming ? 'pull' : uploaded ? 'current' : 'push',
       token: 'upload-snapshot',
       lastSync: null,
-      local: uploaded ? [] : ['skills/removed/SKILL.md', ...(portableEnableState ? ['asset-groups.json'] : [])],
-      remote: [],
+      local: localChanges.map(file => file.path),
+      remote: remoteChanges.map(file => file.path),
+      localChanges,
+      remoteChanges,
       conflicts: []
     }
   }

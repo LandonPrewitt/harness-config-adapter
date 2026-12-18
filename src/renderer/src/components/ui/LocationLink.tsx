@@ -3,11 +3,11 @@ import { CopyUrlButton } from './ClipboardButtons'
 import { Tooltip } from './Tooltip'
 
 type LocationProps = (
-  | { path: string; url?: never; basePath?: string }
-  | { url: string; path?: never; basePath?: never }
+  | { path: string; url?: never; basePath?: string; displayPath?: string }
+  | { url: string; path?: never; basePath?: never; displayPath?: never }
 ) & { hideCopy?: boolean; wrap?: boolean }
 
-export function LocationLink({ path, url, basePath, hideCopy, wrap }: LocationProps): React.JSX.Element {
+export function LocationLink({ path, url, basePath, displayPath, hideCopy, wrap }: LocationProps): React.JSX.Element {
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
   const label = url ?? path
@@ -16,6 +16,7 @@ export function LocationLink({ path, url, basePath, hideCopy, wrap }: LocationPr
     ? label === '.' ? basePath : basePath.replace(/[\\/]+$/, '') + separator + label.replaceAll('/', separator)
     : label
   const action = url ? 'Open in browser' : 'Show in file manager'
+  const wrapping = wrap ? (displayPath === undefined ? 'whitespace-normal break-all' : 'whitespace-pre-wrap break-all') : 'truncate'
 
   useEffect(() => {
     if (!failed) return
@@ -51,9 +52,9 @@ export function LocationLink({ path, url, basePath, hideCopy, wrap }: LocationPr
           aria-label={action + ' ' + value}
           aria-busy={pending}
           onClick={() => void open()}
-          className={`min-w-0 cursor-pointer text-left underline-offset-2 transition-colors hover:text-indigo-300 hover:underline focus-visible:text-indigo-300 active:text-indigo-200 ${wrap ? 'whitespace-normal break-all' : 'truncate'}`}
+          className={`min-w-0 cursor-pointer text-left underline-offset-2 transition-colors hover:text-indigo-300 hover:underline focus-visible:text-indigo-300 active:text-indigo-200 ${wrapping}`}
         >
-          {label}
+          {displayPath ?? label}
         </button>
       </Tooltip>
       {pending && <span className="size-3 shrink-0 animate-spin rounded-full border border-indigo-400 border-t-transparent" />}

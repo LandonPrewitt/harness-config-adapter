@@ -105,6 +105,8 @@ export function usePortableSync(
             lastSync: previous?.lastSync ?? null,
             local: [],
             remote: [],
+            localChanges: [],
+            remoteChanges: [],
             conflicts: [],
             token: ''
           }))

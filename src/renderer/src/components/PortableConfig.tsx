@@ -22,6 +22,7 @@ import {
 } from './icons/AnimatedIcons'
 import { Collapsible, CopyUrlButton, FadeSlide, IconButton, PasteUrlButton, RepoUrlLink } from './ui'
 import { LocationLink } from './ui/LocationLink'
+import { PortableChanges } from './PortableChanges'
 import { PortableReview } from './PortableReview'
 
 const actions = {
@@ -100,8 +101,8 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
   const { state, busy, run, feedback } = sync
   const reduceMotion = useReducedMotion()
   const [advanced, setAdvanced] = useState(false)
-  const [uploadPreview, setUploadPreview] = useState(false)
-  const uploadPreviewId = useId()
+  const [showChanges, setShowChanges] = useState(false)
+  const changesId = useId()
   const [connecting, setConnecting] = useState(false)
   const [url, setUrl] = useState('')
   const [review, setReview] = useState<PortableSyncState>()
@@ -111,7 +112,7 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
   const syncsEnableState = nextEnableState ?? enableState
   const enableStateSaved = feedback?.ok && feedback.action === 'enableState'
   const status = state?.status ?? 'current'
-  const uploadPaths = state?.status === 'push' ? state.local : undefined
+  const changes = state?.status === 'push' ? state.localChanges : state?.status === 'pull' ? state.remoteChanges : undefined
   const pick = status === 'disconnected' && repo?.isGitRepo
   const importing = status === 'disconnected' && !pick && connecting
   const [title, label, ActionIcon] = actions[status]
@@ -129,7 +130,7 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
   }, [repo?.remoteUrl])
 
   useEffect(() => {
-    setUploadPreview(false)
+    setShowChanges(false)
   }, [status, root, repo?.remoteUrl])
 
   function closeChange() {
@@ -213,19 +214,19 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {uploadPaths && (
+          {changes && (
             <IconButton
               variant="subtle"
               size="md"
               className="gap-1.5 px-2"
-              aria-expanded={uploadPreview}
-              aria-controls={uploadPreviewId}
-              onClick={() => setUploadPreview(!uploadPreview)}
+              aria-expanded={showChanges}
+              aria-controls={changesId}
+              onClick={() => setShowChanges(!showChanges)}
             >
-              {uploadPreview ? 'Hide changes' : 'View changes'} ({uploadPaths.length})
+              {showChanges ? 'Hide changes' : 'View changes'} ({changes.length})
               <ChevronDownIcon
                 size={14}
-                className={`motion-safe:transition-transform ${uploadPreview ? 'rotate-180' : ''}`}
+                className={`motion-safe:transition-transform ${showChanges ? 'rotate-180' : ''}`}
               />
             </IconButton>
           )}
@@ -244,25 +245,20 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
         </div>
       </div>
 
-      {uploadPaths && (
-        <Collapsible open={uploadPreview}>
-          <div
-            id={uploadPreviewId}
-            inert={!uploadPreview}
+      {changes && (
+        <Collapsible open={showChanges}>
+          <section
+            id={changesId}
+            aria-label={status === 'push' ? 'Files in this upload' : 'Incoming files'}
+            inert={!showChanges}
             className="mt-3 rounded-lg border border-slate-800 bg-[#0b0e14] p-3"
           >
-            {uploadPaths.length ? (
-              <ul aria-label="Files in this upload" className="space-y-1.5 font-mono">
-                {uploadPaths.map((path) => (
-                  <li key={path}>
-                    <LocationLink path={path} basePath={root} wrap />
-                  </li>
-                ))}
-              </ul>
+            {changes.length ? (
+              <PortableChanges changes={changes} root={root} />
             ) : (
-              <p className="text-slate-400">No file changes in this upload.</p>
+              <p className="text-slate-400">{status === 'push' ? 'No file changes in this upload.' : 'No incoming file changes.'}</p>
             )}
-          </div>
+          </section>
         </Collapsible>
       )}
 

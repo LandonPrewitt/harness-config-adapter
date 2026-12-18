@@ -1,14 +1,14 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
-import type { AppSettings, CanonicalMcpEntry, PortableSyncRequest, PortableSyncState } from '../../shared/ipc'
+import type { AppSettings, CanonicalMcpEntry, PortableFileChange, PortableSyncRequest, PortableSyncState } from '../../shared/ipc'
 import { ASSET_GROUPS_FILENAME, serializeAssetGroups } from '../assetGroupsStore'
 import { buildConfigManifest, getConfigRepoStatus, managedGitignore, MANIFEST_FILENAME,
   readConfigManifest, restoreFromManifest } from './configManifest'
 import { runGitCommand } from './gitUpdate'
 import { eligiblePaths, hasCredentials } from './publishConfig'
 import { mergeAssetGroups, parseAssetGroups } from './mergeAssetGroups'
-import { portableTree, workingTreePatch } from './portableEnableState'
+import { portableTree, withEnableState, workingTreePatch } from './portableEnableState'
 
 type Git = (...args: string[]) => Promise<string>
 const files = (raw: string) => raw.split('\0').filter(Boolean)
@@ -17,6 +17,19 @@ const groups = ASSET_GROUPS_FILENAME
 const manifest = MANIFEST_FILENAME
 const stale = 'Configuration changed. Check again before continuing.'
 const privatePath = /(^|\/)(\.env[^/]*|[^/]*\.(key|pem)|\.backups|\.adapter-state\.json|\.sources|\.plugin-sources)(\/|$)/i
+
+async function treeChanges(git: Git, from: string, to: string): Promise<PortableFileChange[]> {
+  if (!from) return files(await git('ls-tree', '-r', '--name-only', '-z', to))
+    .map(path => ({ path, status: 'added' }))
+
+  const fields = files(await git('diff', '--no-renames', '--name-status', '-z', from, to))
+  const changes: PortableFileChange[] = []
+  for (let i = 0; i < fields.length; i += 2) {
+    const code = fields[i]
+    changes.push({ path: fields[i + 1], status: code === 'A' ? 'added' : code === 'D' ? 'removed' : 'modified' })
+  }
+  return changes
+}
 
 class SyncError extends Error {}
 function ensure(value: unknown, message = stale): asserts value {
@@ -100,7 +113,7 @@ async function snapshot(settings: AppSettings, git: Git, index: string, head: st
   }
   const tree = await stage(['write-tree'])
   const dirty = files(await stage(['diff', '--cached', '--name-only', '--no-renames', '-z']))
-  return { tree, workingTree, dirty, generated, originals, staged, restore: status.needsRestore,
+  return { tree, workingTree, dirty, paths: new Set(paths), generated, originals, staged, restore: status.needsRestore,
     fingerprint: digest(enableState, tree, workingTree, staged, old, original, ignore, status.needsRestore) }
 }
 
@@ -210,7 +223,7 @@ export async function exclusive<T>(task: () => Promise<T>, whenBusy: T): Promise
 
 export async function portableSync(load: () => Promise<AppSettings>, request: PortableSyncRequest): Promise<PortableSyncState> {
   const state: PortableSyncState = { status: 'error', message: syncRunning,
-    lastSync: null, local: [], remote: [], conflicts: [], token: '' }
+    lastSync: null, local: [], remote: [], localChanges: [], remoteChanges: [], conflicts: [], token: '' }
   return exclusive(() => runSync(load, request, state), state)
 }
 
@@ -247,9 +260,7 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
     }
     message = 'Could not compare configurations. Check the files and Git history.'
     const base = remote && head ? await git('merge-base', head, remote) : ''
-    const changed = async (from: string, to: string) => files(await (from
-      ? git('diff', '--no-renames', '--name-only', '-z', from, to)
-      : git('ls-tree', '-r', '--name-only', '-z', to)))
+    const changed = (from: string, to: string) => treeChanges(git, from, to)
     const plan = await snapshot(settings, git, index, head)
     const project = (tree: string) => portableTree(root, index + '-merge', tree)
     const projectedBase = enableState ? undefined : await project(base)
@@ -260,9 +271,22 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
     }
     const ahead = projected ? projected.local.tree !== projected.base.tree : head !== base || plan.dirty.length > 0
     const behind = projected ? projected.remote.tree !== projected.base.tree : remote !== base
-    if (ahead) state.local = projected ? await changed(projected.base.tree, projected.local.tree) :
-      [...new Set([...await changed(base, plan.tree), ...plan.dirty])]
-    if (behind) state.remote = await changed(projected ? projected.base.tree : base, projected ? projected.remote.tree : remote)
+    const compareFrom = projected?.base.tree ?? base
+    if (ahead) {
+      state.localChanges = await changed(compareFrom, projected?.local.tree ?? plan.tree)
+      for (const change of state.localChanges) {
+        const name = withEnableState(change.path, projected?.local.state)
+        if (change.status !== 'removed' && plan.paths.has(name) && plan.originals.get(name) !== null) {
+          change.localPath = name
+        }
+      }
+      // Validate staged edits even when they cancel an earlier commit and have no net change to display.
+      state.local = [...new Set([...state.localChanges.map(change => change.path), ...(projected ? [] : plan.dirty)])]
+    }
+    if (behind) {
+      state.remoteChanges = await changed(compareFrom, projected?.remote.tree ?? remote)
+      state.remote = state.remoteChanges.map(change => change.path)
+    }
     state.token = digest(root, branch, origin, head, remote, plan.fingerprint)
     ensure(head || !remote, 'Clone the existing configuration before syncing this empty branch.')
     const status = plan.restore ? 'restore' : ahead ? behind ? 'review' : 'push' : behind ? 'pull' : 'current'
@@ -284,7 +308,7 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
       if (commit) await git('update-ref', 'refs/portable-backups/' + randomUUID(), commit)
     }
     const refresh = () => runSync(load, { action: 'check' }, {
-      ...state, local: [], remote: [], conflicts: [], token: ''
+      ...state, local: [], remote: [], localChanges: [], remoteChanges: [], conflicts: [], token: ''
     })
     const restore = async (useManifestState = enableState) => {
       message = 'Could not restore all sources. Check access and retry.'
@@ -322,8 +346,8 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
       }
       const published = await portableTree(root, index + '-merge', merged, projected.remote.state)
       const applied = await portableTree(root, index + '-merge', merged, projected.local.state)
-      if (behind) await inspectTree(git, remote, await changed(base, remote))
-      if (ahead) await inspectTree(git, published.tree, await changed(remote, published.tree))
+      if (behind) await inspectTree(git, remote, (await changed(base, remote)).map(change => change.path))
+      if (ahead) await inspectTree(git, published.tree, (await changed(remote, published.tree)).map(change => change.path))
       // Parent the upload on the remote only: unpublished local history can contain enable states.
       const target = ahead ? await git('commit-tree', published.tree, ...(remote ? ['-p', remote] : []),
         '-m', 'chore: update portable configuration') : remote
