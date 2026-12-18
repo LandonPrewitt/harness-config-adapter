@@ -408,6 +408,7 @@ export type PortableSyncState = {
   message: string
   lastSync: number | null
   checkedAt?: number
+  hasLocalGitChanges?: boolean
   approvalExpired?: true
   local: string[]
   remote: string[]

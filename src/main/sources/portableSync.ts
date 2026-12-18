@@ -297,10 +297,15 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
       current: 'Configuration is synchronized.'
     }
     const checkedAt = Date.now()
-    if (request.action === 'check') return { ...state, status, message: messages[status], checkedAt }
+    const checked: PortableSyncState = { ...state, status, checkedAt }
+    if (status === 'current') {
+      checked.hasLocalGitChanges = await git('--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal')
+        .then(Boolean).catch(() => undefined)
+    }
+    if (request.action === 'check') return { ...checked, message: messages[status] }
     if (request.token !== state.token || (request.action !== status &&
       !(status === 'review' && request.action === 'resolve'))) {
-      return { ...state, status, checkedAt, approvalExpired: true,
+      return { ...checked, approvalExpired: true,
         message: 'Configuration changed. Review the latest status before continuing.' }
     }
     const verify = async (expected: string) => {

@@ -68,6 +68,23 @@ describe('Portable Config', () => {
     )
   })
 
+  it('explains local Git changes only when the latest completed check is synced', () => {
+    const note = 'Git has local changes outside Portable Config.'
+    const sync = model('current')
+    expect(card(sync)).not.toContain(note)
+    sync.state!.hasLocalGitChanges = false
+    expect(card(sync)).not.toContain(note)
+    sync.state!.hasLocalGitChanges = true
+    const markup = card(sync)
+    expect(markup).toContain('Synced')
+    expect(markup).toContain('Check for updates')
+    expect(markup).toContain(note)
+    expect(card({ ...sync, busy: 'check' })).not.toContain(note)
+    sync.state!.status = 'push'
+    expect(card(sync)).not.toContain(note)
+    expect(card(sync)).toContain('Upload changes')
+  })
+
   it('offers a different directory when cloning here would fail', () => {
     expect(card(model('disconnected'), { isGitRepo: true } as ConfigRepoStatus)).toContain(
       'Choose directory'

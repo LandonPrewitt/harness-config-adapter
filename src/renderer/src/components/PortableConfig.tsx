@@ -197,6 +197,9 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
             {pending ? progress[pending] + '…' : title}
           </div>
           <div className="mt-1 text-[11px] text-slate-400">
+            {!pending && state?.status === 'current' && state.hasLocalGitChanges && (
+              <div>Git has local changes outside Portable Config.</div>
+            )}
             {lastChecked !== undefined && (
               <div>Last checked <time dateTime={new Date(lastChecked).toISOString()}>{new Date(lastChecked).toLocaleString()}</time></div>
             )}

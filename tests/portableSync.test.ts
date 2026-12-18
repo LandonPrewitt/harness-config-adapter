@@ -95,10 +95,16 @@ it('omits local enable states from a new remote while leaving the local assets a
 it('ignores state-only changes both ways and keeps local state on a download with content changes', async () => {
   await write(a, 'mcps.json', mcp(true))
   await seed()
+  expect(await check(a, undefined, false)).toMatchObject({ status: 'current', hasLocalGitChanges: false })
+  await fs.mkdir(path.join(a, '.backups'))
+  await write(a, '.backups/notes', 'local backup')
+  expect(await check(a, undefined, false)).toMatchObject({ status: 'current', hasLocalGitChanges: false })
   await disableAgent(a)
   const [server] = await readCanonicalMcps(a)
   await saveCanonicalMcp(a, { ...server, enabled: false })
-  expect(await check(a, undefined, false)).toMatchObject({ status: 'current', localChanges: [], remoteChanges: [] })
+  expect(await check(a, undefined, false)).toMatchObject({
+    status: 'current', hasLocalGitChanges: true, localChanges: [], remoteChanges: []
+  })
   const enabledPreview = await check(a, undefined, true)
   expect(enabledPreview.localChanges).toEqual([
     { path: '.disabled/agents/test.md', status: 'added', localPath: '.disabled/agents/test.md' },
@@ -113,7 +119,10 @@ it('ignores state-only changes both ways and keeps local state on a download wit
   expect((await check(b)).status).toBe('pull')
   await write(a, '.disabled/agents/test.md', 'incoming')
   await write(a, 'mcps.json', mcp(false, 'updated'))
-  expect((await check(a, undefined, false)).localChanges).toEqual([
+  const contentPreview = await check(a, undefined, false)
+  expect(contentPreview.status).toBe('push')
+  expect(contentPreview).not.toHaveProperty('hasLocalGitChanges')
+  expect(contentPreview.localChanges).toEqual([
     { path: 'agents/test.md', status: 'modified', localPath: '.disabled/agents/test.md' },
     { path: 'mcps.json', status: 'modified', localPath: 'mcps.json' }
   ])
@@ -187,6 +196,8 @@ it('preserves local repository link state and keeps a remote disabled link flag 
   await write(a, 'mcps.json', mcp(true))
   await seed()
   expect((await act(b, 'restore')).status).toBe('current')
+  expect(await git(b, 'status', '--porcelain', '--untracked-files=all')).toContain('?? skills/dev')
+  expect(await check(b, undefined, false)).toMatchObject({ status: 'current', hasLocalGitChanges: true })
   await setSkillEnabled(a, 'dev', false)
   expect(await check(a, undefined, false)).toMatchObject({ status: 'current', local: [] })
   expect((await act(a, 'push')).status).toBe('current')
