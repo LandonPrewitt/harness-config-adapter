@@ -1,0 +1,250 @@
+import React, { useState } from 'react'
+import { AnimatePresence } from 'motion/react'
+import { CheckCircle2, Cloud, TriangleAlert } from 'lucide-react'
+import type { ConfigRepoStatus, PortableSyncState } from '@shared/ipc'
+import type { PortableSync } from '../usePortableSync'
+import {
+  ArchiveRestoreIcon,
+  DownloadIcon,
+  EyeIcon,
+  FolderOpenIcon,
+  GitBranchIcon,
+  LinkIcon,
+  RefreshCwIcon,
+  SaveIcon,
+  SlidersIcon,
+  UploadIcon,
+  XIcon
+} from './icons/AnimatedIcons'
+import { Collapsible, CopyUrlButton, FadeSlide, IconButton, PasteUrlButton, RepoUrlLink } from './ui'
+import { LocationLink } from './ui/LocationLink'
+import { PortableReview } from './PortableReview'
+
+const actions = {
+  disconnected: ['Not connected', 'Connect', LinkIcon],
+  current: ['Synced', 'Check for updates', RefreshCwIcon],
+  push: ['Changes on this device', 'Upload changes', UploadIcon],
+  pull: ['Updates available', 'Get updates', DownloadIcon],
+  restore: ['Missing sources', 'Restore sources', ArchiveRestoreIcon],
+  review: ['Changes on both sides', 'Review changes', GitBranchIcon],
+  conflict: ['Conflicts need attention', 'Resolve conflicts', GitBranchIcon],
+  error: ['Sync failed', 'Retry', RefreshCwIcon]
+} as const
+
+const progress = {
+  check: 'Checking',
+  push: 'Uploading',
+  pull: 'Updating',
+  restore: 'Restoring',
+  review: 'Combining',
+  resolve: 'Resolving',
+  clone: 'Importing',
+  save: 'Saving',
+  restoreLocal: 'Restoring'
+}
+
+interface Props {
+  sync: PortableSync
+  repo: ConfigRepoStatus | null
+  root: string
+  onPickDirectory: () => Promise<void>
+  onPreview: () => Promise<void>
+  planning: boolean
+}
+
+export function PortableConfig({ sync, repo, root, onPickDirectory, onPreview, planning }: Props) {
+  const { state, busy, run, feedback } = sync
+  const [advanced, setAdvanced] = useState(false)
+  const [connecting, setConnecting] = useState(false)
+  const [url, setUrl] = useState('')
+  const [review, setReview] = useState<PortableSyncState>()
+  const status = state?.status ?? 'current'
+  const pick = status === 'disconnected' && repo?.isGitRepo
+  const importing = status === 'disconnected' && !pick && connecting
+  const [title, label, ActionIcon] = actions[status]
+  const Icon = pick ? FolderOpenIcon : importing ? DownloadIcon : ActionIcon
+  const attention = ['conflict', 'error', 'restore', 'review'].includes(status)
+  const StatusIcon = attention ? TriangleAlert : status === 'current' ? CheckCircle2 : Cloud
+  const pending = busy || (!state ? 'check' : null)
+  const locked = !!pending || planning
+
+  async function primary() {
+    if (locked || !state) return
+    if (pick) return onPickDirectory()
+    if (status === 'disconnected') {
+      if (!importing) return setConnecting(true)
+      if (url.trim()) {
+        const result = await run({ action: 'clone', url: url.trim() })
+        if (result && result.status !== 'disconnected') {
+          setConnecting(false)
+          setUrl('')
+        }
+      }
+    } else if (status === 'review' || status === 'conflict') {
+      setReview(state)
+    } else if (status === 'current' || status === 'error') {
+      await run({ action: 'check' })
+    } else {
+      await run({ action: status, token: state.token })
+    }
+  }
+
+  return (
+    <section
+      aria-label="Portable Config"
+      className="rounded-xl border border-slate-800 bg-[#0e121c] p-5 text-xs text-slate-300"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold text-white">Portable Config</h2>
+        <IconButton
+          tooltip="Portable Config options"
+          active={advanced}
+          aria-expanded={advanced}
+          onClick={() => setAdvanced(!advanced)}
+        >
+          <SlidersIcon size={16} />
+        </IconButton>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+        <div role="status">
+          <div
+            className={`flex items-center gap-2 font-medium ${
+              pending
+                ? 'text-slate-300'
+                : attention
+                  ? 'text-amber-300'
+                  : status === 'current'
+                    ? 'text-emerald-300'
+                    : 'text-indigo-300'
+            }`}
+          >
+            {pending ? <Cloud size={16} /> : <StatusIcon size={16} />}
+            {pending ? progress[pending] + '…' : title}
+          </div>
+          <div className="mt-1 text-[11px] text-slate-400">
+            {state?.lastSync != null
+              ? 'Last synced ' + new Date(state.lastSync).toLocaleString()
+              : 'No sync recorded'}
+          </div>
+        </div>
+        <IconButton
+          aria-busy={!!pending}
+          variant="primary"
+          active
+          size="md"
+          className="gap-2 px-3 font-semibold"
+          disabled={locked || (importing && !url.trim())}
+          onClick={() => void primary()}
+        >
+          {pending ? <RefreshCwIcon animate size={16} /> : <Icon size={16} />}
+          {!state ? 'Please wait' : pick ? 'Choose directory' : importing ? 'Import config' : label}
+        </IconButton>
+      </div>
+
+      {repo?.remoteUrl && (
+        <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0b0e14] px-3 py-1.5">
+          <RepoUrlLink url={repo.remoteUrl} className="min-w-0 break-all font-mono text-[11px]" />
+          <CopyUrlButton url={repo.remoteUrl} size="xs" iconSize={14} />
+        </div>
+      )}
+      <AnimatePresence>
+        {importing && (
+          <FadeSlide key="connect" className="mt-3">
+            <div className="flex items-center gap-2">
+              <input
+                autoFocus
+                aria-label="Config repository Git URL"
+                placeholder="Git repository URL"
+                className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-[#0b0e14] p-2 font-mono focus:border-indigo-400 focus:outline-none"
+                value={url}
+                onChange={(event) => setUrl(event.target.value)}
+                disabled={locked}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') void primary()
+                  if (event.key === 'Escape') setConnecting(false)
+                }}
+              />
+              <PasteUrlButton onPaste={setUrl} disabled={locked} />
+              <IconButton disabled={locked} tooltip="Cancel import" onClick={() => setConnecting(false)}>
+                <XIcon size={15} />
+              </IconButton>
+            </div>
+            <p className="mt-2 text-slate-400">
+              Import backs up existing configuration and replaces it with the repository contents.
+            </p>
+          </FadeSlide>
+        )}
+        {!pending && (pick || state?.message) && status !== 'current' && (
+          <FadeSlide key={state?.message} className="mt-2 break-words text-slate-400">
+            {pick
+              ? 'This repository has no remote. Choose another directory to import a repository.'
+              : state?.message}
+          </FadeSlide>
+        )}
+        {feedback && (
+          <FadeSlide key={'feedback-' + feedback.message} className="mt-2 break-words">
+            <span role="status" className={feedback.ok ? 'text-emerald-300' : 'text-rose-300'}>
+              {feedback.message}
+            </span>
+          </FadeSlide>
+        )}
+        {sync.preview && (
+          <FadeSlide
+            key="preview"
+            className="mt-3 flex items-center justify-between gap-2 rounded-lg bg-indigo-500/10 p-2"
+          >
+            <span>Configuration updated on this device.</span>
+            <IconButton
+              disabled={locked}
+              variant="primary"
+              className="gap-1.5"
+              onClick={() => void onPreview()}
+            >
+              {planning ? <RefreshCwIcon animate size={14} /> : <EyeIcon size={14} />} Preview harness
+              changes
+            </IconButton>
+          </FadeSlide>
+        )}
+      </AnimatePresence>
+      <Collapsible open={advanced}>
+        <div
+          inert={!advanced}
+          className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3"
+        >
+          <IconButton
+            variant="subtle"
+            disabled={locked}
+            className="gap-2"
+            onClick={() => void run({ action: 'save' })}
+          >
+            <SaveIcon size={14} /> Save locally
+          </IconButton>
+          <IconButton
+            variant="subtle"
+            disabled={locked || !repo?.hasManifest}
+            className="gap-2"
+            onClick={() => void run({ action: 'restoreLocal' })}
+          >
+            <ArchiveRestoreIcon size={14} /> Restore sources
+          </IconButton>
+          <IconButton
+            tooltip="Change configuration directory"
+            disabled={locked}
+            onClick={() => void onPickDirectory()}
+          >
+            <FolderOpenIcon size={15} />
+          </IconButton>
+          {repo?.branch && <span className="break-all font-mono text-slate-400">{repo.branch}</span>}
+          {repo?.hasManifest && <LocationLink path="sources.json" basePath={root} />}
+        </div>
+      </Collapsible>
+      <PortableReview
+        state={review === state ? review : undefined}
+        root={root}
+        sync={sync}
+        onClose={() => setReview(undefined)}
+        onConflict={setReview}
+      />
+    </section>
+  )
+}

@@ -55,6 +55,7 @@ import { AgentsView } from './components/AgentsView'
 import { McpsView } from './components/McpsView'
 import { PluginsView } from './components/PluginsView'
 import { ConflictsView } from './components/ConflictsView'
+import { usePortableSync } from './usePortableSync'
 import { countMissingConfigSources, SettingsView } from './components/SettingsView'
 import type { ViewDensity } from './components/ViewDensityToggle'
 import {
@@ -268,8 +269,9 @@ export default function App(): React.JSX.Element {
     }, 4000)
   }, [])
 
+  const [configRevision, setConfigRevision] = useState(0)
   const refresh = useCallback(
-    async (options?: { refreshVersions?: boolean }) => {
+    async (options?: { refreshVersions?: boolean }, fromPortable = false) => {
       try {
         const [loadedSettings, scanResult, repoStatus] = await Promise.all([
           window.api.getSettings(),
@@ -283,6 +285,7 @@ export default function App(): React.JSX.Element {
         setSettings(loadedSettings)
         setScan(mergedScan)
         setConfigRepoStatus(repoStatus)
+        if (!fromPortable) setConfigRevision(value => value + 1)
       } catch (err: unknown) {
         notify('error', err instanceof Error ? err.message : 'Failed to scan machine')
       } finally {
@@ -295,6 +298,9 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     void refresh({ refreshVersions: true })
   }, [refresh])
+
+  const refreshAfterPortable = useCallback(() => refresh(undefined, true), [refresh])
+  const portable = usePortableSync(settings?.centralRoot, tab === 'settings', configRevision, refreshAfterPortable)
 
   const handleManualRefresh = useCallback(async () => {
     setRefreshing(true)
@@ -409,6 +415,7 @@ export default function App(): React.JSX.Element {
     setApplyingSync(true)
     try {
       const result = await window.api.applySync(syncPlan.planId)
+      if (!result.errors.length) portable.clearPreview()
       setSyncPlan(null)
       manualPreviewOpenRef.current = false
       setSyncWarnings(Array.from(new Set(result.warnings ?? [])))
@@ -449,13 +456,6 @@ export default function App(): React.JSX.Element {
     notify('success', 'Central directory reset to default')
   }
 
-  const handleConfigExport = async (publish: boolean): Promise<{ ok: boolean; message: string }> => {
-    const res = await (publish ? window.api.publishConfig() : window.api.syncConfigManifest())
-    await refresh()
-    notify(res.ok ? 'success' : 'error', res.message)
-    return res
-  }
-
   const handleRestoreConfigSources = async (): Promise<ConfigRepoSyncResult> => {
     setRestoringConfig(true)
     try {
@@ -477,35 +477,15 @@ export default function App(): React.JSX.Element {
   }
 
   const handleCloneConfigRepo = async (
-    repoUrl: string,
-    openSyncPreview = true
+    repoUrl: string
   ): Promise<ConfigRepoSyncResult> => {
     try {
       const res = await window.api.cloneConfigRepo(repoUrl)
       await refresh()
       notify(res.ok ? 'success' : 'error', res.message)
-      if (res.ok && openSyncPreview) {
-        await handlePreviewSync()
-      }
       return res
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to clone config repository'
-      notify('error', message)
-      return { ok: false, message }
-    }
-  }
-
-  const handlePullConfigRepo = async (): Promise<ConfigRepoSyncResult> => {
-    try {
-      const res = await window.api.pullConfigRepo()
-      await refresh()
-      notify(res.ok ? 'success' : 'error', res.message)
-      if (res.ok) {
-        await handlePreviewSync()
-      }
-      return res
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Failed to pull config repository'
       notify('error', message)
       return { ok: false, message }
     }
@@ -746,6 +726,7 @@ export default function App(): React.JSX.Element {
     try {
       const updated = await window.api.saveSectionGroups(section, nextConfig)
       setSettings(updated)
+      setConfigRevision(value => value + 1)
     } catch (err: unknown) {
       notify('error', err instanceof Error ? err.message : 'Failed to save groups')
     }
@@ -966,7 +947,7 @@ export default function App(): React.JSX.Element {
           }
         >
         <AnimatePresence>
-          {configRepoStatus?.needsRestore && !restoreBannerDismissed && (
+          {tab !== 'settings' && configRepoStatus?.needsRestore && !restoreBannerDismissed && (
             <motion.div
               key="config-restore-banner"
               initial={{ opacity: 0, y: -8 }}
@@ -990,7 +971,7 @@ export default function App(): React.JSX.Element {
                   tooltip="Restore missing sources & sync"
                   variant="primary"
                   size="sm"
-                  disabled={restoringConfig}
+                  disabled={restoringConfig || !!portable.busy}
                   onClick={() => void handleRestoreConfigSources()}
                 >
                   {restoringConfig ? (
@@ -1621,11 +1602,9 @@ export default function App(): React.JSX.Element {
             onPickCentralRoot={handlePickCentralRoot}
             onResetCentralRoot={handleResetCentralRoot}
             onOpenCentralRoot={() => window.api.openPathInExplorer(settings.centralRoot)}
-            onSyncConfigManifest={() => handleConfigExport(false)}
-            onPublishConfig={() => handleConfigExport(true)}
-            onRestoreConfigSources={handleRestoreConfigSources}
-            onCloneConfigRepo={(url) => handleCloneConfigRepo(url, true)}
-            onPullConfigRepo={handlePullConfigRepo}
+            portable={portable}
+            onPreview={handlePreviewSync}
+            planning={planningSync || restoringConfig || liveSyncState === 'syncing'}
             onToggleAutoSync={async (enabled) => {
               await window.api.setAutoSyncOnToggle(enabled)
               await refresh()
@@ -1646,7 +1625,7 @@ export default function App(): React.JSX.Element {
         discoveredAssets={discoveredAssets}
         onPickCentralRoot={handlePickCentralRoot}
         onResetCentralRoot={handleResetCentralRoot}
-        onCloneConfigRepo={(url) => handleCloneConfigRepo(url, false)}
+        onCloneConfigRepo={handleCloneConfigRepo}
         pendingHarnesses={pendingHarnesses}
         onToggleHarness={handleToggleHarness}
         onImportAsset={handleImportDiscovered}
