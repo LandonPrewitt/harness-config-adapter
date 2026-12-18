@@ -129,6 +129,31 @@ describe('compareMajorMinor', () => {
 })
 
 describe('evaluateHarnessVersion', () => {
+  it.each([
+    ['antigravity', '2.41.1', 'app-metadata', 'v2.41.x', 'v1.0 – v1.5', 'newer'],
+    ['opencode', '2.6.3', 'cli', 'v2.6.x', 'v0.1 – v2.5', 'newer'],
+    ['vscode-copilot', '1.148.0', 'app-metadata', 'v1.148.x', 'v1.99 – v1.149', 'supported']
+  ] as const)('lists independent macOS and Windows ranges for %s', (id, version, via, macosRange, windowsRange, windowsStatus) => {
+    expect(evaluateHarnessVersion(id, version, via, 'darwin')).toMatchObject({
+      installedVersion: version,
+      detectedVia: via,
+      status: 'supported',
+      supportedRange: macosRange
+    })
+    expect(evaluateHarnessVersion(id, undefined, undefined, 'darwin').supportedRange).toBe(macosRange)
+    expect(evaluateHarnessVersion(id, version, via, 'win32')).toMatchObject({
+      status: windowsStatus,
+      supportedRange: windowsRange
+    })
+    expect(evaluateHarnessVersion(id, version, via, 'linux').supportedRange).toBeUndefined()
+  })
+
+  it('ignores patch differences on macOS without inheriting the Windows range', () => {
+    expect(evaluateHarnessVersion('opencode', '2.6.4', 'cli', 'darwin').status).toBe('supported')
+    expect(evaluateHarnessVersion('opencode', '2.5.0', 'cli', 'darwin').status).toBe('older')
+    expect(evaluateHarnessVersion('opencode', '2.7.0', 'cli', 'darwin').status).toBe('newer')
+  })
+
   it('keeps installed versions without applying Windows limits on macOS', () => {
     const result = evaluateHarnessVersion('claude-code', '5.0.0', 'cli', 'darwin')
     expect(result).toMatchObject({ installedVersion: '5.0.0', detectedVia: 'cli', status: 'unknown' })
@@ -280,9 +305,10 @@ describe('detectHarnessVersion (extension & app metadata probes)', () => {
   it('detects Windows desktop app metadata from package.json', async () => {
     const home = await makeTempDir()
     const localAppData = path.join(home, 'AppData', 'Local')
-    const appDir = path.join(localAppData, 'Programs', 'cursor', 'resources', 'app')
-    await fs.mkdir(appDir, { recursive: true })
-    await fs.writeFile(path.join(appDir, 'package.json'), JSON.stringify({ version: '0.49.6' }))
+    // Keep Windows separators when simulating the Windows probe on another OS.
+    const packagePath = `${localAppData}\\Programs\\cursor\\resources\\app\\package.json`
+    await fs.mkdir(path.dirname(packagePath), { recursive: true })
+    await fs.writeFile(packagePath, JSON.stringify({ version: '0.49.6' }))
 
     const result = await detectHarnessVersion('cursor', {
       home,

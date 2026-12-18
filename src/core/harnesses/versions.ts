@@ -31,6 +31,7 @@ export interface HarnessVersionSpec {
   minVersion: string
   maxVersion: string
   displayRange: string
+  macosMajorMinor?: string
   cliCandidates?: CliProbeCandidate[]
   extensionPrefixes?: string[]
   appMetadataPaths?: AppMetadataPaths
@@ -55,8 +56,9 @@ export function clearHarnessVersionCache(): void {
 }
 
 /**
- * Windows supported ranges and cross-platform probes keyed by built-in harness ID (aligned with
- * `BUILT_IN_HARNESSES` in `registry.ts` and `COMPATIBILITY_LEDGER` in `SettingsView.tsx`).
+ * Windows supported ranges, macOS versions confirmed by local detection, and cross-platform
+ * probes keyed by built-in harness ID (aligned with `BUILT_IN_HARNESSES` in `registry.ts`
+ * and `COMPATIBILITY_LEDGER` in `SettingsView.tsx`).
  */
 export const HARNESS_VERSION_SPECS: Record<string, HarnessVersionSpec> = {
   // CLI & Terminal Agents
@@ -76,6 +78,7 @@ export const HARNESS_VERSION_SPECS: Record<string, HarnessVersionSpec> = {
     minVersion: '1.0.0',
     maxVersion: '1.5.0',
     displayRange: 'v1.0 – v1.5',
+    macosMajorMinor: '2.41',
     cliCandidates: [
       { bin: 'agy', args: ['--version'] },
       { bin: 'antigravity', args: ['--version'] }
@@ -101,6 +104,7 @@ export const HARNESS_VERSION_SPECS: Record<string, HarnessVersionSpec> = {
     minVersion: '0.1.0',
     maxVersion: '2.5.0',
     displayRange: 'v0.1 – v2.5',
+    macosMajorMinor: '2.6',
     cliCandidates: [{ bin: 'opencode', args: ['--version'] }]
   },
   pi: {
@@ -177,6 +181,7 @@ export const HARNESS_VERSION_SPECS: Record<string, HarnessVersionSpec> = {
     minVersion: '1.99.0',
     maxVersion: '1.149.0',
     displayRange: 'v1.99 – v1.149',
+    macosMajorMinor: '1.148',
     cliCandidates: [{ bin: 'code', args: ['--version'] }],
     appMetadataPaths: {
       darwin: [
@@ -320,8 +325,8 @@ export function compareMajorMinor(a: ParsedSemver, b: ParsedSemver): -1 | 0 | 1 
 }
 
 /**
- * Evaluates an installed version string against the declared supported range for `harnessId`,
- * comparing only major and minor versions (patch differences are ignored).
+ * Evaluates installed versions against the platform's supported range, comparing only major
+ * and minor versions (patch differences are ignored).
  *
  * Out-of-sync thresholds:
  * - Below `minVersion` (major.minor):
@@ -340,7 +345,11 @@ export function evaluateHarnessVersion(
   platform: NodeJS.Platform = process.platform
 ): HarnessVersionInfo {
   const checkedAt = new Date().toISOString()
-  const spec = platform === 'win32' ? HARNESS_VERSION_SPECS[harnessId] : undefined
+  const harnessSpec = HARNESS_VERSION_SPECS[harnessId]
+  const macosMajorMinor = platform === 'darwin' ? harnessSpec?.macosMajorMinor : undefined
+  const spec = macosMajorMinor
+    ? { minVersion: macosMajorMinor, maxVersion: macosMajorMinor, displayRange: `v${macosMajorMinor}.x` }
+    : platform === 'win32' ? harnessSpec : undefined
   if (!spec) {
     return {
       ...(installedVersion ? { installedVersion } : {}),
