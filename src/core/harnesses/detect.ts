@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { AppSettings, HarnessStatus } from '../../shared/ipc'
 import { BUILT_IN_HARNESSES } from './registry'
-import { detectHarnessVersion } from './versions'
+import { detectHarnessVersion, evaluateHarnessVersion } from './versions'
 
 const SKIP_SKILL_DIRS = new Set(['node_modules', '__pycache__'])
 
@@ -90,7 +90,7 @@ export function detectHarnesses(
       countSkills(spec.skillsPath),
       !spec.isCustom && (enabled || detected)
         ? detectHarnessVersion(spec.id, { forceRefresh: options?.refreshVersions })
-        : Promise.resolve(undefined)
+        : spec.isCustom ? undefined : evaluateHarnessVersion(spec.id)
     ])
     return {
       ...spec, configRootPath, mcpConfigPath: resolvedMcpConfigPath, detected, enabled,

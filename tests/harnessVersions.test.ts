@@ -129,8 +129,18 @@ describe('compareMajorMinor', () => {
 })
 
 describe('evaluateHarnessVersion', () => {
+  it('keeps installed versions without applying Windows limits on macOS', () => {
+    const result = evaluateHarnessVersion('claude-code', '5.0.0', 'cli', 'darwin')
+    expect(result).toMatchObject({ installedVersion: '5.0.0', detectedVia: 'cli', status: 'unknown' })
+    expect(result.supportedRange).toBeUndefined()
+    expect(result.message).toBeUndefined()
+  })
+
+  const evaluateWindows = (id: string, version?: string, via?: 'cli') =>
+    evaluateHarnessVersion(id, version, via, 'win32')
+
   it('returns supported for versions within the declared range including active installed versions', () => {
-    const claude = evaluateHarnessVersion('claude-code', '2.1.349', 'cli')
+    const claude = evaluateWindows('claude-code', '2.1.349', 'cli')
     expect(claude.status).toBe('supported')
     expect(claude.installedVersion).toBe('2.1.349')
     expect(claude.supportedRange).toBe('v1.0 – v2.1')
@@ -138,20 +148,20 @@ describe('evaluateHarnessVersion', () => {
     expect(claude.message).toBeUndefined()
     expect(claude.checkedAt).toBeTruthy()
 
-    expect(evaluateHarnessVersion('codex-cli', '0.178.0').status).toBe('supported')
-    expect(evaluateHarnessVersion('antigravity', '1.5.32').status).toBe('supported')
-    expect(evaluateHarnessVersion('opencode', '2.5.1').status).toBe('supported')
-    expect(evaluateHarnessVersion('vscode-copilot', '1.149.0').status).toBe('supported')
-    expect(evaluateHarnessVersion('zed', '0.181.5').status).toBe('supported')
-    expect(evaluateHarnessVersion('cline', '3.12.0').status).toBe('supported')
+    expect(evaluateWindows('codex-cli', '0.178.0').status).toBe('supported')
+    expect(evaluateWindows('antigravity', '1.5.32').status).toBe('supported')
+    expect(evaluateWindows('opencode', '2.5.1').status).toBe('supported')
+    expect(evaluateWindows('vscode-copilot', '1.149.0').status).toBe('supported')
+    expect(evaluateWindows('zed', '0.181.5').status).toBe('supported')
+    expect(evaluateWindows('cline', '3.12.0').status).toBe('supported')
   })
 
   it('ignores patch numbers when comparing against minVersion and maxVersion', () => {
     // Supported max for claude-code is 2.1.0; any 2.1.x patch must stay supported
-    expect(evaluateHarnessVersion('claude-code', '2.1.0').status).toBe('supported')
-    expect(evaluateHarnessVersion('claude-code', '2.1.5').status).toBe('supported')
-    expect(evaluateHarnessVersion('claude-code', '2.1.999').status).toBe('supported')
-    expect(evaluateHarnessVersion('claude-code', '2.2.0').status).toBe('newer')
+    expect(evaluateWindows('claude-code', '2.1.0').status).toBe('supported')
+    expect(evaluateWindows('claude-code', '2.1.5').status).toBe('supported')
+    expect(evaluateWindows('claude-code', '2.1.999').status).toBe('supported')
+    expect(evaluateWindows('claude-code', '2.2.0').status).toBe('newer')
 
     // Explicit exact major.minor spec with non-zero patch (2.1.5 .. 2.1.5)
     HARNESS_VERSION_SPECS['__test-patch-ignore__'] = {
@@ -160,79 +170,79 @@ describe('evaluateHarnessVersion', () => {
       displayRange: 'v2.1'
     }
     try {
-      expect(evaluateHarnessVersion('__test-patch-ignore__', '2.1.0').status).toBe('supported')
-      expect(evaluateHarnessVersion('__test-patch-ignore__', '2.1.5').status).toBe('supported')
-      expect(evaluateHarnessVersion('__test-patch-ignore__', '2.1.999').status).toBe('supported')
-      expect(evaluateHarnessVersion('__test-patch-ignore__', '2.0.99').status).toBe('older')
-      expect(evaluateHarnessVersion('__test-patch-ignore__', '2.2.0').status).toBe('newer')
+      expect(evaluateWindows('__test-patch-ignore__', '2.1.0').status).toBe('supported')
+      expect(evaluateWindows('__test-patch-ignore__', '2.1.5').status).toBe('supported')
+      expect(evaluateWindows('__test-patch-ignore__', '2.1.999').status).toBe('supported')
+      expect(evaluateWindows('__test-patch-ignore__', '2.0.99').status).toBe('older')
+      expect(evaluateWindows('__test-patch-ignore__', '2.2.0').status).toBe('newer')
     } finally {
       delete HARNESS_VERSION_SPECS['__test-patch-ignore__']
     }
   })
 
   it('returns older for versions slightly below the minimum and recommends updating', () => {
-    const cline = evaluateHarnessVersion('cline', '2.5.0')
+    const cline = evaluateWindows('cline', '2.5.0')
     expect(cline.status).toBe('older')
     expect(cline.message).toContain('older than supported')
     expect(cline.message).toContain('Consider updating this harness')
 
-    const zed = evaluateHarnessVersion('zed', '0.165.0')
+    const zed = evaluateWindows('zed', '0.165.0')
     expect(zed.status).toBe('older')
 
-    const vscode = evaluateHarnessVersion('vscode-copilot', '1.95.0')
+    const vscode = evaluateWindows('vscode-copilot', '1.95.0')
     expect(vscode.status).toBe('older')
   })
 
   it('returns much-older for versions far below the minimum and recommends updating', () => {
-    const claude = evaluateHarnessVersion('claude-code', '0.9.5')
+    const claude = evaluateWindows('claude-code', '0.9.5')
     expect(claude.status).toBe('much-older')
     expect(claude.message).toContain('much older')
     expect(claude.message).toContain('Consider updating this harness')
 
-    const cline = evaluateHarnessVersion('cline', '1.2.0')
+    const cline = evaluateWindows('cline', '1.2.0')
     expect(cline.status).toBe('much-older')
 
-    const zed = evaluateHarnessVersion('zed', '0.150.0')
+    const zed = evaluateWindows('zed', '0.150.0')
     expect(zed.status).toBe('much-older')
   })
 
   it('returns newer for versions slightly above the maximum with a calm info note', () => {
-    const claude = evaluateHarnessVersion('claude-code', '2.2.0')
+    const claude = evaluateWindows('claude-code', '2.2.0')
     expect(claude.status).toBe('newer')
     expect(claude.message).toContain('newer than supported')
     expect(claude.message).toContain('you may or may not encounter issues')
 
-    const codex = evaluateHarnessVersion('codex-cli', '0.180.0')
+    const codex = evaluateWindows('codex-cli', '0.180.0')
     expect(codex.status).toBe('newer')
 
-    const cline = evaluateHarnessVersion('cline', '4.1.0')
+    const cline = evaluateWindows('cline', '4.1.0')
     expect(cline.status).toBe('newer')
   })
 
   it('returns much-newer for versions far above the maximum with a calm info note', () => {
-    const claude = evaluateHarnessVersion('claude-code', '5.0.0')
+    const claude = evaluateWindows('claude-code', '5.0.0')
     expect(claude.status).toBe('much-newer')
     expect(claude.message).toContain('much newer')
     expect(claude.message).toContain('you may or may not encounter issues')
 
-    const codex = evaluateHarnessVersion('codex-cli', '2.0.0')
+    const codex = evaluateWindows('codex-cli', '2.0.0')
     expect(codex.status).toBe('much-newer')
 
-    const cline = evaluateHarnessVersion('cline', '5.0.0')
+    const cline = evaluateWindows('cline', '5.0.0')
     expect(cline.status).toBe('much-newer')
   })
 
   it('returns unknown for missing version, unparseable version, or unknown harness ID', () => {
-    const missing = evaluateHarnessVersion('claude-code')
+    const missing = evaluateWindows('claude-code')
     expect(missing.status).toBe('unknown')
     expect(missing.supportedRange).toBe('v1.0 – v2.1')
     expect(missing.installedVersion).toBeUndefined()
 
-    const malformed = evaluateHarnessVersion('claude-code', 'dev-build')
+    const malformed = evaluateWindows('claude-code', 'dev-build')
     expect(malformed.status).toBe('unknown')
     expect(malformed.supportedRange).toBe('v1.0 – v2.1')
 
-    const unknownHarness = evaluateHarnessVersion('custom-unknown-harness', '1.2.3')
+    const unknownHarness = evaluateWindows('custom-unknown-harness', '1.2.3')
     expect(unknownHarness.status).toBe('unknown')
     expect(unknownHarness.supportedRange).toBeUndefined()
   })
@@ -248,7 +258,7 @@ describe('detectHarnessVersion (extension & app metadata probes)', () => {
     await fs.writeFile(path.join(extOld, 'package.json'), JSON.stringify({ version: '3.8.1' }))
     await fs.writeFile(path.join(extNew, 'package.json'), JSON.stringify({ version: '3.14.2' }))
 
-    const result = await detectHarnessVersion('cline', { home, skipCli: true })
+    const result = await detectHarnessVersion('cline', { home, platform: 'win32', skipCli: true })
     expect(result.status).toBe('supported')
     expect(result.installedVersion).toBe('3.14.2')
     expect(result.detectedVia).toBe('extension')
@@ -261,7 +271,7 @@ describe('detectHarnessVersion (extension & app metadata probes)', () => {
     await fs.mkdir(extDir, { recursive: true })
     await fs.writeFile(path.join(extDir, 'package.json'), JSON.stringify({ version: '2.4.0' }))
 
-    const result = await detectHarnessVersion('roo-code', { home, skipCli: true })
+    const result = await detectHarnessVersion('roo-code', { home, platform: 'win32', skipCli: true })
     expect(result.status).toBe('older')
     expect(result.installedVersion).toBe('2.4.0')
     expect(result.detectedVia).toBe('extension')
@@ -310,7 +320,8 @@ describe('detectHarnessVersion (extension & app metadata probes)', () => {
       platform: 'darwin',
       skipCli: true
     })
-    expect(result.status).toBe('supported')
+    expect(result.status).toBe('unknown')
+    expect(result.supportedRange).toBeUndefined()
     expect(result.installedVersion).toBe('0.48.7')
     expect(result.detectedVia).toBe('app-metadata')
   })
@@ -323,7 +334,7 @@ describe('detectHarnessVersion (extension & app metadata probes)', () => {
       skipCli: true
     })
     expect(result.status).toBe('unknown')
-    expect(result.supportedRange).toBe('v1.0 – v2.1')
+    expect(result.supportedRange).toBeUndefined()
   })
 
   it('reuses cached version info across routine calls and re-probes when forceRefresh is true or cache is cleared', async () => {
@@ -333,19 +344,20 @@ describe('detectHarnessVersion (extension & app metadata probes)', () => {
     await fs.mkdir(extDir, { recursive: true })
     await fs.writeFile(pkgPath, JSON.stringify({ version: '3.8.1' }))
 
-    const first = await detectHarnessVersion('cline', { home, skipCli: true })
+    const first = await detectHarnessVersion('cline', { home, platform: 'win32', skipCli: true })
     expect(first.installedVersion).toBe('3.8.1')
 
     // Update underlying metadata on disk to prove cached value is reused without re-probing
     await fs.writeFile(pkgPath, JSON.stringify({ version: '3.15.0' }))
 
-    const cached = await detectHarnessVersion('cline', { home, skipCli: true })
+    const cached = await detectHarnessVersion('cline', { home, platform: 'win32', skipCli: true })
     expect(cached).toBe(first)
     expect(cached.installedVersion).toBe('3.8.1')
 
     // forceRefresh: true invalidates the entry and re-probes disk
     const refreshed = await detectHarnessVersion('cline', {
       home,
+      platform: 'win32',
       skipCli: true,
       forceRefresh: true
     })
@@ -354,13 +366,13 @@ describe('detectHarnessVersion (extension & app metadata probes)', () => {
 
     // Subsequent routine call returns the newly cached version
     await fs.writeFile(pkgPath, JSON.stringify({ version: '3.16.0' }))
-    const cachedAgain = await detectHarnessVersion('cline', { home, skipCli: true })
+    const cachedAgain = await detectHarnessVersion('cline', { home, platform: 'win32', skipCli: true })
     expect(cachedAgain).toBe(refreshed)
     expect(cachedAgain.installedVersion).toBe('3.15.0')
 
     // clearHarnessVersionCache forces a fresh probe on the next call
     clearHarnessVersionCache()
-    const afterClear = await detectHarnessVersion('cline', { home, skipCli: true })
+    const afterClear = await detectHarnessVersion('cline', { home, platform: 'win32', skipCli: true })
     expect(afterClear.installedVersion).toBe('3.16.0')
   })
 })

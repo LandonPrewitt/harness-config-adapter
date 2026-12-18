@@ -55,7 +55,7 @@ export function clearHarnessVersionCache(): void {
 }
 
 /**
- * Supported version matrix keyed by built-in harness ID (aligned with
+ * Windows supported ranges and cross-platform probes keyed by built-in harness ID (aligned with
  * `BUILT_IN_HARNESSES` in `registry.ts` and `COMPATIBILITY_LEDGER` in `SettingsView.tsx`).
  */
 export const HARNESS_VERSION_SPECS: Record<string, HarnessVersionSpec> = {
@@ -336,10 +336,11 @@ export function compareMajorMinor(a: ParsedSemver, b: ParsedSemver): -1 | 0 | 1 
 export function evaluateHarnessVersion(
   harnessId: string,
   installedVersion?: string,
-  detectedVia?: HarnessVersionInfo['detectedVia']
+  detectedVia?: HarnessVersionInfo['detectedVia'],
+  platform: NodeJS.Platform = process.platform
 ): HarnessVersionInfo {
   const checkedAt = new Date().toISOString()
-  const spec = HARNESS_VERSION_SPECS[harnessId]
+  const spec = platform === 'win32' ? HARNESS_VERSION_SPECS[harnessId] : undefined
   if (!spec) {
     return {
       ...(installedVersion ? { installedVersion } : {}),
@@ -610,12 +611,14 @@ export async function detectHarnessVersion(
   harnessId: string,
   options: DetectHarnessVersionOptions = {}
 ): Promise<HarnessVersionInfo> {
+  const platform = options.platform ?? process.platform
+  const evaluate = (version?: string, via?: HarnessVersionInfo['detectedVia']) =>
+    evaluateHarnessVersion(harnessId, version, via, platform)
   try {
     const spec = HARNESS_VERSION_SPECS[harnessId]
-    if (!spec) return evaluateHarnessVersion(harnessId)
+    if (!spec) return evaluate()
 
     const home = options.home ?? os.homedir()
-    const platform = options.platform ?? process.platform
     const baseEnv = options.env ?? process.env
     const skipCli =
       options.skipCli ?? (baseEnv.HARNESS_SKIP_VERSION_PROBE === '1' || baseEnv.VITEST === 'true')
@@ -633,31 +636,31 @@ export async function detectHarnessVersion(
       const probeEnv = buildProbeEnv(baseEnv, home, platform)
       const cliVersion = await probeCliVersion(spec.cliCandidates, probeEnv, platform, timeoutMs)
       if (cliVersion) {
-        result = evaluateHarnessVersion(harnessId, cliVersion, 'cli')
+        result = evaluate(cliVersion, 'cli')
       }
     }
 
     if (!result && spec.extensionPrefixes?.length) {
       const extVersion = await probeExtensionVersion(spec.extensionPrefixes, home)
       if (extVersion) {
-        result = evaluateHarnessVersion(harnessId, extVersion, 'extension')
+        result = evaluate(extVersion, 'extension')
       }
     }
 
     if (!result && spec.appMetadataPaths) {
       const appVersion = await probeAppMetadataVersion(spec.appMetadataPaths, home, platform, baseEnv)
       if (appVersion) {
-        result = evaluateHarnessVersion(harnessId, appVersion, 'app-metadata')
+        result = evaluate(appVersion, 'app-metadata')
       }
     }
 
     if (!result) {
-      result = evaluateHarnessVersion(harnessId)
+      result = evaluate()
     }
 
     versionCache.set(cacheKey, result)
     return result
   } catch {
-    return evaluateHarnessVersion(harnessId)
+    return evaluate()
   }
 }
