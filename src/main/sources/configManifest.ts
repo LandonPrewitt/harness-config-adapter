@@ -372,7 +372,6 @@ export async function buildConfigManifest(centralRoot: string): Promise<ConfigSo
     skillRepos.push({
       slug: repo.slug,
       url,
-      ...(repo.commitSha ? { commitSha: repo.commitSha } : {}),
       enabledSkills
     })
   }
@@ -418,7 +417,6 @@ export async function buildConfigManifest(centralRoot: string): Promise<ConfigSo
     pluginRepos.push({
       slug: repo.slug,
       url,
-      ...(repo.commitSha ? { commitSha: repo.commitSha } : {}),
       enabledPlugins
     })
   }

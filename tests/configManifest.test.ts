@@ -15,6 +15,7 @@ import {
 } from '../src/main/sources/configManifest'
 import {
   cloneRepository,
+  fetchAndPullRepository,
   removeRepository,
   setRepoSkillEnabled
 } from '../src/main/sources/gitSources'
@@ -169,7 +170,6 @@ describe('configManifest', () => {
         {
           slug: 'skills-repo',
           url: skillRemote.fileUrl,
-          commitSha: skillRemote.firstSha,
           enabledSkills: [
             { skillName: 'alpha-skill', relativePath: 'skills/alpha-skill', disabled: true },
             { skillName: 'zeta-skill', relativePath: 'skills/zeta-skill' }
@@ -180,7 +180,6 @@ describe('configManifest', () => {
         {
           slug: 'plugins-repo',
           url: pluginRemote.fileUrl,
-          commitSha: pluginRemote.firstSha,
           enabledPlugins: [
             { pluginName: 'alpha-plug', relativePath: 'plugins/alpha-plug', disabled: true },
             { pluginName: 'beta-plug', relativePath: 'plugins/beta-plug' }
@@ -188,6 +187,19 @@ describe('configManifest', () => {
         }
       ]
     })
+
+    // Pulling newer upstream commits into a cloned repo must not cause sources.json churn
+    const beforePullRaw = await fs.readFile(path.join(centralRoot, 'sources.json'), 'utf8')
+    await fs.writeFile(
+      path.join(skillRemote.workDir, 'skills', 'zeta-skill', 'SKILL.md'),
+      '---\nname: zeta-skill\ndescription: Skill zeta-skill v2\n---\n\n# zeta-skill v2\n',
+      'utf8'
+    )
+    await commitAndPush(skillRemote.workDir, 'update zeta-skill')
+    const pulled = await fetchAndPullRepository(centralRoot, 'skills-repo')
+    expect(pulled.updated).toBe(true)
+    await syncConfigManifest(centralRoot)
+    expect(await fs.readFile(path.join(centralRoot, 'sources.json'), 'utf8')).toBe(beforePullRaw)
 
     const gitignore = await fs.readFile(gitignorePath, 'utf8')
     const gitignoreLines = gitignore.split('\n')
