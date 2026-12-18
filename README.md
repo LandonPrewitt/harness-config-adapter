@@ -118,6 +118,3 @@ npm run dev
 ---
 
 ## Project Docs
-
-- [VISION.md](VISION.md) — Project vision, supported harnesses catalog, and architectural decisions.
-- [COLLAB.md](COLLAB.md) — Multi-agent design & implementation handoff hub.
