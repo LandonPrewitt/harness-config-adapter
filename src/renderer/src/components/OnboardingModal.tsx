@@ -11,6 +11,7 @@ import type {
   TransferMode
 } from '@shared/ipc'
 import { AnimatedModal, Collapsible, FadeSlide, IconButton, InlineSyncIndicator, PasteUrlButton } from './ui'
+import { setupHarnesses } from './setupHarnesses'
 import { HarnessLogo } from './HarnessLogo'
 import {
   ArrowRightIcon,
@@ -92,7 +93,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [cloning, setCloning] = useState(false)
   const [cloneFeedback, setCloneFeedback] = useState<{ ok: boolean; message: string } | null>(null)
 
-  const detected = harnesses.filter((h) => h.detected)
+  const { heading, rows } = setupHarnesses(harnesses, pendingHarnesses)
   const activeCount = harnesses.filter((h) => h.enabled).length
   const importable = discoveredAssets.filter((a) => a.canImport && !a.ignored && !a.isBuiltIn)
 
@@ -302,9 +303,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               <FadeSlide key="step-1" direction="up" distance={4} duration={0.11} className="space-y-4">
                 <div className="flex items-center justify-between gap-4">
                   <h3 className="text-lg font-semibold text-white">
-                    {detected.length > 0
-                      ? `${detected.length} Harness${detected.length === 1 ? '' : 'es'} Detected`
-                      : 'Select Harnesses'}
+                    {heading}
                   </h3>
                   <IconButton
                     tooltip="Re-scan harnesses"
@@ -317,10 +316,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 </div>
 
                 <div className="max-h-56 overflow-y-auto space-y-2 pr-1">
-                  {harnesses
-                    .map((h) => ({ ...h, enabled: pendingHarnesses.get(h.id) ?? h.enabled }))
-                    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
-                    .map((h) => (
+                  {rows.length === 0 && (
+                    <p className="text-sm text-slate-400">
+                      Re-scan after installing a harness, or continue and add one later.
+                    </p>
+                  )}
+                  {rows.map((h) => (
                       <div
                         key={h.id}
                         className="relative w-full text-left flex items-center justify-between gap-3 rounded-xl border border-slate-800/90 bg-[#0b0e14] px-3.5 py-2.5 hover:border-slate-700 transition-colors cursor-pointer"
@@ -329,11 +330,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                           <div className="flex items-center gap-2">
                             <HarnessLogo harnessId={h.id} name={h.name} size={18} />
                             <span className="text-sm font-medium text-slate-100">{h.name}</span>
-                            {h.detected && (
-                              <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/20">
-                                Detected
-                              </span>
-                            )}
+
                           </div>
                           <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
                             <LocationLink path={h.skillsPath} />
