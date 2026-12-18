@@ -103,10 +103,9 @@ import type {
   TransferMode
 } from '../shared/ipc'
 
-let mainWindow: BrowserWindow | null = null
-
 function createWindow(): void {
-  mainWindow = new BrowserWindow({
+  const win = new BrowserWindow({
+    show: false,
     width: 1240,
     height: 820,
     minWidth: 960,
@@ -123,11 +122,12 @@ function createWindow(): void {
       sandbox: false
     }
   })
+  win.once('ready-to-show', () => win.show())
 
   if (process.env.ELECTRON_RENDERER_URL) {
-    void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
+    void win.loadURL(process.env.ELECTRON_RENDERER_URL)
   } else {
-    void mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
+    void win.loadFile(path.join(__dirname, '../renderer/index.html'))
   }
 }
 

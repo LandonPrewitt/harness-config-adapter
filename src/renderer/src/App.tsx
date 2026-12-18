@@ -175,13 +175,15 @@ const SyncCtaButton: React.FC<{
   )
 }
 
-export default function App(): React.JSX.Element {
+export default function App(): React.JSX.Element | null {
   const [tab, setTab] = useState<TabKey>('overview')
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [pendingHarnesses, setPendingHarnesses] = useState(new Map<string, boolean>())
   const harnessSaveQueue = useRef(Promise.resolve())
   const [scan, setScan] = useState<ScanResult | null>(null)
   const [loading, setLoading] = useState(true)
+  const [startupSettingsLoaded, setStartupSettingsLoaded] = useState(false)
+  const [startupScanFinished, setStartupScanFinished] = useState(false)
   const [syncPlan, setSyncPlan] = useState<SyncPlanPreview | null>(null)
   const [planningSync, setPlanningSync] = useState(false)
   const [applyingSync, setApplyingSync] = useState(false)
@@ -277,8 +279,14 @@ export default function App(): React.JSX.Element {
     async (options?: { refreshVersions?: boolean }, fromPortable = false) => {
       try {
         const [loadedSettings, scanResult, repoStatus] = await Promise.all([
-          window.api.getSettings(),
-          window.api.scan(options),
+          window.api.getSettings().then(result => {
+            setStartupSettingsLoaded(true)
+            return result
+          }),
+          window.api.scan(options).then(result => {
+            setStartupScanFinished(true)
+            return result
+          }),
           window.api.getConfigRepoStatus().catch(() => null)
         ])
         const mergedScan =
@@ -301,6 +309,15 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     void refresh({ refreshVersions: true })
   }, [refresh])
+
+  useEffect(() => {
+    if (!loading) return
+    const label = document.getElementById('startup-label')
+    if (!label) return
+    if (!startupSettingsLoaded) label.textContent = 'Loading settings…'
+    else if (!startupScanFinished) label.textContent = 'Checking harnesses…'
+    else label.textContent = 'Preparing workspace…'
+  }, [loading, startupSettingsLoaded, startupScanFinished])
 
   const refreshAfterPortable = useCallback(() => refresh(undefined, true), [refresh])
   const portable = usePortableSync(settings?.centralRoot, tab === 'settings', configRevision, refreshAfterPortable)
@@ -769,16 +786,7 @@ export default function App(): React.JSX.Element {
 
   const isMac = window.api.platform === 'darwin'
 
-  if (loading || !settings || !scan) {
-    return (
-      <div
-        className={`h-screen w-screen bg-[#0b0e14] flex items-center justify-center text-slate-400 gap-2.5 text-sm${isMac ? ' app-drag' : ''}`}
-      >
-        <RefreshCwIcon size={16} animate className="text-indigo-400" />
-        Scanning...
-      </div>
-    )
-  }
+  if (loading || !settings || !scan) return null
 
   const navCounts = computeSidebarNavCounts(scan)
 

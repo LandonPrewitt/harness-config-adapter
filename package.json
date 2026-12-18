@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "test:layout": "npm run build && electron tests/renderer/layout.cjs",
+    "test:startup": "npm run build && electron tests/renderer/startup.cjs",
     "test:view-density": "npm run build && electron tests/renderer/view-density.cjs",
     "test:watch": "vitest"
   },
