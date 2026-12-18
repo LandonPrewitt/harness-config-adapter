@@ -23,6 +23,7 @@ function defaultSettings(): AppSettings {
     isCustomCentralRoot: false,
     onboardingCompleted: false,
     autoSyncOnToggle: true,
+    portableEnableState: true,
     enabledHarnesses: {},
     customHarnesses: [],
     ignoredDiscoveredIds: [],
@@ -43,6 +44,7 @@ async function loadLocalSettings(): Promise<AppSettings> {
         path.resolve(centralRoot).toLowerCase() !== path.resolve(defaultRoot).toLowerCase(),
       onboardingCompleted: Boolean(parsed.onboardingCompleted),
       autoSyncOnToggle: parsed.autoSyncOnToggle ?? true,
+      portableEnableState: parsed.portableEnableState !== false,
       enabledHarnesses: parsed.enabledHarnesses ?? {},
       customHarnesses: parsed.customHarnesses ?? [],
       ignoredDiscoveredIds: Array.isArray(parsed.ignoredDiscoveredIds)
@@ -93,6 +95,11 @@ export async function updateCentralRootSetting(newRoot: string | null): Promise<
 export async function setAutoSyncOnToggleSetting(enabled: boolean): Promise<AppSettings> {
   const current = await loadSettings()
   return saveSettings({ ...current, autoSyncOnToggle: enabled })
+}
+export async function setPortableEnableStateSetting(enabled: boolean): Promise<AppSettings> {
+  const current = await loadLocalSettings()
+  await saveSettings({ ...current, portableEnableState: enabled })
+  return loadSettings()
 }
 
 export async function setDiscoveredIgnoredSetting(

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { AnimatePresence } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
 import { CheckCircle2, Cloud, TriangleAlert } from 'lucide-react'
 import type { ConfigRepoStatus, PortableSyncState } from '@shared/ipc'
 import { repositoryInputError } from '@shared/gitUrl'
@@ -44,7 +44,8 @@ const progress = {
   clone: 'Importing',
   save: 'Saving',
   restoreLocal: 'Restoring',
-  switch: 'Switching'
+  switch: 'Switching',
+  enableState: 'Saving options'
 }
 
 interface RepoUrlFormProps {
@@ -88,12 +89,13 @@ interface Props {
   sync: PortableSync
   repo: ConfigRepoStatus | null
   root: string
+  enableState: boolean
   onPickDirectory: () => Promise<void>
   onPreview: () => Promise<void>
   planning: boolean
 }
 
-export function PortableConfig({ sync, repo, root, onPickDirectory, onPreview, planning }: Props) {
+export function PortableConfig({ sync, repo, root, enableState, onPickDirectory, onPreview, planning }: Props) {
   const { state, busy, run, feedback } = sync
   const [advanced, setAdvanced] = useState(false)
   const [connecting, setConnecting] = useState(false)
@@ -101,6 +103,8 @@ export function PortableConfig({ sync, repo, root, onPickDirectory, onPreview, p
   const [review, setReview] = useState<PortableSyncState>()
   const [change, setChange] = useState<'edit' | 'confirm' | null>(null)
   const [nextUrl, setNextUrl] = useState('')
+  const [nextEnableState, setNextEnableState] = useState<boolean>()
+  const syncsEnableState = nextEnableState ?? enableState
   const status = state?.status ?? 'current'
   const pick = status === 'disconnected' && repo?.isGitRepo
   const importing = status === 'disconnected' && !pick && connecting
@@ -128,6 +132,15 @@ export function PortableConfig({ sync, repo, root, onPickDirectory, onPreview, p
     await run({ action: 'switch', url: nextUrl.trim() })
     // Still on the old repository: return to the address so it can be corrected.
     setChange((current) => (current === 'confirm' ? 'edit' : current))
+  }
+
+  async function toggleEnableState() {
+    setNextEnableState(!syncsEnableState)
+    try {
+      await run({ action: 'enableState', enabled: !syncsEnableState })
+    } finally {
+      setNextEnableState(undefined)
+    }
   }
 
   async function primary() {
@@ -337,6 +350,32 @@ export function PortableConfig({ sync, repo, root, onPickDirectory, onPreview, p
           inert={!advanced}
           className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3"
         >
+          <div className="mb-1 flex w-full items-center justify-between gap-3">
+            <label htmlFor="portable-enable-state" className="font-medium text-slate-200">Sync enable states</label>
+            <div className="flex items-center gap-2">
+              {nextEnableState !== undefined && <RefreshCwIcon animate size={13} />}
+              <button
+                id="portable-enable-state"
+                type="button"
+                role="switch"
+                aria-checked={syncsEnableState}
+                aria-busy={nextEnableState !== undefined}
+                disabled={locked || nextEnableState !== undefined}
+                onClick={() => void toggleEnableState()}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:cursor-default ${
+                  syncsEnableState ? 'bg-indigo-500' : 'bg-slate-700'
+                }`}
+              >
+                <motion.span
+                  layout
+                  transition={{ type: 'spring', stiffness: 500, damping: 32 }}
+                  className={`inline-block h-3.5 w-3.5 rounded-full bg-white ${
+                    syncsEnableState ? 'translate-x-4.5' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
           <IconButton
             variant="subtle"
             disabled={locked}

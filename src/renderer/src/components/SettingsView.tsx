@@ -245,6 +245,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         sync={portable}
         repo={configRepoStatus}
         root={settings.centralRoot}
+        enableState={settings.portableEnableState !== false}
         onPickDirectory={onPickCentralRoot}
         onPreview={onPreview}
         planning={planning}

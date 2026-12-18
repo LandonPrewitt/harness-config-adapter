@@ -60,12 +60,14 @@ Open **Settings → Portable Config** on each machine and connect the same confi
 
 The app checks for updates on startup and when you open Settings. The main button changes with the result.
 
-- **Upload changes** saves the folder layout and source list, commits portable files, and pushes the current branch, including existing local commits.
+- **Upload changes** saves the folder layout and source list, commits portable files, and pushes the current branch, including existing local commits when enable states are synced.
 - **Get updates** applies incoming changes and restores missing sources. Use **Preview harness changes** to review what will change in local harnesses.
 - **Review changes** shows edits from both machines. Choose **Combine changes** to merge compatible edits and upload the result. For conflicts, keep one version or edit supported text files manually.
 - **Check for updates** checks again when the configuration is already synced.
 
 If either side changes while you review, check again before applying the new plan. Sync keeps a local Git backup under `refs/portable-backups/` before applying incoming changes. Complex rename conflicts may require Git.
+
+**Sync enable states** is on by default and can be turned off in Portable Config options on each device. With it off, checks ignore enable-state differences. Downloads keep your local enable states, and uploads keep the repository's existing enable states. Unpublished local commits stay in a local Git backup; the upload contains the combined configuration changes without those commits' enable-state history.
 
 ## How It Works
 

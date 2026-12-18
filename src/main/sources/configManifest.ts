@@ -5,6 +5,7 @@ import { listRepositories, setRepoSkillEnabled } from './gitSources'
 import { runGitCommand } from './gitUpdate'
 import { repositoryInputError } from '../../shared/gitUrl'
 import { listPluginRepos, setRepoPluginEnabled } from './pluginsStore'
+import { preserveImportedEnableState } from './portableEnableState'
 
 export interface ManifestSkillLink {
   skillName: string
@@ -449,7 +450,20 @@ export async function safeSyncConfigManifest(centralRoot: string): Promise<void>
   }
 }
 
-export async function getConfigRepoStatus(centralRoot: string): Promise<ConfigRepoStatus> {
+async function manifestLinkDisabled(root: string, category: 'skills' | 'plugins', name: string,
+  target: string, disabled: boolean | undefined, enableState: boolean) {
+  if (enableState) return disabled
+  const [active, inactive, realTarget] = await Promise.all([
+    resolveLinkTarget(path.join(root, category, name)),
+    resolveLinkTarget(path.join(root, '.disabled', category, name)),
+    fs.realpath(target).catch(() => null)
+  ])
+  const matches = (link: string | null) => link && realTarget &&
+    normalizePathForCompare(link) === normalizePathForCompare(realTarget)
+  return !matches(active) && !!matches(inactive)
+}
+
+export async function getConfigRepoStatus(centralRoot: string, enableState = true): Promise<ConfigRepoStatus> {
   const isGitRepo = await pathExists(path.join(centralRoot, '.git'))
   let remoteUrl: string | null = null
   let branch: string | null = null
@@ -493,7 +507,8 @@ export async function getConfigRepoStatus(centralRoot: string): Promise<ConfigRe
     for (const skill of repo.enabledSkills) {
       const targetDir =
         skill.relativePath === '.' ? repoPath : path.resolve(repoPath, skill.relativePath)
-      const linkPath = skill.disabled
+      const disabled = await manifestLinkDisabled(centralRoot, 'skills', skill.skillName, targetDir, skill.disabled, enableState)
+      const linkPath = disabled
         ? path.join(centralRoot, '.disabled', 'skills', skill.skillName)
         : path.join(centralRoot, 'skills', skill.skillName)
       const [realLinkTarget, realTargetDir] = await Promise.all([
@@ -509,7 +524,7 @@ export async function getConfigRepoStatus(centralRoot: string): Promise<ConfigRe
           slug: repo.slug,
           skillName: skill.skillName,
           relativePath: skill.relativePath,
-          ...(skill.disabled ? { disabled: true } : {})
+          ...(disabled ? { disabled: true } : {})
         })
       }
     }
@@ -528,7 +543,8 @@ export async function getConfigRepoStatus(centralRoot: string): Promise<ConfigRe
     for (const plugin of repo.enabledPlugins) {
       const targetDir =
         plugin.relativePath === '.' ? repoPath : path.resolve(repoPath, plugin.relativePath)
-      const linkPath = plugin.disabled
+      const disabled = await manifestLinkDisabled(centralRoot, 'plugins', plugin.pluginName, targetDir, plugin.disabled, enableState)
+      const linkPath = disabled
         ? path.join(centralRoot, '.disabled', 'plugins', plugin.pluginName)
         : path.join(centralRoot, 'plugins', plugin.pluginName)
       const [realLinkTarget, realTargetDir] = await Promise.all([
@@ -544,7 +560,7 @@ export async function getConfigRepoStatus(centralRoot: string): Promise<ConfigRe
           slug: repo.slug,
           pluginName: plugin.pluginName,
           relativePath: plugin.relativePath,
-          ...(plugin.disabled ? { disabled: true } : {})
+          ...(disabled ? { disabled: true } : {})
         })
       }
     }
@@ -632,7 +648,7 @@ async function restoreDisabledLink(
   await createDirectoryLink(targetDir, disabledLinkPath)
 }
 
-export async function restoreFromManifest(centralRoot: string): Promise<ConfigRestoreResult> {
+export async function restoreFromManifest(centralRoot: string, enableState = true): Promise<ConfigRestoreResult> {
   const result: ConfigRestoreResult = {
     clonedSkillRepos: [],
     clonedPluginRepos: [],
@@ -669,7 +685,8 @@ export async function restoreFromManifest(centralRoot: string): Promise<ConfigRe
         const cleanSkillName = validateSafeSegment(skill.skillName, 'skill name')
         const targetDir =
           skill.relativePath === '.' ? destPath : path.resolve(destPath, skill.relativePath)
-        const expectedLinkPath = skill.disabled
+        const disabled = await manifestLinkDisabled(centralRoot, 'skills', cleanSkillName, targetDir, skill.disabled, enableState)
+        const expectedLinkPath = disabled
           ? path.join(centralRoot, '.disabled', 'skills', cleanSkillName)
           : path.join(centralRoot, 'skills', cleanSkillName)
         await removeBrokenSymlinkIfPresent(expectedLinkPath)
@@ -686,7 +703,7 @@ export async function restoreFromManifest(centralRoot: string): Promise<ConfigRe
           continue
         }
 
-        if (skill.disabled) {
+        if (disabled) {
           await restoreDisabledLink(
             centralRoot,
             'skills',
@@ -739,7 +756,8 @@ export async function restoreFromManifest(centralRoot: string): Promise<ConfigRe
         const cleanPluginName = validateSafeSegment(plugin.pluginName, 'plugin name')
         const targetDir =
           plugin.relativePath === '.' ? destPath : path.resolve(destPath, plugin.relativePath)
-        const expectedLinkPath = plugin.disabled
+        const disabled = await manifestLinkDisabled(centralRoot, 'plugins', cleanPluginName, targetDir, plugin.disabled, enableState)
+        const expectedLinkPath = disabled
           ? path.join(centralRoot, '.disabled', 'plugins', cleanPluginName)
           : path.join(centralRoot, 'plugins', cleanPluginName)
         await removeBrokenSymlinkIfPresent(expectedLinkPath)
@@ -756,7 +774,7 @@ export async function restoreFromManifest(centralRoot: string): Promise<ConfigRe
           continue
         }
 
-        if (plugin.disabled) {
+        if (disabled) {
           await restoreDisabledLink(
             centralRoot,
             'plugins',
@@ -862,7 +880,8 @@ function summarizeRestore(prefix: string, restore: ConfigRestoreResult): string 
 async function installClonedRepo(
   centralRoot: string,
   repoUrl: string,
-  replace: boolean
+  replace: boolean,
+  enableState: boolean
 ): Promise<ConfigRestoreResult> {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hca-config-clone-'))
   try {
@@ -876,6 +895,7 @@ async function installClonedRepo(
       )
     }
 
+    if (!enableState) await preserveImportedEnableState(centralRoot, tempDir)
     const existing = (await fs.readdir(centralRoot)).filter((name) => !LOCAL_STATE_ENTRIES.has(name))
     const cloned = (await fs.readdir(tempDir)).filter((name) => !LOCAL_STATE_ENTRIES.has(name))
     const moved: Array<[string, string]> = []
@@ -920,7 +940,8 @@ async function installClonedRepo(
 
 export async function cloneConfigRepo(
   centralRoot: string,
-  repoUrl: string
+  repoUrl: string,
+  enableState = true
 ): Promise<ConfigRepoSyncResult> {
   const trimmedUrl = repoUrl.trim()
   if (!trimmedUrl) {
@@ -934,7 +955,7 @@ export async function cloneConfigRepo(
     )
   }
 
-  const restore = await installClonedRepo(centralRoot, trimmedUrl, false)
+  const restore = await installClonedRepo(centralRoot, trimmedUrl, false, enableState)
   return {
     ok: restore.errors.length === 0,
     message: summarizeRestore('Cloned configuration repository.', restore),
@@ -948,7 +969,8 @@ export async function cloneConfigRepo(
  */
 export async function switchConfigRepo(
   centralRoot: string,
-  repoUrl: string
+  repoUrl: string,
+  enableState = true
 ): Promise<ConfigRepoSyncResult> {
   const trimmedUrl = repoUrl.trim()
   if (!(await pathExists(path.join(centralRoot, '.git')))) {
@@ -961,7 +983,7 @@ export async function switchConfigRepo(
   const invalid = repositoryInputError(trimmedUrl, currentUrl)
   if (invalid) throw new Error(invalid)
 
-  const restore = await installClonedRepo(centralRoot, trimmedUrl, true)
+  const restore = await installClonedRepo(centralRoot, trimmedUrl, true, enableState)
   return {
     ok: restore.errors.length === 0,
     message: summarizeRestore('Switched configuration repository.', restore),

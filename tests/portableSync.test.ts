@@ -5,19 +5,22 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { PortableSyncRequest } from '../src/shared/ipc'
 import { runGitCommand } from '../src/main/sources/gitUpdate'
 import { portableSync } from '../src/main/sources/portableSync'
+import { readCanonicalMcps, saveCanonicalMcp, setSkillEnabled } from '../src/main/sources/localAssets'
+import { cloneConfigRepo } from '../src/main/sources/configManifest'
 
 let tmp: string, a: string, b: string, origin: string
 const git = (root: string, ...args: string[]) => runGitCommand(args, root)
 const write = (root: string, name: string, content: string) => fs.writeFile(path.join(root, name), content)
-const check = (centralRoot: string, request: PortableSyncRequest = { action: 'check' }) =>
+const check = (centralRoot: string, request: PortableSyncRequest = { action: 'check' }, portableEnableState?: boolean) =>
   portableSync(async () => ({
     centralRoot, isCustomCentralRoot: true, onboardingCompleted: true, customHarnesses: [], enabledHarnesses: {},
+    portableEnableState,
     assetGroups: { agents: { groups: [{ id: '1', name: 'Test', parentId: null }], assignments: {} } }
   }), request)
-async function act(root: string, action: PortableSyncRequest['action']) {
-  const state = await check(root)
+async function act(root: string, action: PortableSyncRequest['action'], portableEnableState?: boolean) {
+  const state = await check(root, undefined, portableEnableState)
   expect(state.status, state.message).toBe(action)
-  return check(root, { action, token: state.token })
+  return check(root, { action, token: state.token }, portableEnableState)
 }
 async function identity(root: string) {
   await git(root, 'config', 'user.name', 'Tester')
@@ -41,6 +44,120 @@ async function seed() {
   await git(tmp, 'clone', origin, b)
   await identity(b)
 }
+
+const read = (root: string, name: string) => fs.readFile(path.join(root, name), 'utf8')
+const mcp = (enabled: boolean, command = 'server') => JSON.stringify({
+  version: 1, servers: { test: { transport: 'stdio', command, enabled } }
+})
+async function disableAgent(root: string) {
+  await fs.mkdir(path.join(root, '.disabled', 'agents'), { recursive: true })
+  await fs.rename(path.join(root, 'agents/test.md'), path.join(root, '.disabled/agents/test.md'))
+}
+
+it('omits local enable states from a new remote while leaving the local assets as they were', async () => {
+  await disableAgent(a)
+  await write(a, 'mcps.json', mcp(false))
+  const result = await act(a, 'push', false)
+  expect(result.status, result.message).toBe('current')
+  expect(await git(origin, 'show', 'main:agents/test.md')).toBe('base')
+  expect(await read(a, '.disabled/agents/test.md')).toBe('base')
+  expect(JSON.parse(await git(origin, 'show', 'main:mcps.json')).servers.test).not.toHaveProperty('enabled')
+  expect(JSON.parse(await read(a, 'mcps.json')).servers.test.enabled).toBe(false)
+  expect((await check(a, undefined, true)).status).toBe('push')
+}, 60000)
+
+it('ignores state-only changes both ways and keeps local state on a download with content changes', async () => {
+  await write(a, 'mcps.json', mcp(true))
+  await seed()
+  await disableAgent(a)
+  const [server] = await readCanonicalMcps(a)
+  await saveCanonicalMcp(a, { ...server, enabled: false })
+  expect(await check(a, undefined, false)).toMatchObject({ status: 'current', local: [], remote: [] })
+  const optedIn = await act(a, 'push', true)
+  expect(optedIn.status, optedIn.message).toBe('current')
+  const off = await check(b, undefined, false)
+  expect(off).toMatchObject({ status: 'current', local: [], remote: [] })
+  expect((await check(b, { action: 'pull', token: off.token }, false)).status).toBe('error')
+  expect((await check(b)).status).toBe('pull')
+  await write(a, '.disabled/agents/test.md', 'incoming')
+  await write(a, 'mcps.json', mcp(false, 'updated'))
+  expect((await act(a, 'push')).status).toBe('current')
+  const result = await act(b, 'pull', false)
+  expect(result, result.message).toMatchObject({ status: 'current', applied: true })
+  expect(await read(b, 'agents/test.md')).toBe('incoming')
+  expect(JSON.parse(await read(b, 'mcps.json')).servers.test).toMatchObject({ enabled: true, command: 'updated' })
+  expect((await check(b, undefined, true)).status).toBe('push')
+  expect((await act(b, 'push', true)).status).toBe('current')
+  expect((await act(a, 'pull', true)).status).toBe('current')
+  expect(await read(a, 'agents/test.md')).toBe('incoming')
+  expect(JSON.parse(await read(a, 'mcps.json')).servers.test.enabled).toBe(true)
+}, 60000)
+
+it('imports disabled remote assets enabled by default when opted out', async () => {
+  await disableAgent(a)
+  await write(a, 'mcps.json', mcp(false))
+  expect((await act(a, 'push', true)).status).toBe('current')
+  expect((await cloneConfigRepo(b, origin, false)).ok).toBe(true)
+  expect(await read(b, 'agents/test.md')).toBe('base')
+  expect(JSON.parse(await read(b, 'mcps.json')).servers.test.enabled).toBeUndefined()
+  expect((await check(b, undefined, false)).status).toBe('current')
+}, 60000)
+
+it.each([false, true])('keeps unpublished enable states out of remote history (review: %s)', async (review) => {
+  await write(a, 'mcps.json', mcp(false))
+  await seed()
+  const base = await git(b, 'rev-parse', 'HEAD')
+  await write(b, 'mcps.json', mcp(true))
+  await disableAgent(b)
+  await git(b, 'add', '-A')
+  await git(b, 'commit', '-m', 'test: change enable states')
+  expect((await check(b, undefined, false)).status).toBe('current')
+  await write(b, '.disabled/agents/test.md', 'local content')
+  await git(b, 'commit', '-am', 'test: change asset content')
+  const original = await git(b, 'rev-parse', 'HEAD')
+  if (review) {
+    await write(a, 'agents/new.md', 'remote content')
+    expect((await act(a, 'push')).status).toBe('current')
+  }
+  const remoteBefore = await git(origin, 'rev-parse', 'main')
+  const result = await act(b, review ? 'review' : 'push', false)
+  expect(result.status, result.message).toBe('current')
+  expect(await git(origin, 'log', '--format=%s', `${remoteBefore}..main`)).toBe('chore: update portable configuration')
+  expect(await git(origin, 'rev-list', '--count', `${base}..main`)).toBe(review ? '2' : '1')
+  expect(await git(b, 'for-each-ref', '--format=%(objectname)', 'refs/portable-backups')).toContain(original)
+  expect(await git(origin, 'show', 'main:agents/test.md')).toBe('local content')
+  expect(await read(b, '.disabled/agents/test.md')).toBe('local content')
+  expect(JSON.parse(await git(origin, 'show', 'main:mcps.json')).servers.test.enabled).toBe(false)
+  expect(JSON.parse(await read(b, 'mcps.json')).servers.test.enabled).toBe(true)
+  if (review) expect(await read(b, 'agents/new.md')).toBe('remote content')
+}, 60000)
+
+it('preserves local repository link state and keeps a remote disabled link flag on upload', async () => {
+  const source = path.join(tmp, 'dev')
+  await git(tmp, 'init', source)
+  await identity(source)
+  await write(source, 'SKILL.md', '---\nname: dev\ndescription: Test\n---\n# Skill')
+  await git(source, 'add', 'SKILL.md')
+  await git(source, 'commit', '-m', 'test: add skill')
+  await fs.mkdir(path.join(a, '.sources'))
+  const checkout = path.join(a, '.sources/dev')
+  await git(a, 'clone', source, checkout)
+  await fs.mkdir(path.join(a, 'skills'))
+  await fs.symlink(checkout, path.join(a, 'skills/dev'), 'junction')
+  await write(a, 'mcps.json', mcp(true))
+  await seed()
+  expect((await act(b, 'restore')).status).toBe('current')
+  await setSkillEnabled(a, 'dev', false)
+  expect(await check(a, undefined, false)).toMatchObject({ status: 'current', local: [] })
+  expect((await act(a, 'push')).status).toBe('current')
+  expect((await check(b, undefined, false)).status).toBe('current')
+  await write(b, 'agents/test.md', 'also upload this')
+  const result = await act(b, 'push', false)
+  expect(result.status, result.message).toBe('current')
+  const manifest = JSON.parse(await git(origin, 'show', 'main:sources.json'))
+  expect(manifest.skillRepos[0].enabledSkills[0].disabled).toBe(true)
+  expect((await fs.lstat(path.join(b, 'skills/dev'))).isSymbolicLink()).toBe(true)
+}, 60000)
 
 it('combines folder assignments without skipping a simultaneous text conflict', async () => {
   await seed()

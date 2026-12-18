@@ -16,6 +16,7 @@ import {
   setDiscoveredIgnoredBatchSetting,
   setDiscoveredIgnoredSetting,
   setHarnessEnabledSetting,
+  setPortableEnableStateSetting,
   unassignRepoAssetSetting,
   updateCentralRootSetting
 } from './settingsStore'
@@ -155,6 +156,12 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('settings:setAutoSyncOnToggle', async (_e, enabled: boolean) => {
     return setAutoSyncOnToggleSetting(enabled)
+  })
+  ipcMain.handle('settings:setPortableEnableState', async (_e, enabled: boolean) => {
+    if (typeof enabled !== 'boolean') throw new Error('Choose whether to sync enable states.')
+    const saved = await exclusive(() => setPortableEnableStateSetting(enabled), null)
+    if (!saved) throw new Error(syncRunning)
+    return saved
   })
 
   ipcMain.handle('settings:setDiscoveredIgnored', async (_e, assetId: string, ignored: boolean) => {
@@ -484,14 +491,26 @@ function registerIpcHandlers(): void {
 
   // Portable config manifest & Git repo sync
   ipcMain.handle('configRepo:portableSync', (_event, request) => portableSync(loadSettings, request))
+  const runConfigRepoAction = async (action: 'push' | 'pull') => {
+    const legacy = await exclusive(async () => {
+      const settings = await loadSettings()
+      if (settings.portableEnableState === false) return null
+      return action === 'push' ? publishConfig(settings) : pullConfigRepo(settings.centralRoot)
+    }, { ok: false, message: syncRunning })
+    if (legacy) return legacy
+    const checked = await portableSync(loadSettings, { action: 'check' })
+    const result = checked.status === action
+      ? await portableSync(loadSettings, { action, token: checked.token }) : checked
+    return { ok: result.status === 'current', message: result.message }
+  }
   ipcMain.handle('configRepo:status', async () => {
     const settings = await loadSettings()
-    return getConfigRepoStatus(settings.centralRoot)
+    return getConfigRepoStatus(settings.centralRoot, settings.portableEnableState)
   })
 
   ipcMain.handle('configRepo:publish', async () => {
     try {
-      return await publishConfig(await loadSettings())
+      return await runConfigRepoAction('push')
     } catch {
       return { ok: false, message: 'Could not load configuration for publishing.' }
     }
@@ -516,7 +535,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle('configRepo:restore', async () => {
     try {
       const settings = await loadSettings()
-      const restore = await restoreFromManifest(settings.centralRoot)
+      const restore = await restoreFromManifest(settings.centralRoot, settings.portableEnableState)
       const repoCount = restore.clonedSkillRepos.length + restore.clonedPluginRepos.length
       const linkCount = restore.restoredSkillLinks.length + restore.restoredPluginLinks.length
       const parts: string[] = []
@@ -551,7 +570,7 @@ function registerIpcHandlers(): void {
         async () => {
           try {
             const settings = await loadSettings()
-            return await install(settings.centralRoot, repoUrl)
+            return await install(settings.centralRoot, repoUrl, settings.portableEnableState)
           } catch (err: unknown) {
             return {
               ok: false,
@@ -566,8 +585,7 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('configRepo:pull', async () => {
     try {
-      const settings = await loadSettings()
-      return await pullConfigRepo(settings.centralRoot)
+      return await runConfigRepoAction('pull')
     } catch (err: unknown) {
       return {
         ok: false,

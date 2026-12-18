@@ -2,10 +2,27 @@ import { expect, it, vi } from 'vitest'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { loadSettings, saveSectionGroupsSetting, updateCentralRootSetting } from '../../src/main/settingsStore'
+import { loadSettings, saveSectionGroupsSetting, setPortableEnableStateSetting, updateCentralRootSetting } from '../../src/main/settingsStore'
 
 let userData: string
 vi.mock('electron', () => ({ app: { getPath: () => userData } }))
+
+it('defaults to syncing enable states and stores the preference only on this device', async () => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'portable-settings-'))
+  try {
+    const root = path.join(tmp, 'repo')
+    userData = path.join(tmp, 'first')
+    await updateCentralRootSetting(root)
+    expect((await loadSettings()).portableEnableState).toBe(true)
+    await setPortableEnableStateSetting(false)
+    expect((await loadSettings()).portableEnableState).toBe(false)
+    userData = path.join(tmp, 'second')
+    await updateCentralRootSetting(root)
+    expect((await loadSettings()).portableEnableState).toBe(true)
+  } finally {
+    await fs.rm(tmp, { recursive: true, force: true })
+  }
+})
 
 it('shares nested folders and assignments across machines without local settings', async () => {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'groups-'))

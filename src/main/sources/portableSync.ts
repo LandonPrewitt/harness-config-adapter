@@ -8,6 +8,7 @@ import { buildConfigManifest, getConfigRepoStatus, managedGitignore, MANIFEST_FI
 import { runGitCommand } from './gitUpdate'
 import { eligiblePaths, hasCredentials } from './publishConfig'
 import { mergeAssetGroups, parseAssetGroups } from './mergeAssetGroups'
+import { portableTree, workingTreePatch } from './portableEnableState'
 
 type Git = (...args: string[]) => Promise<string>
 const files = (raw: string) => raw.split('\0').filter(Boolean)
@@ -56,6 +57,7 @@ function validate(name: string, content: string) {
 // Stage the proposed export in a private index. No working files or staged edits change during review.
 async function snapshot(settings: AppSettings, git: Git, index: string, head: string) {
   const root = settings.centralRoot
+  const enableState = settings.portableEnableState !== false
   const staged = await git('diff', '--cached', '--name-only', '--no-renames', '-z')
   const layout = serializeAssetGroups(settings)
   const original = await read(root, groups)
@@ -63,7 +65,7 @@ async function snapshot(settings: AppSettings, git: Git, index: string, head: st
     !await git('diff', '--name-only', '--', groups)), 'Commit or unstage existing changes before syncing.')
   const old = await read(root, manifest)
   if (old !== null) validate(manifest, old)
-  const status = await getConfigRepoStatus(root)
+  const status = await getConfigRepoStatus(root, enableState)
   const sources = status.needsRestore ? await readConfigManifest(root) : await buildConfigManifest(root)
   ensure(sources, 'Check sources.json before syncing.')
   const paths = await eligiblePaths(root, sources)
@@ -90,6 +92,7 @@ async function snapshot(settings: AppSettings, git: Git, index: string, head: st
   await stage(head ? ['read-tree', head] : ['read-tree', '--empty'])
   if (paths.length) await stage(['--literal-pathspecs', 'add', '-A', '--pathspec-from-file=-',
     '--pathspec-file-nul'], paths.join('\0') + '\0')
+  const workingTree = enableState ? '' : await stage(['write-tree'])
   for (const [name, content] of generated) {
     validate(name, content)
     const blob = await runGitCommand(['hash-object', '-w', '--path=' + name, '--stdin'], root, content)
@@ -97,8 +100,8 @@ async function snapshot(settings: AppSettings, git: Git, index: string, head: st
   }
   const tree = await stage(['write-tree'])
   const dirty = files(await stage(['diff', '--cached', '--name-only', '--no-renames', '-z']))
-  return { tree, dirty, generated, originals, staged, restore: status.needsRestore,
-    fingerprint: digest(tree, staged, old, original, ignore, status.needsRestore) }
+  return { tree, workingTree, dirty, generated, originals, staged, restore: status.needsRestore,
+    fingerprint: digest(enableState, tree, workingTree, staged, old, original, ignore, status.needsRestore) }
 }
 
 async function inspectTree(git: Git, tree: string, changes: string[]) {
@@ -217,6 +220,7 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
   try {
     const settings = await load()
     const root = settings.centralRoot
+    const enableState = settings.portableEnableState !== false
     const git: Git = (...args) => runGitCommand(args, root)
     const branch = await git('symbolic-ref', 'HEAD').catch(() => '')
     const origin = await git('remote', 'get-url', 'origin').catch(() => '')
@@ -247,10 +251,18 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
       ? git('diff', '--no-renames', '--name-only', '-z', from, to)
       : git('ls-tree', '-r', '--name-only', '-z', to)))
     const plan = await snapshot(settings, git, index, head)
-    const ahead = head !== base || plan.dirty.length > 0
-    const behind = remote !== base
-    if (ahead) state.local = [...new Set([...await changed(base, plan.tree), ...plan.dirty])]
-    if (behind) state.remote = await changed(base, remote)
+    const project = (tree: string) => portableTree(root, index + '-merge', tree)
+    const projectedBase = enableState ? undefined : await project(base)
+    const projected = projectedBase && {
+      base: projectedBase,
+      local: head === base && !plan.dirty.length ? projectedBase : await project(plan.tree),
+      remote: remote === base ? projectedBase : await project(remote)
+    }
+    const ahead = projected ? projected.local.tree !== projected.base.tree : head !== base || plan.dirty.length > 0
+    const behind = projected ? projected.remote.tree !== projected.base.tree : remote !== base
+    if (ahead) state.local = projected ? await changed(projected.base.tree, projected.local.tree) :
+      [...new Set([...await changed(base, plan.tree), ...plan.dirty])]
+    if (behind) state.remote = await changed(projected ? projected.base.tree : base, projected ? projected.remote.tree : remote)
     state.token = digest(root, branch, origin, head, remote, plan.fingerprint)
     ensure(head || !remote, 'Clone the existing configuration before syncing this empty branch.')
     const status = plan.restore ? 'restore' : ahead ? behind ? 'review' : 'push' : behind ? 'pull' : 'current'
@@ -274,10 +286,10 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
     const refresh = () => runSync(load, { action: 'check' }, {
       ...state, local: [], remote: [], conflicts: [], token: ''
     })
-    const restore = async () => {
+    const restore = async (useManifestState = enableState) => {
       message = 'Could not restore all sources. Check access and retry.'
-      const result = await restoreFromManifest(root)
-      if (result.errors.length || (await getConfigRepoStatus(root)).needsRestore) {
+      const result = await restoreFromManifest(root, useManifestState)
+      if (result.errors.length || (await getConfigRepoStatus(root, enableState)).needsRestore) {
         return { ...await refresh(), message }
       }
     }
@@ -292,6 +304,67 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
       await backup(head)
       state.applied = true
       return await restore() ?? await finish(await refresh())
+    }
+    if (projected) {
+      // Merge the asset contents without their device-specific state, then apply each side's state separately.
+      message = 'Could not prepare configuration without enable states.'
+      let merged = behind ? projected.remote.tree : projected.local.tree
+      if (status === 'review') {
+        const commit = (tree: string, parent?: string) => git('commit-tree', tree,
+          ...(parent ? ['-p', parent] : []), '-m', 'chore: project portable configuration')
+        const common = await commit(projected.base.tree)
+        const local = await commit(projected.local.tree, common)
+        const incoming = await commit(projected.remote.tree, common)
+        const tree = await reconcile(root, git, index + '-merge', common, local, incoming, request, state)
+        if (!tree) return { ...state, status: 'conflict', message: 'Choose how to resolve each conflicting file.' }
+        merged = tree
+        state.conflicts = []
+      }
+      const published = await portableTree(root, index + '-merge', merged, projected.remote.state)
+      const applied = await portableTree(root, index + '-merge', merged, projected.local.state)
+      if (behind) await inspectTree(git, remote, await changed(base, remote))
+      if (ahead) await inspectTree(git, published.tree, await changed(remote, published.tree))
+      // Parent the upload on the remote only: unpublished local history can contain enable states.
+      const target = ahead ? await git('commit-tree', published.tree, ...(remote ? ['-p', remote] : []),
+        '-m', 'chore: update portable configuration') : remote
+      ensure(target)
+      const patch = index + '.patch'
+      const hasPatch = await workingTreePatch(root, plan.workingTree, applied.tree, patch)
+      const current = await load()
+      ensure(current.centralRoot === root && (await snapshot(current, git, index, head)).fingerprint === plan.fingerprint)
+      await verify(head)
+      if (head !== remote) await backup(head)
+      message = 'Could not apply configuration safely. Check local files and retry.'
+      await runGitCommand(['read-tree', target], root, undefined, index)
+      const lock = path.join(dir, 'index.lock')
+      await fs.copyFile(index, lock, fs.constants.COPYFILE_EXCL)
+      try {
+        ensure(await git('diff', '--cached', '--name-only', '--no-renames', '-z') === plan.staged)
+        if (plan.staged) ensure(!await git('diff', '--name-only', '--', groups) &&
+          await read(root, groups) === plan.originals.get(groups))
+        if (hasPatch) await git('apply', '--whitespace=nowarn', '--', patch)
+        try {
+          await git('update-ref', branch, target, head || '0'.repeat(target.length))
+        } catch (error) {
+          if (hasPatch) await git('apply', '--reverse', '--whitespace=nowarn', '--', patch)
+          throw error
+        }
+        await fs.rename(lock, path.join(dir, 'index'))
+      } finally {
+        await fs.rm(lock, { force: true })
+      }
+      if (behind) {
+        state.applied = true
+        const pending = await restore(true)
+        if (pending) return pending
+      }
+      if (ahead) {
+        message = 'Could not send changes. Local commits are saved. Check again and retry.'
+        await verify(target)
+        await git('push', '--porcelain', '--no-follow-tags', 'origin', target + ':' + branch)
+      }
+      ensure(await latest() === target && await getHead() === target)
+      return await finish(await refresh())
     }
 
     // A secret removed from the latest version would still travel in the pushed history.
@@ -357,6 +430,6 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
   } catch (error) {
     return { ...state, status: 'error', conflicts: [], message: error instanceof SyncError ? error.message : message }
   } finally {
-    if (index) for (const file of [index, index + '-merge']) await fs.rm(file, { force: true }).catch(() => {})
+    if (index) for (const file of [index, index + '-merge', index + '.patch']) await fs.rm(file, { force: true }).catch(() => {})
   }
 }

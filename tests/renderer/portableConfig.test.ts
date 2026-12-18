@@ -31,12 +31,13 @@ function model(status: PortableSyncState['status']): PortableSync {
   }
 }
 
-function card(sync: PortableSync, repo: ConfigRepoStatus | null = null) {
+function card(sync: PortableSync, repo: ConfigRepoStatus | null = null, enableState = true) {
   return renderToStaticMarkup(
     createElement(PortableConfig, {
       sync,
       repo,
       root: '/config',
+      enableState,
       onPickDirectory: vi.fn(),
       onPreview: vi.fn(),
       planning: false
@@ -65,6 +66,10 @@ describe('Portable Config', () => {
     expect(card(model('disconnected'), { isGitRepo: true } as ConfigRepoStatus)).toContain(
       'Choose directory'
     )
+  })
+  it('reflects the device setting in the options switch', () => {
+    expect(card(model('current'))).toMatch(/id="portable-enable-state"[^>]+aria-checked="true"/)
+    expect(card(model('current'), null, false)).toMatch(/id="portable-enable-state"[^>]+aria-checked="false"/)
   })
 
   it('shows the repository, copy control and optional harness preview', () => {

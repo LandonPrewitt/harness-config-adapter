@@ -85,6 +85,7 @@ export interface AppSettings {
   isCustomCentralRoot: boolean
   onboardingCompleted: boolean
   autoSyncOnToggle?: boolean
+  portableEnableState?: boolean
   enabledHarnesses: Record<string, boolean>
   customHarnesses: CustomHarnessDefinition[]
   ignoredDiscoveredIds?: string[]
@@ -251,6 +252,7 @@ export interface AdapterApi {
   pickDirectory: () => Promise<string | null>
   completeOnboarding: () => Promise<AppSettings>
   setAutoSyncOnToggle: (enabled: boolean) => Promise<AppSettings>
+  setPortableEnableState: (enabled: boolean) => Promise<AppSettings>
   setDiscoveredIgnored: (assetId: string, ignored: boolean) => Promise<AppSettings>
   setDiscoveredIgnoredBatch: (assetIds: string[], ignored: boolean) => Promise<AppSettings>
   saveSectionGroups: (

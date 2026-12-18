@@ -26,6 +26,18 @@ async function testLayout() {
     if (page === 'Settings') {
       await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent === 'Settings').click()`)
       await waitFor(`document.querySelector('main h1')?.textContent === 'Settings'`)
+      await evaluate(`document.querySelector('button[aria-label="Portable Config options"]').click()`)
+      const toggle = `document.getElementById('portable-enable-state')`
+      const checked = enabled => `${toggle}?.getAttribute('aria-checked') === '${enabled}'`
+      await waitFor(`${checked(true)} && !${toggle}.disabled`)
+      await evaluate(`${toggle}.click()`)
+      await waitFor(`${checked(false)} && ${toggle}.getAttribute('aria-busy') === 'true'`)
+      await evaluate(`window.api.finishPortableEnableStateSave(true)`)
+      await waitFor(`${checked(false)} && !${toggle}.disabled && document.body.textContent.includes('Enable states stay on this device.')`)
+      await evaluate(`${toggle}.click()`)
+      await waitFor(`${checked(true)} && ${toggle}.getAttribute('aria-busy') === 'true'`)
+      await evaluate(`window.api.finishPortableEnableStateSave(false)`)
+      await waitFor(`${checked(false)} && !${toggle}.disabled && document.body.textContent.includes('Could not save options.')`)
       await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('Compatibility Ledger')).click()`)
       await waitFor(`document.querySelector('main table tbody tr')?.offsetWidth > 0`)
     } else {

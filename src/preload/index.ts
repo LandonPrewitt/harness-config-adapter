@@ -21,6 +21,7 @@ const api: AdapterApi = {
   completeOnboarding: () => ipcRenderer.invoke('settings:completeOnboarding'),
   setAutoSyncOnToggle: (enabled: boolean) =>
     ipcRenderer.invoke('settings:setAutoSyncOnToggle', enabled),
+  setPortableEnableState: (enabled) => ipcRenderer.invoke('settings:setPortableEnableState', enabled),
   setDiscoveredIgnored: (assetId: string, ignored: boolean) =>
     ipcRenderer.invoke('settings:setDiscoveredIgnored', assetId, ignored),
   setDiscoveredIgnoredBatch: (assetIds: string[], ignored: boolean) =>

@@ -6,9 +6,10 @@ type LocalAction =
   | { action: 'restoreLocal' }
   | { action: 'clone'; url: string }
   | { action: 'switch'; url: string }
+  | { action: 'enableState'; enabled: boolean }
 type Request = PortableSyncRequest | LocalAction
 type Feedback = { ok: boolean; message: string }
-const localActions: ReadonlySet<string> = new Set(['save', 'restoreLocal', 'clone', 'switch'])
+const localActions: ReadonlySet<string> = new Set(['save', 'restoreLocal', 'clone', 'switch', 'enableState'])
 const isLocal = (request: Request): request is LocalAction => localActions.has(request.action)
 
 /**
@@ -49,7 +50,12 @@ export function usePortableSync(
         let result: PortableSyncState
         if (isLocal(request)) {
           localAction = true
-          const outcome = await (request.action === 'clone'
+          const outcome = await (request.action === 'enableState'
+            ? window.api.setPortableEnableState(request.enabled).then(() => ({
+                ok: true,
+                message: request.enabled ? 'Enable states will sync.' : 'Enable states stay on this device.'
+              }))
+            : request.action === 'clone'
             ? window.api.cloneConfigRepo(request.url)
             : request.action === 'switch'
               ? window.api.switchConfigRepo(request.url)
@@ -60,6 +66,7 @@ export function usePortableSync(
           if (
             directory === currentRoot.current &&
             request.action !== 'save' &&
+            request.action !== 'enableState' &&
             (outcome.ok || 'restore' in outcome)
           ) {
             setPreview(true)
