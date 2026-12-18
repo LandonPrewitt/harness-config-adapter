@@ -3,10 +3,22 @@ const { contextBridge } = require('electron')
 const longName = 'a'.repeat(200)
 let portableEnableState = true
 let finishSave
+let rejectHarnessSave
 let uploaded = false
 let discoveredAssets = []
 const syncRequests = []
 const openedUrls = []
+const harnesses = [
+  ['zulu', 'Zulu Active', 'ide', true, true],
+  ['bravo', 'Bravo Disabled', 'cli', true, false],
+  ['delta', 'Delta Inactive', 'ide', false, false],
+  ['charlie', 'Charlie Active', 'cli', true, true],
+  ['alpha', 'Alpha Undetected', 'cli', false, true]
+].map(([id, name, category, detected, enabled]) => ({
+  id, name, category, detected, enabled,
+  skillsPath: `/fixture/harnesses/${id}/skills`, mcpFormat: 'none', usesNativeAgentsDir: false,
+  existingSkillCount: 0, existingMcpCount: 0, syncedSkillCount: 0, conflictCount: 0
+}))
 const pluginRepos = [
   ['source', 'https://fixture-user:fixture-secret@example.org/team/plugin.git'],
   ['ssh', 'git@example.org:team/ssh.git'],
@@ -43,7 +55,9 @@ contextBridge.exposeInMainWorld('api', {
     }
   }),
   finishPortableEnableStateSave: ok => finishSave(ok),
-  scan: async () => ({ harnesses: [], skills: [], repos: [], mcps: [], conflicts: [], discoveredAssets, plugins, pluginRepos }),
+  scan: async () => ({ harnesses, skills: [], repos: [], mcps: [], conflicts: [], discoveredAssets, plugins, pluginRepos }),
+  setHarnessEnabled: () => new Promise((_resolve, reject) => { rejectHarnessSave = reject }),
+  rejectHarnessSave: () => rejectHarnessSave(new Error('Could not save harness.')),
   setDiscoveredKinds: kinds => {
     discoveredAssets = kinds.map((kind, index) => ({
       id: `${kind}-${index}`,

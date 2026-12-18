@@ -102,6 +102,67 @@ async function testCentralPluginOrigins(evaluate, waitFor) {
   await evaluate(`delete navigator.clipboard`)
 }
 
+async function testHarnessGroups(evaluate, waitFor) {
+  const clickButton = (selector, text) => evaluate(`
+    [...document.querySelectorAll(${JSON.stringify(selector)})].find(
+      button => button.textContent.trim().startsWith(${JSON.stringify(text)})
+    ).click()
+  `)
+  const names = `container => [...container.querySelectorAll('[role="switch"]')]
+    .map(toggle => toggle.ariaLabel.replace('Toggle ', ''))`
+  const groups = `[...document.querySelectorAll('main h2')].map(heading => [
+    heading.textContent, (${names})(heading.nextElementSibling)
+  ])`
+  const top = 'Enabled and detected'
+  const bottom = 'Disabled or undetected'
+  const allGroups = [
+    [top, ['Charlie Active', 'Zulu Active']],
+    [bottom, ['Alpha Undetected', 'Bravo Disabled', 'Delta Inactive']]
+  ]
+  const checkGroups = async expected => assert.deepEqual(await evaluate(groups), expected)
+  await clickButton('nav button', 'Harnesses')
+  await waitFor(`document.querySelector('main h1')?.textContent === 'Harnesses'`)
+
+  for (const density of ['Compact', 'Normal', 'Expanded']) {
+    const densityButton = `document.querySelector('button[aria-label="${density} view"]')`
+    await evaluate(`${densityButton}.click()`)
+    await waitFor(`${densityButton}.ariaPressed === 'true'`)
+    await checkGroups(allGroups)
+    const sideBySide = await evaluate(`(() => {
+      const [first, second] = document.querySelector('main h2').nextElementSibling.children
+      return first.getBoundingClientRect().right <= second.getBoundingClientRect().left
+    })()`)
+    assert.equal(sideBySide, density === 'Normal', density)
+  }
+
+  const statusButtons = 'main [aria-label="Filter by status"] button'
+  for (const [status, expected] of [
+    ['Enabled', ['Alpha Undetected', 'Charlie Active', 'Zulu Active']],
+    ['Disabled', ['Bravo Disabled', 'Delta Inactive']]
+  ]) {
+    await clickButton(statusButtons, status)
+    await waitFor(`${groups}.length === 0`)
+    assert.deepEqual(await evaluate(`(${names})(document.querySelector('main'))`), expected)
+  }
+  await clickButton(statusButtons, 'All')
+  await clickButton('main button', 'CLI Agents')
+  await checkGroups([[top, ['Charlie Active']], [bottom, ['Alpha Undetected', 'Bravo Disabled']]])
+  await evaluate(`(() => {
+    const field = document.querySelector('main input[placeholder="Filter…"]')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '/bravo/')
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  })()`)
+  await checkGroups([[bottom, ['Bravo Disabled']]])
+
+  const toggle = `document.querySelector('main [aria-label="Toggle Bravo Disabled"]')`
+  await evaluate(`${toggle}.click()`)
+  await waitFor(`${toggle}.disabled && ${toggle}.ariaChecked === 'true'`)
+  await checkGroups([[top, ['Bravo Disabled']]])
+  await evaluate('window.api.rejectHarnessSave()')
+  await waitFor(`!${toggle}.disabled && ${toggle}.ariaChecked === 'false'`)
+  await checkGroups([[bottom, ['Bravo Disabled']]])
+}
+
 async function testLayout() {
   const win = new BrowserWindow({
     show: false,
@@ -207,6 +268,9 @@ async function testLayout() {
   win.setContentSize(980, 340)
   await testDiscoveredNavigation(evaluate, waitFor)
   await testCentralPluginOrigins(evaluate, waitFor)
+  win.setContentSize(1280, 800)
+  await waitFor('innerWidth === 1280')
+  await testHarnessGroups(evaluate, waitFor)
 }
 
 app.whenReady().then(testLayout).then(() => app.exit(0), error => {

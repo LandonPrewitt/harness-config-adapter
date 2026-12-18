@@ -111,6 +111,13 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
     })
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
 
+  const groups = statusFilter === 'all'
+    ? [
+        { heading: 'Enabled and detected', items: filtered.filter((h) => h.enabled && h.detected) },
+        { heading: 'Disabled or undetected', items: filtered.filter((h) => !h.enabled || !h.detected) }
+      ]
+    : [{ heading: null, items: filtered }]
+
   const handleCreateCustom = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
     if (!customName.trim() || !customSkillsPath.trim()) return
@@ -241,10 +248,12 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
                 : 'No harnesses match the current filters.'}
           </div>
         </FadeSlide>
-      ) : density === 'compact' ? (
-        <FadeSlide key="compact" direction="up" distance={4} duration={0.11}>
+      ) : groups.filter(({ items }) => items.length > 0).map(({ heading, items }) => (
+        <FadeSlide key={`${heading ?? 'filtered'}-${density}`} direction="up" distance={4} duration={0.11}>
+          {heading && <h2 className="mb-2 text-xs font-medium text-slate-400">{heading}</h2>}
+          {density === 'compact' ? (
             <div className="rounded-xl border border-slate-800/90 bg-[#0e121c] divide-y divide-slate-800/70 overflow-hidden">
-              {filtered.map((h) => (
+              {items.map((h) => (
                 <div
                   key={h.id}
                   className={`px-3.5 py-2 flex items-center justify-between gap-3 transition-colors ${
@@ -319,11 +328,9 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
                 </div>
               ))}
             </div>
-          </FadeSlide>
-        ) : (
-          <FadeSlide key={density} direction="up" distance={4} duration={0.11}>
+          ) : (
             <div className={density === 'expanded' ? 'space-y-3' : 'grid grid-cols-1 lg:grid-cols-2 gap-3'}>
-              {filtered.map((h) => (
+              {items.map((h) => (
                 <div
                   key={h.id}
                   className={`rounded-xl border p-4 transition-all ${
@@ -440,8 +447,9 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
                 </div>
               ))}
             </div>
-          </FadeSlide>
-        )}
+          )}
+        </FadeSlide>
+      ))}
 
       {/* Add Custom Harness Modal */}
       <AnimatedModal
