@@ -334,6 +334,7 @@ export interface AdapterApi {
 
   // Portable config manifest & Git repo sync
   getConfigRepoStatus: () => Promise<ConfigRepoStatus>
+  portableSync: (request: PortableSyncRequest) => Promise<PortableSyncState>
   publishConfig: () => Promise<{ ok: boolean; message: string }>
   syncConfigManifest: () => Promise<{ ok: boolean; message: string }>
   restoreConfigSources: () => Promise<ConfigRepoSyncResult>
@@ -366,4 +367,21 @@ export interface AppUpdateState {
   downloadPercent?: number
   message?: string
   isPackaged: boolean
+}
+
+export type PortableSyncState = {
+  status: 'disconnected' | 'current' | 'push' | 'pull' | 'review' | 'conflict' | 'restore' | 'error'
+  message: string
+  lastSync: number | null
+  local: string[]
+  remote: string[]
+  conflicts: Array<{ path: string; local: string | null; remote: string | null; editable: boolean }>
+  token: string
+  applied?: boolean
+}
+
+export type PortableSyncRequest = {
+  action: 'check' | 'push' | 'pull' | 'review' | 'resolve' | 'restore'
+  token?: string
+  resolutions?: Record<string, { choice: 'local' | 'remote' | 'manual'; content?: string }>
 }

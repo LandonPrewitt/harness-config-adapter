@@ -234,10 +234,13 @@ export async function getRepoInfo(
   }
 }
 
-export async function listRepositories(centralRoot: string): Promise<ClonedSourceRepo[]> {
+export async function listRepositories(centralRoot: string, readOnly = false): Promise<ClonedSourceRepo[]> {
   const sourcesDir = path.join(centralRoot, '.sources')
-  await fs.mkdir(sourcesDir, { recursive: true })
-  const entries = await fs.readdir(sourcesDir, { withFileTypes: true }).catch(() => [])
+  if (!readOnly) await fs.mkdir(sourcesDir, { recursive: true })
+  const entries = await fs.readdir(sourcesDir, { withFileTypes: true }).catch(error => {
+    if (readOnly && error.code !== 'ENOENT') throw error
+    return []
+  })
   const repos: ClonedSourceRepo[] = []
 
   for (const entry of entries) {

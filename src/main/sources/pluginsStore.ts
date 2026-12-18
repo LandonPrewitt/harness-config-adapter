@@ -578,10 +578,13 @@ export async function getPluginRepoInfo(
   }
 }
 
-export async function listPluginRepos(centralRoot: string): Promise<ClonedPluginRepo[]> {
+export async function listPluginRepos(centralRoot: string, readOnly = false): Promise<ClonedPluginRepo[]> {
   const sourcesDir = path.join(centralRoot, '.plugin-sources')
-  await fs.mkdir(sourcesDir, { recursive: true })
-  const entries = await fs.readdir(sourcesDir, { withFileTypes: true }).catch(() => [])
+  if (!readOnly) await fs.mkdir(sourcesDir, { recursive: true })
+  const entries = await fs.readdir(sourcesDir, { withFileTypes: true }).catch(error => {
+    if (readOnly && error.code !== 'ENOENT') throw error
+    return []
+  })
   const repos: ClonedPluginRepo[] = []
 
   for (const entry of entries) {

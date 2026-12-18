@@ -15,10 +15,10 @@ export function gitEnv(
   return { ...env, PATH: [...existing, ...missing].join(':') }
 }
 
-export async function runGitCommand(args: string[], cwd?: string, input?: string): Promise<string> {
+export async function runGitCommand(args: string[], cwd?: string, input?: string, index?: string, raw = false): Promise<string> {
   const command = execFileAsync('git', args, {
     cwd,
-    env: gitEnv(),
+    env: { ...gitEnv(), GIT_TERMINAL_PROMPT: '0', ...(index ? { GIT_INDEX_FILE: index } : {}) },
     windowsHide: true,
     maxBuffer: 10 * 1024 * 1024
   })
@@ -27,7 +27,7 @@ export async function runGitCommand(args: string[], cwd?: string, input?: string
     command.child.stdin?.on('error', () => {}).end(input)
   }
   const { stdout } = await command
-  return stdout.endsWith('\0') ? stdout : stdout.trim()
+  return raw || stdout.endsWith('\0') ? stdout : stdout.trim()
 }
 
 async function fetchOriginBranch(repoPath: string): Promise<string> {

@@ -1,3 +1,4 @@
+import { portableSync } from './sources/portableSync'
 import { exportConfig, publishConfig } from './sources/publishConfig'
 import { locateInFileManager } from './fileManager'
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
@@ -481,6 +482,7 @@ function registerIpcHandlers(): void {
   })
 
   // Portable config manifest & Git repo sync
+  ipcMain.handle('configRepo:portableSync', (_event, request) => portableSync(loadSettings, request))
   ipcMain.handle('configRepo:status', async () => {
     const settings = await loadSettings()
     return getConfigRepoStatus(settings.centralRoot)

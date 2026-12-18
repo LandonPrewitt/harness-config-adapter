@@ -277,16 +277,17 @@ export async function updateManagedGitignore(
   manifest?: ConfigSourcesManifest | null
 ): Promise<void> {
   const resolvedManifest = manifest === undefined ? await readConfigManifest(centralRoot) : manifest
-  const managedLines = buildManagedGitignoreBlock(resolvedManifest)
   const gitignorePath = path.join(centralRoot, '.gitignore')
 
   const existingRaw = await fs.readFile(gitignorePath, 'utf8').catch(() => null)
+  const next = managedGitignore(existingRaw, resolvedManifest)
+  if (existingRaw !== next) await fs.writeFile(gitignorePath, next, 'utf8')
+}
+
+export function managedGitignore(existingRaw: string | null, manifest: ConfigSourcesManifest | null) {
+  const managedLines = buildManagedGitignoreBlock(manifest)
   if (existingRaw === null || existingRaw.trim().length === 0) {
-    const nextContent = managedLines.join('\n') + '\n'
-    if (existingRaw !== nextContent) {
-      await fs.writeFile(gitignorePath, nextContent, 'utf8')
-    }
-    return
+    return managedLines.join('\n') + '\n'
   }
 
   const eol = existingRaw.includes('\r\n') ? '\r\n' : '\n'
@@ -309,10 +310,7 @@ export async function updateManagedGitignore(
     nextLines = [...lines, '', ...managedLines]
   }
 
-  const nextContent = nextLines.join(eol) + eol
-  if (existingRaw !== nextContent) {
-    await fs.writeFile(gitignorePath, nextContent, 'utf8')
-  }
+  return nextLines.join(eol) + eol
 }
 
 // Never copy embedded access tokens into the manifest or the Settings panel.
@@ -324,10 +322,10 @@ function portableRemote(raw: string): string {
   return url.toString()
 }
 
-export async function syncConfigManifest(centralRoot: string): Promise<ConfigSourcesManifest> {
+export async function buildConfigManifest(centralRoot: string): Promise<ConfigSourcesManifest> {
   const [skillRepoList, pluginRepoList] = await Promise.all([
-    listRepositories(centralRoot),
-    listPluginRepos(centralRoot)
+    listRepositories(centralRoot, true),
+    listPluginRepos(centralRoot, true)
   ])
 
   const skillRepos: ManifestSkillRepoEntry[] = []
@@ -426,6 +424,11 @@ export async function syncConfigManifest(centralRoot: string): Promise<ConfigSou
     pluginRepos
   }
 
+  return manifest
+}
+
+export async function syncConfigManifest(centralRoot: string): Promise<ConfigSourcesManifest> {
+  const manifest = await buildConfigManifest(centralRoot)
   await fs.mkdir(centralRoot, { recursive: true })
   await fs.writeFile(
     path.join(centralRoot, MANIFEST_FILENAME),

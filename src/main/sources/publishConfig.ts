@@ -18,13 +18,31 @@ const portablePaths = [
 const privateFiles = [':(exclude,glob)**/.env*', ':(exclude,glob)**/*.pem', ':(exclude,glob)**/*.key']
 const stagedMessage = 'Commit or unstage existing changes before publishing.'
 
-function hasCredentials(server: CanonicalMcpEntry): boolean {
+export function hasCredentials(server: CanonicalMcpEntry): boolean {
   const fields = Object.entries(server.env ?? {}).concat(Object.entries(server.headers ?? {}))
   const sensitive = /token|secret|auth|password|api[_-]?key|cookie|credential/i
   const placeholder = /^\$\{[^}]+\}$/
   return fields.some(([key, value]) => sensitive.test(key) && value && !placeholder.test(value)) ||
     /https?:\/\/[^/\s]+@|[?&](token|key|api[_-]?key)=/i.test(server.url ?? '') ||
     (server.args ?? []).some((arg) => /^--(token|password|api[_-]?key)(=|$)/i.test(arg))
+}
+
+export async function eligiblePaths(root: string, manifest: Awaited<ReturnType<typeof exportConfig>>) {
+  const git = (...args: string[]) => runGitCommand(args, root)
+  // Directory-only ignore rules do not cover symlinks on every platform.
+  const links = [
+    ...manifest.skillRepos.flatMap((repo) => repo.enabledSkills.map((s) => 'skills/' + s.skillName)),
+    ...manifest.pluginRepos.flatMap((repo) => repo.enabledPlugins.map((p) => 'plugins/' + p.pluginName))
+  ]
+  const linkedPaths = new Set(links.flatMap((link) => [link, '.disabled/' + link]))
+
+  // Include tracked deletions while skipping missing and ignored paths on new machines.
+  return (await git('ls-files', '-z', '--cached', '--others', '--exclude-standard',
+    '--', ...portablePaths, ...privateFiles)).split('\0').filter((file) => {
+    if (!file || file.endsWith('/')) return false
+    const depth = file.startsWith('.disabled/') ? 3 : 2
+    return !linkedPaths.has(file.split('/', depth).join('/'))
+  })
 }
 
 let publishing = false
@@ -57,21 +75,8 @@ export async function publishConfig(settings: AppSettings) {
 
     message = 'Could not save portable configuration.'
     const manifest = await exportConfig(settings)
-    // Directory-only ignore rules do not cover symlinks on every platform.
-    const links = [
-      ...manifest.skillRepos.flatMap((repo) => repo.enabledSkills.map((s) => 'skills/' + s.skillName)),
-      ...manifest.pluginRepos.flatMap((repo) => repo.enabledPlugins.map((p) => 'plugins/' + p.pluginName))
-    ]
-    const linkedPaths = new Set(links.flatMap((link) => [link, '.disabled/' + link]))
-
-    // Include tracked deletions while skipping missing and ignored paths on new machines.
     message = 'Could not stage portable configuration.'
-    const paths = (await git('ls-files', '-z', '--cached', '--others', '--exclude-standard',
-      '--', ...portablePaths, ...privateFiles)).split('\0').filter((file) => {
-      if (!file || file.endsWith('/')) return false
-      const depth = file.startsWith('.disabled/') ? 3 : 2
-      return !linkedPaths.has(file.split('/', depth).join('/'))
-    })
+    const paths = await eligiblePaths(settings.centralRoot, manifest)
     if (paths.includes('mcps.json') && (await git('ls-files', '--deleted', '--', 'mcps.json')) === '') {
       message = 'Check mcps.json for embedded credentials before publishing.'
       const raw = await fs.readFile(path.join(settings.centralRoot, 'mcps.json'), 'utf8')

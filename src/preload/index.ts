@@ -99,6 +99,7 @@ const api: AdapterApi = {
   deletePlugin: (pluginId: string) => ipcRenderer.invoke('plugins:delete', pluginId),
 
   getConfigRepoStatus: () => ipcRenderer.invoke('configRepo:status'),
+  portableSync: (request) => ipcRenderer.invoke('configRepo:portableSync', request),
   publishConfig: () => ipcRenderer.invoke('configRepo:publish'),
   syncConfigManifest: () => ipcRenderer.invoke('configRepo:syncManifest'),
   restoreConfigSources: () => ipcRenderer.invoke('configRepo:restore'),
