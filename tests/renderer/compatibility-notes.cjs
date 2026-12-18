@@ -54,9 +54,15 @@ async function checkCompatibilityNotes() {
   const details = label('Toggle Caveman details')
   const visiblePluginNote = `[...document.querySelectorAll('main li')].some(li => li.textContent.includes(${JSON.stringify(pluginReason)}) && !li.closest('[inert]'))`
   const bodyShows = text => shows('document.body', text)
+  const openOverviewPreview = async () => {
+    await waitFor(`document.querySelector('main h1')?.textContent === 'Overview'`)
+    const previewButtons = `[...document.querySelectorAll('button')].filter(button => button.textContent.trim() === 'Preview & Sync')`
+    assert.equal(await evaluate(`${previewButtons}.length`), 1)
+    assert.equal(await evaluate(`Boolean(${previewButtons}[0].closest('aside'))`), true)
+    await evaluate(`${previewButtons}[0].click()`)
+  }
 
-  await waitFor(`document.querySelector('main h1')?.textContent === 'Overview'`)
-  await evaluate(`${button('Preview & Sync')}.click()`)
+  await openOverviewPreview()
   await waitFor(shows(dialog, 'Everything is up to date'))
   assert.equal(await evaluate(`${button('Up to Date')}.disabled`), true)
   assert.doesNotMatch(await evaluate(`${dialog}.textContent`), /skipped|Caveman|events/i)
@@ -82,10 +88,14 @@ async function checkCompatibilityNotes() {
 
   await evaluate(`${nav('MCP Servers')}.click()`)
   await waitFor(bodyShows(`Test OpenCode: ${mcpReason}`))
+  await evaluate(`${nav('Settings')}.click()`)
+  await waitFor(`Boolean(${button('Tabular Grid')})`)
+  await evaluate(`${button('Tabular Grid')}.click()`)
+  await waitFor(`${button('Tabular Grid')}.getAttribute('aria-pressed') === 'true'`)
   await evaluate(`${nav('Overview')}.click()`)
   writeServers({ events, invalid: { transport: 'sse' } })
   fs.writeFileSync(path.join(root, 'skills', 'new.md'), '# New skill')
-  await evaluate(`${button('Preview & Sync')}.click()`)
+  await openOverviewPreview()
   await waitFor(shows(dialog, '1 skipped'))
   assert.match(await evaluate(`${dialog}.textContent`), /Invalid MCP URL/)
   assert.doesNotMatch(await evaluate(`${dialog}.textContent`), /Caveman|events|Unsupported MCP transport/)

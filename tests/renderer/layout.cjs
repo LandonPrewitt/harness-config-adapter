@@ -184,8 +184,15 @@ async function testHarnessGroups(evaluate, waitFor) {
 }
 
 async function testTabularOriginFilesNoOverlap(evaluate, waitFor) {
-  await evaluate(`document.querySelector('button[aria-label="Switch to Tabular Grid"]').click()`)
-  await waitFor(`Boolean(document.querySelector('button[aria-label="Switch to Classic"]'))`)
+  const setAppearance = async style => {
+    await evaluate(`[...document.querySelectorAll('nav button')].find(b => b.querySelector('span.truncate')?.textContent === 'Settings').click()`)
+    const option = `[...document.querySelectorAll('[aria-label="Appearance style"] button')].find(b => b.textContent.trim() === ${JSON.stringify(style)})`
+    await waitFor(`Boolean(${option})`)
+    await evaluate(`${option}.click()`)
+    await waitFor(`${option}.getAttribute('aria-pressed') === 'true'`)
+    assert.equal(await evaluate(`document.querySelector('aside button[aria-label="Switch to Classic"], aside button[aria-label="Switch to Tabular Grid"]')`), null)
+  }
+  await setAppearance('Tabular Grid')
   await evaluate(`[...document.querySelectorAll('nav button')].find(b => b.querySelector('span.truncate')?.textContent === 'Skills').click()`)
   await waitFor(`document.querySelector('main h1')?.textContent === 'Skills' && document.querySelector('main').textContent.includes('200 files')`)
 
@@ -223,8 +230,7 @@ async function testTabularOriginFilesNoOverlap(evaluate, waitFor) {
     `Files tag overflowed its column cell: ${JSON.stringify(metrics)}`
   )
 
-  await evaluate(`document.querySelector('button[aria-label="Switch to Classic"]').click()`)
-  await waitFor(`Boolean(document.querySelector('button[aria-label="Switch to Tabular Grid"]'))`)
+  await setAppearance('Classic')
 }
 
 async function testLayout() {

@@ -20,7 +20,6 @@ import {
   PuzzleIcon,
   RefreshCwIcon,
   SettingsIcon,
-  TableIcon,
   XIcon
 } from './components/icons/AnimatedIcons'
 import type {
@@ -171,10 +170,9 @@ const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
 const SyncCtaButton: React.FC<{
   label: string
   className: string
-  iconSize?: number
   loading?: boolean
   onClick: () => void
-}> = ({ label, className, iconSize = 14, loading = false, onClick }) => {
+}> = ({ label, className, loading = false, onClick }) => {
   const [hovered, setHovered] = useState(false)
   return (
     <IconHoverContext.Provider value={hovered && !loading}>
@@ -189,7 +187,7 @@ const SyncCtaButton: React.FC<{
         onMouseLeave={() => setHovered(false)}
         className={`${className}${loading ? ' opacity-75 cursor-wait' : ''}`}
       >
-        <RefreshCwIcon size={iconSize} animate={loading} />
+        <RefreshCwIcon size={14} animate={loading} />
         {label}
       </motion.button>
     </IconHoverContext.Provider>
@@ -1032,16 +1030,6 @@ export default function App(): React.JSX.Element | null {
               </div>
               <div className={`flex items-center gap-0.5 shrink-0 ${isMac ? 'app-no-drag' : ''}`}>
                 <IconButton
-                  tooltip={isTabular ? 'Switch to Classic' : 'Switch to Tabular Grid'}
-                  tooltipSide="right"
-                  size={isTabular ? 'xs' : 'sm'}
-                  active={isTabular}
-                  aria-pressed={isTabular}
-                  onClick={() => handleAppearanceStyleChange(isTabular ? 'classic' : 'tabular')}
-                >
-                  <TableIcon size={14} />
-                </IconButton>
-                <IconButton
                   tooltip="Refresh from disk"
                   tooltipSide="right"
                   size={isTabular ? 'xs' : 'sm'}
@@ -1256,16 +1244,7 @@ export default function App(): React.JSX.Element | null {
         <FadeSlide key={tab} direction="up" distance={4} duration={0.11}>
             {tab === 'overview' && (
               <div className="space-y-6">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <h1 className="text-2xl font-semibold text-white">Overview</h1>
-                  <SyncCtaButton
-                    label="Preview & Sync"
-                    iconSize={15}
-                    loading={planningSync}
-                    onClick={() => void handlePreviewSync()}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors shadow-lg shadow-indigo-500/20 cursor-pointer"
-                  />
-                </div>
+                <h1 className="text-2xl font-semibold text-white">Overview</h1>
 
                 {/* Stats Row */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
