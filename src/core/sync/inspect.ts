@@ -1,3 +1,4 @@
+import { contextModeBundle } from '../harnesses/contextModeBundle'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type {
@@ -17,7 +18,7 @@ import { disabledIds, inspectRemoval } from '../linking/disabled'
 import { compileInstructions, inspectBlock, type BlockEdit } from './instructions'
 import { digest, openState } from '../state/store'
 import { current, readConfig, readRegistry } from './mcp'
-import { inspectLegacyOpenCodeRegistration } from './opencodeConfig'
+import { hasContextModeRegistration, inspectLegacyOpenCodeRegistration } from './opencodeConfig'
 import { inspectOpenCodePluginLink, inspectPlugin, unsupportedOpenCodePlugin } from './plugins'
 import { inspectCentralAgentLink, inspectDisabledAgentRemoval } from './agents'
 
@@ -454,7 +455,14 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
                       return []
                     }
                     try {
-                      const source = await inspectOpenCodeSource(plugin.pluginPath)
+                      const bundle = await contextModeBundle(plugin.pluginPath)
+                      const directory = bundle ?? plugin.pluginPath
+                      const source = await inspectOpenCodeSource(directory)
+                      if (bundle && source && h.mcpConfigPath && await hasContextModeRegistration(h.mcpConfigPath, bundle)) {
+                        const registered = prepare('plugin', plugin.id, h.mcpConfigPath, directory)
+                          .record('unchanged', 'Context Mode is already registered in OpenCode.', source)
+                        return [registered, ...await planBundledSkills(plugin.pluginPath, registered[0])]
+                      }
                       if (!source) {
                         unsupported.add(plugin.pluginPath)
                         noteIncompatibility('plugin', plugin.id, unsupportedOpenCodePlugin)
@@ -472,10 +480,11 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
                         if (oldCopy) return [row.record('skip', oldCopy.reason, oldCopy.fingerprint)]
                         return []
                       }
+                      const native = prepare('plugin', plugin.id, target, directory)
                       const link = isCentralPlugins
-                        ? row.record('unchanged', 'Already in the central plugins directory.', source)
-                        : await inspectOpenCodePluginLink(plugin.pluginPath, target, row.managed, source)
-                          .then(result => row.record(result.action, result.reason, result.fingerprint))
+                        ? native.record('unchanged', 'Already in the central plugins directory.', source)
+                        : await inspectOpenCodePluginLink(directory, target, native.managed, source)
+                          .then(result => native.record(result.action, result.reason, result.fingerprint))
                       if (link[1].item.action === 'conflict' || link[1].item.action === 'skip') return [link]
                       return [link, ...await planBundledSkills(plugin.pluginPath, link[0])]
                     } catch {

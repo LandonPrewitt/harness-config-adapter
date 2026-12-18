@@ -1,3 +1,4 @@
+import { contextModeBundle } from './contextModeBundle'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import ts from 'typescript'
@@ -70,6 +71,16 @@ export async function inspectOpenCodeSource(sourceDir: string): Promise<string |
     const relative = path.relative(directory, file)
     if (relative.split(path.sep)[0] === '..' || path.isAbsolute(relative) || !(await fs.stat(file)).isFile()) return undefined
     const source = await fs.readFile(file, 'utf8')
+    // The published Context Mode bundle exports a compiled { id, server, setup }
+    // object, not a source-level Plugin.define call. Never execute it during scans.
+    if (candidate === './opencode/plugin.js' && await contextModeBundle(directory) === directory) {
+      const definition = /var (\w+) = \{ id: PLUGIN_ID, server, setup \};/.exec(source)
+      if (definition && source.includes('async function setup(') &&
+          source.includes(definition[1] + ' as default,')) {
+        return digest([directory, candidate, rawPackage, source])
+      }
+      return undefined
+    }
     return hasServerDefinition(file, source)
       ? digest([directory, candidate, rawPackage, source])
       : undefined

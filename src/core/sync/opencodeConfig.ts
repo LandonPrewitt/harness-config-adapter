@@ -1,4 +1,5 @@
-import { applyEdits, createScanner, parseTree, type ParseError } from 'jsonc-parser'
+import path from 'node:path'
+import { applyEdits, createScanner, parse, parseTree, type ParseError } from 'jsonc-parser'
 import { digest, readText, writeChecked } from '../state/store'
 
 export async function inspectLegacyOpenCodeRegistration(configPath: string, managed?: string) {
@@ -38,4 +39,19 @@ export async function inspectLegacyOpenCodeRegistration(configPath: string, mana
 export async function removeLegacyOpenCodeRegistration(configPath: string, managed: string) {
   const change = await inspectLegacyOpenCodeRegistration(configPath, managed)
   if (change) await writeChecked(configPath, change.raw, change.next)
+}
+
+/** Respect current and legacy package registrations without taking ownership. */
+export async function hasContextModeRegistration(configPath: string, bundle: string) {
+  const raw = await readText(configPath)
+  if (!raw?.trim()) return false
+  const errors: ParseError[] = []
+  const config = parse(raw, errors, { allowTrailingComma: true })
+  if (errors.length) throw new Error('Cannot safely inspect OpenCode registrations.')
+  return [config?.plugin, config?.plugins].some(entries =>
+    Array.isArray(entries) && entries.some(entry => {
+      const spec = Array.isArray(entry) ? entry[0] : entry?.package ?? entry
+      return typeof spec === 'string' && (/^context-mode(?:@.+)?$/.test(spec) ||
+        (path.isAbsolute(spec) && !path.relative(spec, bundle)))
+    }))
 }
