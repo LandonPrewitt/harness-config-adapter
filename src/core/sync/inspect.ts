@@ -572,8 +572,12 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
             try {
               const bundle = source && await contextModeBundle(source)
               if (source && !bundle) return false
-              if (h.id !== 'pi' && registry.entries.some(entry => entry.id === 'context-mode')) {
-                if (source) rows.push(row.record('skip', 'Context Mode is managed separately in MCP Servers.'))
+              const ownServer = h.id !== 'pi' && registry.entries.find(entry => entry.id === 'context-mode')
+              if (ownServer) {
+                // Already provided by the MCP list, so there is nothing to do or warn about.
+                if (source) rows.push(ownServer.enabled
+                  ? row.record('unchanged', 'Context Mode is already set up through MCP Servers.')
+                  : row.record('skip', 'Context Mode is turned off in MCP Servers. Delete that entry to use the plugin here.'))
                 return true
               }
               const plan = await contextIntegration(h, target, bundle, row.managed)

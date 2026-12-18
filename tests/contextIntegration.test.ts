@@ -77,6 +77,18 @@ it('syncs the release and host-specific Context Mode registrations across enable
     expect(await fs.readFile(hook, 'utf8')).toContain('hook.mjs')
     expect(await fs.readFile(vscode, 'utf8')).toContain('server.mjs')
     await sync('unchanged')
+    const mcps = path.join(centralRoot, 'mcps.json')
+    const listed = await fs.readFile(mcps, 'utf8').catch(() => undefined)
+    const viaMcpList = async (enabled: boolean) => {
+      await fs.writeFile(mcps, JSON.stringify({ version: 1, servers: {
+        'context-mode': { transport: 'stdio', command: 'node', args: ['server.mjs'], enabled }
+      } }))
+      return (await runPlanSync(settings)).items.find(i => i.kind === 'plugin' && i.harnessId === 'vscode-copilot')
+    }
+    expect(await viaMcpList(true)).toMatchObject({ action: 'unchanged', reason: expect.stringContaining('already set up') })
+    expect(await viaMcpList(false)).toMatchObject({ action: 'skip', reason: expect.stringContaining('turned off') })
+    if (listed === undefined) await fs.rm(mcps)
+    else await fs.writeFile(mcps, listed)
     const installed = await fs.readFile(hook, 'utf8')
     await fs.writeFile(hook, 'manual')
     const modified = await runPlanSync(settings)
