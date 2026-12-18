@@ -31,6 +31,10 @@ it('syncs the release and host-specific Context Mode registrations across enable
     for (const manifest of ['.claude-plugin/plugin.json', '.codex-plugin/plugin.json', 'gemini-extension.json']) {
       await put(manifest, '{"name":"context-mode","version":"2.2.21"}')
     }
+    await put('hooks/claude-code.json', '{}')
+    await put('codex/skills/test/SKILL.md', 'Codex')
+    await put('skills/test/SKILL.md', 'Common')
+    await put('pi/index.js', '// unrelated')
     for (const agent of ['vscode', 'kiro']) {
       await put('hooks/' + agent + '.json', JSON.stringify({ hooks: [{ command: 'node hook.mjs --agent ' + agent }] }))
     }
@@ -53,6 +57,15 @@ it('syncs the release and host-specific Context Mode registrations across enable
     }
     await sync('create')
     for (const h of harnesses.filter(h => h.pluginsPath)) {
+      const dir = path.join(h.pluginsPath!, name)
+      const specific = {
+        'claude-code': ['.claude-plugin', 'hooks', 'skills'],
+        'codex-cli': ['.codex-plugin', 'codex'],
+        'gemini-cli': ['gemini-extension.json', 'hooks', 'skills']
+      }[h.id]!
+      expect((await fs.readdir(dir)).sort()).toEqual([...specific, 'server.mjs', 'hook.mjs', 'package.json'].sort())
+      if (h.id !== 'codex-cli') expect(await fs.readdir(path.join(dir, 'hooks')))
+        .toEqual([h.id === 'claude-code' ? 'claude-code.json' : 'hooks.json'])
       expect(await fs.readFile(path.join(h.pluginsPath!, name, 'server.mjs'), 'utf8')).toBe('// bundled server')
     }
     const gemini = harnesses.find(h => h.id === 'gemini-cli')!

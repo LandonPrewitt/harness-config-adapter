@@ -23,6 +23,11 @@ export interface PluginCommitResult {
 export const unsupportedOpenCodePlugin = 'No supported OpenCode V2 server plugin entrypoint was found.'
 
 export async function inspectOpenCodePluginLink(source: string, target: string, managed: string | undefined, sourceFingerprint: string) {
+  if (await contextModeBundle(source)) {
+    const result = await inspectPlugin(source, path.basename(target), target, 'opencode', managed)
+    if (result.action === 'unsupported') throw new Error(result.reason)
+    return { ...result, action: result.action, fingerprint: digest([result.fingerprint, sourceFingerprint]) }
+  }
   const check = await inspectSkill(source, target, managed)
   const reason = {
     create: 'Link the native OpenCode plugin to its central source.',
@@ -38,6 +43,9 @@ export async function commitOpenCodePluginLink(source: string, target: string, m
 ): Promise<PluginCommitResult> {
   if (!await inspectOpenCodeSource(source)) throw new Error(unsupportedOpenCodePlugin)
   if (resolution?.action === 'adopt') throw new Error('Use Backup & Replace or Keep Local for plugin conflicts.')
+  if (await contextModeBundle(source)) {
+    return commitPlugin(source, path.basename(target), target, 'opencode', managed, resolution)
+  }
   return resolution ? resolveSkill(source, target, resolution.backup, resolution.action) : linkSkill(source, target, managed)
 }
 
@@ -146,6 +154,35 @@ async function extractRulesText(realSource: string): Promise<string | null> {
   return null
 }
 
+// The release contains several complete integrations. Never expose the whole
+// directory to a host, even when the central source is itself a junction.
+const contextFiles = {
+  opencode: ['opencode/plugin.js'],
+  'claude-code': ['.claude-plugin/plugin.json', 'hooks/claude-code.json', 'skills', 'hook.mjs'],
+  codex: ['.codex-plugin/plugin.json', '.codex-plugin/hooks.json', '.codex-plugin/mcp.json', 'codex/skills', 'hook.mjs'],
+  'gemini-cli': ['gemini-extension.json', 'hooks/hooks.json', 'skills', 'hook.mjs']
+}
+
+async function copyContextRelease(bundle: string, out: string, host: keyof typeof contextFiles) {
+  const files = ['LICENSE', 'server.mjs', 'run.mjs', 'search.mjs', 'cli.mjs', ...contextFiles[host]]
+  await fs.cp(bundle, out, {
+    recursive: true,
+    filter: async file => {
+      const relative = path.relative(bundle, file).split(path.sep).join('/')
+      return (!relative || files.some(name => name === relative || name.startsWith(relative + '/') ||
+        relative.startsWith(name + '/'))) && !(await fs.lstat(file)).isSymbolicLink()
+    }
+  })
+  const pkg = await readJsonObject(path.join(bundle, 'package.json'))
+  if (!pkg) throw new Error('Missing Context Mode package metadata.')
+  const { name, version, type, license, repository, engines, bin, dependencies } = pkg
+  const entry = './opencode/plugin.js'
+  await writeDeterministicJson(path.join(out, 'package.json'), {
+    name, version, type, license, repository, engines, bin, dependencies,
+    ...(host === 'opencode' && { main: entry, exports: { '.': entry, './server': entry } })
+  })
+}
+
 export async function buildAdaptedPlugin(
   sourceDir: string,
   pluginId: string,
@@ -162,23 +199,26 @@ export async function buildAdaptedPlugin(
     throw new Error(`Plugin source must be a directory: ${sourceDir}`)
   }
 
+  const bundle = await contextModeBundle(realSource)
   if (targetFormat === 'opencode') {
+    if (bundle && await inspectOpenCodeSource(bundle)) {
+      await copyContextRelease(bundle, outDir, targetFormat)
+      return {}
+    }
     throw new Error('OpenCode plugin registration requires an OpenCode config path.')
   }
 
   // The repository's top-level manifests refer to build-time files. Its release
   // directory contains the complete runtime with host-specific hooks and servers.
-  const bundle = await contextModeBundle(realSource)
   if (bundle && (targetFormat === 'antigravity' || targetFormat === 'cursor')) {
     return { incompatible: 'Context Mode does not support this harness.' }
   }
-  if (bundle && ['claude-code', 'codex', 'gemini-cli'].includes(targetFormat)) {
+  if (bundle && (targetFormat === 'claude-code' || targetFormat === 'codex' || targetFormat === 'gemini-cli')) {
     const native = (await declarativePluginManifests(bundle)).find(m => m.format === targetFormat)
     if (!native || !await isFile(path.join(bundle, 'server.mjs')) || !await isFile(path.join(bundle, 'hook.mjs'))) {
       return { incompatible: 'The Context Mode release is incomplete for this harness.' }
     }
-    await fs.cp(bundle, outDir, { recursive: true, filter: async file =>
-      path.basename(file) !== '.git' && !(await fs.lstat(file)).isSymbolicLink() })
+    await copyContextRelease(bundle, outDir, targetFormat)
     if (targetFormat === 'gemini-cli' && bundle !== realSource) {
       // Gemini's checkout-level hooks refer to the nested release. We install it at the extension root.
       const hooks = path.join(realSource, 'hooks', 'hooks.json')

@@ -356,7 +356,7 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
     }
   })
 
-  it('links the packaged Context Mode V2 server, preserves manual registrations and cleans up on disable', async () => {
+  it('installs only the OpenCode release files, migrates managed links, preserves manual registrations and cleans up on disable', async () => {
     const tmp = await makeTempDir()
     vi.spyOn(os, 'homedir').mockReturnValue(tmp)
     const centralRoot = path.join(tmp, 'central')
@@ -376,6 +376,8 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
     await fs.writeFile(path.join(release, 'package.json'), JSON.stringify(pkg))
     const source = 'async function setup(ctx) {}\nvar bundled = { id: PLUGIN_ID, server, setup };\nexport { bundled as default, setup };'
     await fs.writeFile(server, source)
+    await fs.mkdir(path.join(release, '.claude-plugin'))
+    await fs.writeFile(path.join(release, 'gemini-extension.json'), '{}')
     const oc = path.join(tmp, 'opencode')
     const config = path.join(oc, 'opencode.jsonc')
     const pluginsPath = path.join(oc, 'plugins')
@@ -399,8 +401,17 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
     expect(await fs.readFile(config, 'utf8')).toBe(registered)
     await expect(fs.lstat(target)).rejects.toMatchObject({ code: 'ENOENT' })
     await fs.writeFile(config, '{"plugin":[]}')
-    await sync('create')
-    expect(await fs.realpath(target)).toBe(await fs.realpath(release))
+    // Simulate an installation made by the previous adapter version.
+    const old = await linkSkill(release, target)
+    const state = await openState(centralRoot)
+    state.entries[digest(['test-opencode', 'plugin', name, target])] = { managed: old.fingerprint }
+    await state.save()
+    await sync('update')
+    expect((await fs.lstat(target)).isSymbolicLink()).toBe(false)
+    expect(await fs.readFile(path.join(release, 'gemini-extension.json'), 'utf8')).toBe('{}')
+    expect((await fs.readdir(target)).sort()).toEqual(['opencode', 'package.json'])
+    expect(JSON.parse(await fs.readFile(path.join(target, 'package.json'), 'utf8')).exports['./server'])
+      .toBe('./opencode/plugin.js')
     expect(await fs.readFile(path.join(target, 'opencode', 'plugin.js'), 'utf8')).toBe(source)
     expect(await fs.readFile(path.join(skillsPath, 'ctx-doctor', 'SKILL.md'), 'utf8')).toBe('# Doctor')
     await sync('unchanged')
