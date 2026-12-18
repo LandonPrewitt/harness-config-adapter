@@ -59,6 +59,7 @@ Your existing files are **never silently overwritten**:
 - **Central Source of Truth (`~/.agents/` or custom path):**
   - `skills/` — locally authored skills and links to enabled skills from cloned repos.
   - `.sources/` — shallow-cloned (`--depth 1`) open-source git repositories; click **Fetch & Pull** to update every linked harness automatically.
+  - `asset-groups.json` stores folder names, nesting and asset assignments. For existing folders, sync the sources manifest once, then commit and push this file with your config. Cloning or pulling restores the folders. Older repositories without this file use local settings.
   - `mcps.json` — canonical MCP server registry translated safely into each harness's native config format (JSON, JSONC, TOML, YAML).
   - `.backups/` — automatic timestamped backups whenever you choose *Back up & Replace*.
 - **Smart Cross-Platform Linking:**

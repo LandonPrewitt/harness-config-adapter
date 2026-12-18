@@ -1,3 +1,4 @@
+import { readAssetGroups, writeAssetGroups } from './assetGroupsStore'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { app } from 'electron'
@@ -29,7 +30,7 @@ function defaultSettings(): AppSettings {
   }
 }
 
-export async function loadSettings(): Promise<AppSettings> {
+async function loadLocalSettings(): Promise<AppSettings> {
   const settingsPath = getSettingsPath()
   try {
     const raw = await fs.readFile(settingsPath, 'utf8')
@@ -57,6 +58,17 @@ export async function loadSettings(): Promise<AppSettings> {
   }
 }
 
+export async function loadSettings(): Promise<AppSettings> {
+  const settings = await loadLocalSettings()
+  const assetGroups = await readAssetGroups(settings.centralRoot)
+  return assetGroups ? { ...settings, assetGroups } : settings
+}
+
+async function saveGroups(settings: AppSettings): Promise<AppSettings> {
+  await writeAssetGroups(settings)
+  return saveSettings(settings)
+}
+
 export async function saveSettings(settings: AppSettings): Promise<AppSettings> {
   const settingsPath = getSettingsPath()
   await fs.mkdir(path.dirname(settingsPath), { recursive: true })
@@ -65,7 +77,7 @@ export async function saveSettings(settings: AppSettings): Promise<AppSettings> 
 }
 
 export async function updateCentralRootSetting(newRoot: string | null): Promise<AppSettings> {
-  const current = await loadSettings()
+  const current = await loadLocalSettings()
   const defaultRoot = getDefaultCentralRoot()
   const resolved = newRoot?.trim() ? path.resolve(newRoot.trim()) : defaultRoot
   const next: AppSettings = {
@@ -74,7 +86,8 @@ export async function updateCentralRootSetting(newRoot: string | null): Promise<
     isCustomCentralRoot:
       path.resolve(resolved).toLowerCase() !== path.resolve(defaultRoot).toLowerCase()
   }
-  return saveSettings(next)
+  await saveSettings(next)
+  return loadSettings()
 }
 
 export async function setAutoSyncOnToggleSetting(enabled: boolean): Promise<AppSettings> {
@@ -110,7 +123,7 @@ export async function saveSectionGroupsSetting(
   config: SectionGroupsConfig
 ): Promise<AppSettings> {
   const current = await loadSettings()
-  return saveSettings({
+  return saveGroups({
     ...current,
     assetGroups: {
       ...(current.assetGroups ?? {}),
@@ -138,7 +151,7 @@ export async function autoAssignRepoAssetSetting(
     assetId,
     siblingAssetIds
   )
-  return saveSettings({
+  return saveGroups({
     ...current,
     assetGroups: {
       ...(current.assetGroups ?? {}),
@@ -153,7 +166,7 @@ export async function unassignRepoAssetSetting(
 ): Promise<AppSettings> {
   const current = await loadSettings()
   const nextSection = unassignAssetFromGroups(current.assetGroups?.[section], assetId)
-  return saveSettings({
+  return saveGroups({
     ...current,
     assetGroups: {
       ...(current.assetGroups ?? {}),

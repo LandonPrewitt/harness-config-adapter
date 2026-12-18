@@ -1,3 +1,4 @@
+import { writeAssetGroups } from './assetGroupsStore'
 import { locateInFileManager } from './fileManager'
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
 import fs from 'node:fs'
@@ -489,6 +490,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle('configRepo:syncManifest', async () => {
     try {
       const settings = await loadSettings()
+      await writeAssetGroups(settings)
       const manifest = await syncConfigManifest(settings.centralRoot)
       return {
         ok: true,
