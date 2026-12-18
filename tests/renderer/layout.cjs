@@ -29,6 +29,8 @@ async function testLayout() {
       await evaluate(`document.querySelector('button[aria-label="Portable Config options"]').click()`)
       const toggle = `document.getElementById('portable-enable-state')`
       const checked = enabled => `${toggle}?.getAttribute('aria-checked') === '${enabled}'`
+      const toggleLabel = `document.querySelector('label[for="portable-enable-state"]')`
+      const confirmation = `${toggleLabel}.parentElement.querySelector('[role="status"]')`
       await waitFor(`${checked(true)} && !${toggle}.disabled`)
 
       const card = `document.querySelector('[aria-label="Portable Config"]')`
@@ -48,15 +50,26 @@ async function testLayout() {
       await evaluate(`${toggle}.click()`)
       await waitFor(`${checked(false)} && ${toggle}.getAttribute('aria-busy') === 'true'`)
       await evaluate(`window.api.finishPortableEnableStateSave(true)`)
-      await waitFor(`${checked(false)} && !${toggle}.disabled && document.body.textContent.includes('Enable states stay on this device.')`)
+      await waitFor(`${checked(false)} && !${toggle}.disabled && ${confirmation}.textContent === 'Enable states stay on this device.'`)
+      assert.equal(await evaluate(`${confirmation}.getBoundingClientRect().left > ${toggleLabel}.getBoundingClientRect().right`), true)
       assert.deepEqual(await evaluate(`[...${files}.children].map(file => file.textContent)`), ['skills/removed/SKILL.md'])
       await evaluate(`${disclosure}.click()`)
       await waitFor(`${disclosure}.getAttribute('aria-expanded') === 'false' && !!${files}.closest('[inert]')`)
 
       await evaluate(`${toggle}.click()`)
       await waitFor(`${checked(true)} && ${toggle}.getAttribute('aria-busy') === 'true'`)
+      await evaluate(`window.api.finishPortableEnableStateSave(true)`)
+      await waitFor(`${checked(true)} && !${toggle}.disabled && ${confirmation}.textContent === 'Enable states will sync.'`)
+      const opacity = `Number(getComputedStyle(${confirmation}.firstElementChild).opacity)`
+      await waitFor(`${opacity} === 1`)
+      await waitFor(`${confirmation}.firstElementChild && ${opacity} > 0 && ${opacity} < 1`)
+      await waitFor(`${confirmation}.textContent === ''`)
+
+      await evaluate(`${toggle}.click()`)
+      await waitFor(`${checked(false)} && ${toggle}.getAttribute('aria-busy') === 'true'`)
       await evaluate(`window.api.finishPortableEnableStateSave(false)`)
-      await waitFor(`${checked(false)} && !${toggle}.disabled && document.body.textContent.includes('Could not save options.')`)
+      await waitFor(`${checked(true)} && !${toggle}.disabled && document.body.textContent.includes('Could not save options.')`)
+      assert.equal(await evaluate(`${confirmation}.textContent`), '')
 
       await evaluate(`${disclosure}.click()`)
       await waitFor(`${disclosure}.getAttribute('aria-expanded') === 'true'`)

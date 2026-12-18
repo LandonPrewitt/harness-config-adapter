@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { CheckCircle2, Cloud, TriangleAlert } from 'lucide-react'
 import type { ConfigRepoStatus, PortableSyncState } from '@shared/ipc'
 import { repositoryInputError } from '@shared/gitUrl'
@@ -98,6 +98,7 @@ interface Props {
 
 export function PortableConfig({ sync, repo, root, enableState, onPickDirectory, onPreview, planning }: Props) {
   const { state, busy, run, feedback } = sync
+  const reduceMotion = useReducedMotion()
   const [advanced, setAdvanced] = useState(false)
   const [uploadPreview, setUploadPreview] = useState(false)
   const uploadPreviewId = useId()
@@ -108,6 +109,7 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
   const [nextUrl, setNextUrl] = useState('')
   const [nextEnableState, setNextEnableState] = useState<boolean>()
   const syncsEnableState = nextEnableState ?? enableState
+  const enableStateSaved = feedback?.ok && feedback.action === 'enableState'
   const status = state?.status ?? 'current'
   const uploadPaths = state?.status === 'push' ? state.local : undefined
   const pick = status === 'disconnected' && repo?.isGitRepo
@@ -368,7 +370,7 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
               : state?.message}
           </FadeSlide>
         )}
-        {feedback && (
+        {feedback && !enableStateSaved && (
           <FadeSlide key={'feedback-' + feedback.message} className="mt-2 break-words">
             <span role="status" className={feedback.ok ? 'text-emerald-300' : 'text-rose-300'}>
               {feedback.message}
@@ -399,7 +401,24 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
           className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3"
         >
           <div className="mb-1 flex w-full items-center justify-between gap-3">
-            <label htmlFor="portable-enable-state" className="font-medium text-slate-200">Sync enable states</label>
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+              <label htmlFor="portable-enable-state" className="font-medium text-slate-200">Sync enable states</label>
+              <span role="status" className="text-[11px] text-emerald-300">
+                <AnimatePresence mode="wait">
+                  {feedback && enableStateSaved && (
+                    <motion.span
+                      key={feedback.message}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: reduceMotion ? 0 : 0.24 }}
+                    >
+                      {feedback.message}
+                    </motion.span>
+                  )}
+                </AnimatePresence>
+              </span>
+            </div>
             <div className="flex items-center gap-2">
               {nextEnableState !== undefined && <RefreshCwIcon animate size={13} />}
               <button

@@ -8,7 +8,7 @@ type LocalAction =
   | { action: 'switch'; url: string }
   | { action: 'enableState'; enabled: boolean }
 type Request = PortableSyncRequest | LocalAction
-type Feedback = { ok: boolean; message: string }
+type Feedback = { ok: boolean; message: string; action: Request['action'] }
 const localActions: ReadonlySet<string> = new Set(['save', 'restoreLocal', 'clone', 'switch', 'enableState'])
 const isLocal = (request: Request): request is LocalAction => localActions.has(request.action)
 
@@ -36,6 +36,14 @@ export function usePortableSync(
   const generation = useRef(0)
   const pending = useRef(false)
   const [retry, setRetry] = useState(0)
+
+  useEffect(() => {
+    if (!feedback?.ok || feedback.action !== 'enableState') return
+    const timer = window.setTimeout(() => {
+      setFeedback((current) => (current === feedback ? undefined : current))
+    }, 4000)
+    return () => window.clearTimeout(timer)
+  }, [feedback])
 
   const run = useCallback(
     async (request: Request) => {
@@ -73,7 +81,7 @@ export function usePortableSync(
           }
           await refresh()
           if (start !== generation.current) return
-          setFeedback(outcome)
+          setFeedback({ ...outcome, action: request.action })
           localAction = false
           setBusy('check')
           result = await window.api.portableSync({ action: 'check' })
@@ -89,7 +97,7 @@ export function usePortableSync(
         if (start !== generation.current) return
         const message = error instanceof Error ? error.message : 'Could not sync configuration.'
         if (localAction) {
-          setFeedback({ ok: false, message })
+          setFeedback({ ok: false, message, action: request.action })
         } else {
           setState((previous) => ({
             status: 'error',
