@@ -95,19 +95,26 @@ describe('central agent sync and disable removal', () => {
 
     const active = path.join(centralRoot, 'agents')
     const disabled = path.join(centralRoot, '.disabled', 'agents')
-    for (const name of ['working', 'superpowers', 'explicitly-disabled', 'copy', 'unrelated']) {
+    for (const name of ['working', 'superpowers', 'explicitly-disabled', 'copy', 'disabled-alias']) {
       await fs.writeFile(path.join(active, `${name}.md`), `Central ${name}`)
     }
     const working = path.join(agents, 'working.md')
     const dangling = path.join(agents, 'superpowers.md')
     const disabledLink = path.join(agents, 'explicitly-disabled.md')
     const localCopy = path.join(agents, 'copy.md')
+    const workingAlias = path.join(agents, 'working-alias.md')
+    const disabledAlias = path.join(agents, 'disabled-alias.md')
     const unrelated = path.join(agents, 'unrelated.md')
-    await fs.symlink(path.relative(agents, path.join(active, 'working.md')), working, 'file')
+    const workingTarget = path.relative(agents, path.join(active, 'working.md'))
+    await fs.symlink(workingTarget, working, 'file')
+    await fs.symlink(workingTarget, workingAlias, 'file')
     await fs.writeFile(dangling, 'Former local duplicate')
     await fs.symlink(path.relative(agents, path.join(disabled, 'explicitly-disabled.md')), disabledLink, 'file')
     await fs.writeFile(localCopy, 'Local copy')
-    const unrelatedTarget = path.join(disabled, 'copy.md')
+    const disabledAliasTarget = path.join(disabled, 'copy.md')
+    await fs.symlink(disabledAliasTarget, disabledAlias, 'file')
+    const unrelatedTarget = path.join(home, 'unrelated.md')
+    await fs.writeFile(unrelatedTarget, 'Unrelated agent')
     await fs.symlink(unrelatedTarget, unrelated, 'file')
 
     const settings: AppSettings = {
@@ -126,7 +133,7 @@ describe('central agent sync and disable removal', () => {
     await expect(replaceDuplicateAsset(settings, cached.id)).rejects.toThrow('can no longer be replaced safely')
     expect((await fs.lstat(dangling)).isSymbolicLink()).toBe(true)
 
-    for (const name of ['superpowers', 'explicitly-disabled', 'copy', 'unrelated']) {
+    for (const name of ['superpowers', 'explicitly-disabled', 'copy', 'disabled-alias']) {
       await setAgentEnabled(centralRoot, `${name}.md`, false)
     }
     await expect(fs.realpath(dangling)).rejects.toMatchObject({ code: 'ENOENT' })
@@ -164,6 +171,8 @@ describe('central agent sync and disable removal', () => {
     await expect(fs.readFile(path.join(disabled, 'explicitly-disabled.md'), 'utf8')).resolves.toBe('Central explicitly-disabled')
     await expect(fs.readFile(working, 'utf8')).resolves.toBe('Central working')
     expect((await fs.lstat(working)).isSymbolicLink()).toBe(true)
+    await expect(fs.readlink(workingAlias)).resolves.toBe(workingTarget)
+    await expect(fs.readlink(disabledAlias)).resolves.toBe(disabledAliasTarget)
     await expect(fs.readlink(unrelated)).resolves.toBe(unrelatedTarget)
     await expect(fs.readFile(localCopy, 'utf8')).resolves.toBe('Local copy')
 

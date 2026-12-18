@@ -202,8 +202,10 @@ export async function discoverExternalAssets(
       if (f.toLowerCase().endsWith('.md')) centralInstructionFiles.add(f.toLowerCase())
     }
   }
-  const [activeAgents, disabledAgents] = await Promise.all(['agents', path.join('.disabled', 'agents')].map(async (dir) => {
-    const files = await fs.readdir(path.join(scan.centralRoot, dir), { withFileTypes: true }).catch(() => [])
+  const agentDirs = [path.join(scan.centralRoot, 'agents'), path.join(scan.centralRoot, '.disabled', 'agents')]
+  const centralAgentDirs = await Promise.all(agentDirs.map(safeRealpath))
+  const [activeAgents, disabledAgents] = await Promise.all(agentDirs.map(async (dir) => {
+    const files = await fs.readdir(dir, { withFileTypes: true }).catch(() => [])
     return files.filter(file => file.isFile()).map(file => file.name)
   }))
   const activeAgentFiles = new Set(activeAgents)
@@ -458,6 +460,8 @@ export async function discoverExternalAssets(
       if (!stat) continue
       const isSymlink = stat.isSymbolicLink()
       if (isSymlink) {
+        const targetReal = await fs.realpath(fullPath).catch(() => undefined)
+        if (targetReal && centralAgentDirs.some(dir => isInsideDir(targetReal, dir))) continue
         if (await inspectCentralAgentLink(scan.centralRoot, fullPath).catch(() => undefined)) continue
       } else if (!stat.isFile()) {
         continue
