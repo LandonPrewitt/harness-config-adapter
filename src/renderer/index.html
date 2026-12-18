@@ -22,9 +22,9 @@
       }
       /* Keep the same indicator on screen until React renders the app. */
       #root:not(:empty) + #startup-status { display: none; }
-      #startup-status svg { color: oklch(67.3% 0.182 276.935); }
+      #startup-icon { display: flex; color: oklch(67.3% 0.182 276.935); }
       @media (prefers-reduced-motion: no-preference) {
-        #startup-status svg { animation: startup-spin 0.9s linear infinite; }
+        #startup-icon { will-change: transform; animation: startup-spin 0.9s linear infinite; }
       }
       @keyframes startup-spin { to { transform: rotate(1turn); } }
     </style>
@@ -32,14 +32,19 @@
   <body class="bg-[#0b0e14] text-slate-100 antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
     <div id="root"></div>
     <div id="startup-status" role="status">
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8m0-5v5h-5m5 4a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16m5 0H3v5" />
-      </svg>
+      <span id="startup-icon" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8m0-5v5h-5m5 4a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16m5 0H3v5" />
+        </svg>
+      </span>
       <span id="startup-label">Starting app…</span>
     </div>
     <script type="module">
-      // Let Electron show the loading screen even while the React bundle is in flight.
-      window.addEventListener('load', () => { void import('/src/main.tsx') }, { once: true })
+      window.addEventListener('load', async () => {
+        // Let Electron present the startup indicator before evaluating the React bundle.
+        await window.api?.whenStartupWindowShown?.()
+        void import('/src/main.tsx')
+      }, { once: true })
     </script>
   </body>
 </html>

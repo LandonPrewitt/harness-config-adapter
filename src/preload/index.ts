@@ -13,6 +13,7 @@ import type {
 
 const api: AdapterApi = {
   platform: process.platform,
+  whenStartupWindowShown: () => ipcRenderer.invoke('startup:window-shown'),
 
   getSettings: () => ipcRenderer.invoke('settings:get'),
   getViewDensity: (legacyValue) => ipcRenderer.invoke('settings:getViewDensity', legacyValue),

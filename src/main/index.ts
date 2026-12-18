@@ -125,6 +125,8 @@ function createWindow(): void {
       sandbox: false
     }
   })
+  const firstShow = new Promise<void>(resolve => win.once('show', () => resolve()))
+  win.webContents.ipc.handle('startup:window-shown', () => firstShow)
   win.once('ready-to-show', () => win.show())
 
   if (process.env.ELECTRON_RENDERER_URL) {

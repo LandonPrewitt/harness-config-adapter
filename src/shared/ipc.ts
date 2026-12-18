@@ -247,6 +247,7 @@ export type ViewDensity = 'compact' | 'normal' | 'expanded'
 
 export interface AdapterApi {
   platform: NodeJS.Platform
+  whenStartupWindowShown: () => Promise<void>
 
   // Settings & onboarding
   getSettings: () => Promise<AppSettings>
