@@ -75,6 +75,9 @@ it('preserves local edits and enable states when two managed checkouts sync', as
   a = path.join(tmp, 'a-managed')
   const aCheckout = await importManagedCheckout(a)
   const bCheckout = await importManagedCheckout(b)
+  await write(bCheckout, '.git/info/exclude', '.idea/\n')
+  await fs.mkdir(path.join(bCheckout, '.idea'))
+  await write(bCheckout, '.idea/workspace.xml', 'local IDE settings')
   await fs.unlink(path.join(b, 'skills/dev'))
   expect((await act(b, 'restore')).status).toBe('current')
   await write(a, 'agents/remote.md', 'remote advance')
@@ -84,7 +87,8 @@ it('preserves local edits and enable states when two managed checkouts sync', as
   await setSkillEnabled(b, 'dev', false)
   const clean = async () => {
     expect(await git(aCheckout, 'status', '--porcelain', '--untracked-files=all', '--ignored')).toBe('')
-    expect(await git(bCheckout, 'status', '--porcelain', '--untracked-files=all', '--ignored')).toBe('')
+    expect(await git(bCheckout, 'status', '--porcelain', '--untracked-files=all')).toBe('')
+    expect(await read(bCheckout, '.idea/workspace.xml')).toBe('local IDE settings')
   }
   await clean()
   await expect(fs.lstat(path.join(b, '.git'))).rejects.toMatchObject({ code: 'ENOENT' })
@@ -112,6 +116,25 @@ it('preserves local edits and enable states when two managed checkouts sync', as
   expect(JSON.parse(await read(a, 'mcps.json')).servers.test.enabled).toBe(true)
   await clean()
 }, 120000)
+
+it('preserves ignored checkout files when an incoming commit tracks the same path', async () => {
+  expect((await act(a, 'push')).status).toBe('current')
+  const checkout = await importManagedCheckout(b)
+  const head = await git(checkout, 'rev-parse', 'HEAD')
+  await write(checkout, '.git/info/exclude', '.idea/\n')
+  await fs.mkdir(path.join(checkout, '.idea'))
+  await write(checkout, '.idea/workspace.xml', 'local IDE settings')
+  await fs.mkdir(path.join(a, '.idea'))
+  await write(a, '.idea/workspace.xml', 'shared IDE settings')
+  await git(a, 'add', '-f', '.idea/workspace.xml')
+  await git(a, 'commit', '-m', 'test: add shared IDE settings')
+  await git(a, 'push', 'origin', 'main')
+
+  expect((await act(b, 'pull')).status).toBe('error')
+  expect(await read(checkout, '.idea/workspace.xml')).toBe('local IDE settings')
+  expect(await git(checkout, 'rev-parse', 'HEAD')).toBe(head)
+  await expect(read(b, '.idea/workspace.xml')).rejects.toMatchObject({ code: 'ENOENT' })
+}, 60000)
 
 it.skipIf(process.platform === 'win32')('rolls back a managed ref update failure and retries the same live changes', async () => {
   const encoded = path.join('agents', 'encoded.md')

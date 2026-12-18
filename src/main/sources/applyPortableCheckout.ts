@@ -7,7 +7,7 @@ type Update = { branch: string; head: string; target: string; patchBase64: strin
 const journal = (dir: string) => path.join(dir, 'adapter-portable-update')
 
 export async function cleanPortableCheckout(checkout: string) {
-  return !await runGitCommand(['status', '--porcelain', '--untracked-files=all', '--ignored=matching'], checkout)
+  return !await runGitCommand(['status', '--porcelain', '--untracked-files=all'], checkout)
 }
 
 // The journal retains the reviewed patch if the application stops between changing the two directories.
@@ -54,11 +54,24 @@ async function updateCheckout(checkout: string, dir: string, liveGit: (...args: 
   const before = head ? await git('rev-parse', head + '^{tree}') : await runGitCommand(['mktree'], checkout, '')
   const after = await git('rev-parse', target + '^{tree}')
   if (![before, after].includes(index) || await git('diff', '--name-only') ||
-    await git('ls-files', '--others', '-z')) throw new Error('The managed checkout contains edits.')
+    await git('ls-files', '--others', '--exclude-standard', '-z')) throw new Error('The managed checkout contains edits.')
 
   const from = forward ? before : after
   const to = forward ? after : before
   if (await git('symbolic-ref', 'HEAD') !== branch) throw new Error('The managed checkout changed branches.')
+  if (index !== to) {
+    // Git can overwrite ignored files when a new tracked path takes their place.
+    const ignored = (await git('ls-files', '--others', '--ignored', '--exclude-standard', '-z'))
+      .split('\0').filter(Boolean).map(name => name.toLowerCase())
+    if (ignored.length) {
+      const additions = await git('diff', '--no-renames', '--diff-filter=A', '--name-only', '-z', index, to)
+      for (const name of additions.toLowerCase().split('\0').filter(Boolean)) {
+        if (ignored.some(file => file === name || file.startsWith(name + '/') || name.startsWith(file + '/'))) {
+          throw new Error('An update would overwrite an ignored file in the managed checkout.')
+        }
+      }
+    }
+  }
   if (patchBase64) {
     const patchFile = path.join(dir, 'portable-recovery-' + randomUUID())
     try {
