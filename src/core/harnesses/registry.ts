@@ -105,8 +105,10 @@ export const BUILT_IN_HARNESSES: BuiltInHarnessSpec[] = [
     mcpFormat: 'opencode-mcp-json',
     pluginFormat: 'opencode',
     resolvePaths: (home) => {
+      const override = process.env.OPENCODE_CONFIG_DIR ?? ''
       const xdgConfigHome = process.env.XDG_CONFIG_HOME ?? ''
-      const directory = path.join(path.isAbsolute(xdgConfigHome) ? xdgConfigHome : path.join(home, '.config'), 'opencode')
+      const configHome = path.isAbsolute(xdgConfigHome) ? xdgConfigHome : path.join(home, '.config')
+      const directory = path.isAbsolute(override) ? override : path.join(configHome, 'opencode')
       return {
         detectDirs: [directory],
         skillsPath: path.join(directory, 'skills'),
@@ -202,7 +204,7 @@ export const BUILT_IN_HARNESSES: BuiltInHarnessSpec[] = [
       detectDirs: [path.join(home, '.cursor')],
       skillsPath: path.join(home, '.cursor', 'skills'),
       agentsPath: path.join(home, '.cursor', 'agents'),
-      pluginsPath: path.join(home, '.cursor', 'plugins'),
+      pluginsPath: path.join(home, '.cursor', 'plugins', 'local'),
       mcpConfigPath: path.join(home, '.cursor', 'mcp.json')
     })
   },

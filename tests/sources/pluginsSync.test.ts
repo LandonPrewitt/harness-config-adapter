@@ -4,7 +4,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { parse as parseJsonc } from 'jsonc-parser'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BUILT_IN_HARNESSES,
   runApplySync,
@@ -101,6 +101,8 @@ async function createClaudePluginFixtureRepo(rootDir: string): Promise<string> {
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!
     await fs.rm(dir, { recursive: true, force: true })
@@ -319,6 +321,7 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
 
   it('links native OpenCode sources and removes only an owned legacy npm entry on reviewed sync', async () => {
     const tmp = await makeTempDir()
+    vi.spyOn(os, 'homedir').mockReturnValue(tmp)
     const centralRoot = path.join(tmp, 'central')
     const repo = path.join(tmp, 'repo')
     async function write(relative: string, value: string) {
@@ -340,6 +343,8 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
     await write('stub/package.json', '{"name":"stub","exports":{".":"./index.js"}}')
     await write('stub/index.js', 'import { Plugin } from "@opencode/plugin"; const other = Plugin.define({ id: "stub", setup() {} }); export default other.setup')
     await write('loose-code/index.js', 'export default function run() {}')
+    await write('cursor-native/.cursor-plugin/plugin.json', '{"name":"cursor-native"}')
+    await write('cursor-native/notes.txt', 'native bundle contents')
     await write('standalone/index.ts', `import { Plugin } from '@opencode/plugin/effect';
       import { Effect } from 'effect';
       export default Plugin.define({ id: 'standalone', effect: () => Effect.void })`)
@@ -357,6 +362,7 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
 
     const cloned = await clonePluginRepo(centralRoot, repo, 'fixture')
     expect(cloned.plugins.map(({ pluginName, format, hasCodePlugin }) => [pluginName, format, hasCodePlugin])).toEqual([
+      ['cursor-native', 'cursor', false],
       ['manual', 'claude-code', false], ['native', 'opencode', true],
       ['owned', 'claude-code', false], ['standalone', 'opencode', true]
     ])
@@ -379,24 +385,27 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
     await fs.writeFile(stateFile, JSON.stringify({ version: 1, entries: { [legacyId]: { managed: 'opencode-pkg:tool-installer' } } }))
     const settings: AppSettings = {
       centralRoot, isCustomCentralRoot: true, onboardingCompleted: true,
-      enabledHarnesses: Object.fromEntries(BUILT_IN_HARNESSES.map(h => [h.id, false])),
+      enabledHarnesses: Object.fromEntries(BUILT_IN_HARNESSES.map(h => [h.id, h.id === 'cursor'])),
       customHarnesses: [
         { id: 'test-opencode', name: 'Test OpenCode', skillsPath: path.join(opencode, 'skills'),
-          pluginsPath, pluginFormat: 'opencode', mcpConfigPath: config, mcpFormat: 'opencode-mcp-json' },
-        { id: 'test-cursor', name: 'Test Cursor', skillsPath: path.join(tmp, 'cursor', 'skills'),
-          pluginsPath: path.join(tmp, 'cursor', 'plugins'), pluginFormat: 'cursor' }
+          pluginsPath, pluginFormat: 'opencode', mcpConfigPath: config, mcpFormat: 'opencode-mcp-json' }
       ]
     }
     const plan = await runPlanSync(settings)
     expect(plan.items.filter(i => i.kind === 'plugin' && i.harnessId === 'test-opencode')
       .map(i => [i.assetId, i.action]).sort()).toEqual([
-      ['manual', 'skip'], ['native', 'create'], ['owned', 'remove'], ['standalone', 'create']
+      ['cursor-native', 'skip'], ['manual', 'skip'], ['native', 'create'], ['owned', 'remove'], ['standalone', 'create']
     ])
-    expect(plan.items.filter(i => i.kind === 'plugin' && i.harnessId === 'test-cursor').map(i => i.action)).toEqual([
-      'skip', 'skip', 'skip', 'skip'
+    expect(plan.items.filter(i => i.kind === 'plugin' && i.harnessId === 'cursor').map(i => [i.assetId, i.action])).toEqual([
+      ['cursor-native', 'create'], ['manual', 'skip'], ['native', 'skip'], ['owned', 'skip'], ['standalone', 'skip']
     ])
     expect(parseJsonc(await fs.readFile(config, 'utf8')).plugin).toContain('tool-installer')
     expect((await runApplySync(settings, plan.planId)).errors).toEqual([])
+
+    const cursorPlugin = path.join(tmp, '.cursor', 'plugins', 'local', 'cursor-native')
+    expect((await fs.lstat(cursorPlugin)).isDirectory()).toBe(true)
+    expect(await fs.readFile(path.join(cursorPlugin, '.cursor-plugin', 'plugin.json'), 'utf8')).toBe('{"name":"cursor-native"}')
+    expect(await fs.readFile(path.join(cursorPlugin, 'notes.txt'), 'utf8')).toBe('native bundle contents')
 
     const raw = await fs.readFile(config, 'utf8')
     expect(raw).toContain('// model comment')
@@ -431,5 +440,26 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
     })
     expect((await runApplySync(settings, ambiguousPlan.planId)).errors).toEqual([])
     expect(await fs.readFile(config, 'utf8')).toBe(ambiguous)
+  })
+
+  it('resolves built-in OpenCode paths from an absolute override, then XDG, then the user config directory', async () => {
+    const home = await makeTempDir()
+    const override = path.join(home, 'override')
+    const xdg = path.join(home, 'xdg')
+    const resolvePaths = BUILT_IN_HARNESSES.find(h => h.id === 'opencode')!.resolvePaths
+
+    vi.stubEnv('OPENCODE_CONFIG_DIR', override)
+    vi.stubEnv('XDG_CONFIG_HOME', xdg)
+    expect(resolvePaths(home, process.platform)).toMatchObject({
+      detectDirs: [override], pluginsPath: path.join(override, 'plugins'),
+      mcpConfigCandidates: [path.join(override, 'opencode.jsonc'), path.join(override, 'opencode.json')]
+    })
+
+    vi.stubEnv('OPENCODE_CONFIG_DIR', 'relative-override')
+    expect(resolvePaths(home, process.platform).pluginsPath).toBe(path.join(xdg, 'opencode', 'plugins'))
+
+    vi.stubEnv('OPENCODE_CONFIG_DIR', undefined)
+    vi.stubEnv('XDG_CONFIG_HOME', 'relative-xdg')
+    expect(resolvePaths(home, process.platform).pluginsPath).toBe(path.join(home, '.config', 'opencode', 'plugins'))
   })
 })
