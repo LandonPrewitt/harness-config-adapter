@@ -104,6 +104,7 @@ const api: AdapterApi = {
   syncConfigManifest: () => ipcRenderer.invoke('configRepo:syncManifest'),
   restoreConfigSources: () => ipcRenderer.invoke('configRepo:restore'),
   cloneConfigRepo: (repoUrl: string) => ipcRenderer.invoke('configRepo:clone', repoUrl),
+  switchConfigRepo: (repoUrl: string) => ipcRenderer.invoke('configRepo:switch', repoUrl),
   pullConfigRepo: () => ipcRenderer.invoke('configRepo:pull'),
 
   getUpdateState: () => ipcRenderer.invoke('update:getState'),

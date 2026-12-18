@@ -52,3 +52,30 @@ export function normalizeGitRepoWebUrl(rawUrl: string): string | null {
     return null
   }
 }
+
+/**
+ * Reduces a clone address or local repository path to a comparable form so the
+ * same repository written as HTTPS, SSH, or with a trailing ".git" matches.
+ */
+export function repositoryKey(raw: string): string {
+  const trimmed = raw
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/\/+$/, '')
+    .replace(/\.git$/i, '')
+    .replace(/\/+$/, '')
+  const web = normalizeGitRepoWebUrl(trimmed)
+  const key = web ? web.replace(/^https?:\/\//i, '') : trimmed.replace(/^file:\/\//i, '')
+  return key.replace(/\/+$/, '').toLowerCase()
+}
+
+export function sameRepository(a: string | null | undefined, b: string | null | undefined): boolean {
+  return !!a?.trim() && !!b?.trim() && repositoryKey(a) === repositoryKey(b)
+}
+
+/** Returns a message explaining why a new configuration repository address can't be used, or null. */
+export function repositoryInputError(input: string, current?: string | null): string | null {
+  if (!input.trim()) return 'Enter a Git clone address or a local repository path.'
+  if (sameRepository(input, current)) return 'This repository is already connected.'
+  return null
+}

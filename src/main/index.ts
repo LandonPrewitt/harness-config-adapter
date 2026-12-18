@@ -1,4 +1,4 @@
-import { portableSync } from './sources/portableSync'
+import { exclusive, portableSync, syncRunning } from './sources/portableSync'
 import { exportConfig, publishConfig } from './sources/publishConfig'
 import { locateInFileManager } from './fileManager'
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
@@ -29,7 +29,8 @@ import {
   cloneConfigRepo,
   getConfigRepoStatus,
   pullConfigRepo,
-  restoreFromManifest
+  restoreFromManifest,
+  switchConfigRepo
 } from './sources/configManifest'
 import {
   discoverExternalAssets,
@@ -542,17 +543,26 @@ function registerIpcHandlers(): void {
     }
   })
 
-  ipcMain.handle('configRepo:clone', async (_e, repoUrl: string) => {
-    try {
-      const settings = await loadSettings()
-      return await cloneConfigRepo(settings.centralRoot, repoUrl)
-    } catch (err: unknown) {
-      return {
-        ok: false,
-        message: err instanceof Error ? err.message : String(err)
-      }
-    }
-  })
+  // Installing a repository replaces the configuration directory, so it never overlaps a sync.
+  const installRepo =
+    (install: typeof cloneConfigRepo) =>
+    (_e: Electron.IpcMainInvokeEvent, repoUrl: string) =>
+      exclusive(
+        async () => {
+          try {
+            const settings = await loadSettings()
+            return await install(settings.centralRoot, repoUrl)
+          } catch (err: unknown) {
+            return {
+              ok: false,
+              message: err instanceof Error ? err.message : String(err)
+            }
+          }
+        },
+        { ok: false, message: syncRunning }
+      )
+  ipcMain.handle('configRepo:clone', installRepo(cloneConfigRepo))
+  ipcMain.handle('configRepo:switch', installRepo(switchConfigRepo))
 
   ipcMain.handle('configRepo:pull', async () => {
     try {

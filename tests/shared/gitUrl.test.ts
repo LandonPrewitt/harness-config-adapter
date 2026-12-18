@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeGitRepoWebUrl } from '../../src/shared/gitUrl'
+import { normalizeGitRepoWebUrl, repositoryInputError, sameRepository } from '../../src/shared/gitUrl'
 
 describe('normalizeGitRepoWebUrl', () => {
   it('normalizes https and http Git URLs and strips trailing .git', () => {
@@ -46,5 +46,27 @@ describe('normalizeGitRepoWebUrl', () => {
     expect(normalizeGitRepoWebUrl('data:text/html,hello')).toBeNull()
     expect(normalizeGitRepoWebUrl('C:\\Users\\lando\\repo')).toBeNull()
     expect(normalizeGitRepoWebUrl('/local/path/to/repo')).toBeNull()
+  })
+})
+
+describe('sameRepository', () => {
+  it('matches one repository written in different forms', () => {
+    expect(sameRepository('https://github.com/Owner/Repo.git', 'git@github.com:owner/repo')).toBe(true)
+    expect(sameRepository('https://github.com/owner/repo/', 'http://github.com/owner/repo.git')).toBe(true)
+    expect(sameRepository('C:\\repos\\config\\', 'C:/repos/config.git')).toBe(true)
+  })
+
+  it('distinguishes different or missing repositories', () => {
+    expect(sameRepository('https://github.com/owner/repo', 'https://github.com/owner/other')).toBe(false)
+    expect(sameRepository('', '')).toBe(false)
+    expect(sameRepository('https://github.com/owner/repo', null)).toBe(false)
+  })
+})
+
+describe('repositoryInputError', () => {
+  it('requires a new, non-empty address', () => {
+    expect(repositoryInputError('  ', 'https://github.com/a/b')).toMatch(/Enter/)
+    expect(repositoryInputError('https://github.com/a/b.git', 'https://github.com/a/b')).toMatch(/already/)
+    expect(repositoryInputError('https://github.com/a/c', 'https://github.com/a/b')).toBeNull()
   })
 })

@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PortableSyncRequest, PortableSyncState, SyncApplyResult } from '@shared/ipc'
 
-type LocalAction = { action: 'save' } | { action: 'restoreLocal' } | { action: 'clone'; url: string }
+type LocalAction =
+  | { action: 'save' }
+  | { action: 'restoreLocal' }
+  | { action: 'clone'; url: string }
+  | { action: 'switch'; url: string }
 type Request = PortableSyncRequest | LocalAction
 type Feedback = { ok: boolean; message: string }
+const localActions: ReadonlySet<string> = new Set(['save', 'restoreLocal', 'clone', 'switch'])
+const isLocal = (request: Request): request is LocalAction => localActions.has(request.action)
 
 /**
  * Whether the "Configuration updated" notice should stay after the harness preview closes.
@@ -41,13 +47,15 @@ export function usePortableSync(
       let localAction = false
       try {
         let result: PortableSyncState
-        if (request.action === 'clone' || request.action === 'save' || request.action === 'restoreLocal') {
+        if (isLocal(request)) {
           localAction = true
           const outcome = await (request.action === 'clone'
             ? window.api.cloneConfigRepo(request.url)
-            : request.action === 'save'
-              ? window.api.syncConfigManifest()
-              : window.api.restoreConfigSources())
+            : request.action === 'switch'
+              ? window.api.switchConfigRepo(request.url)
+              : request.action === 'save'
+                ? window.api.syncConfigManifest()
+                : window.api.restoreConfigSources())
           // Import can succeed even if some sources still need restoration.
           if (
             directory === currentRoot.current &&

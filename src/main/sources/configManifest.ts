@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { listRepositories, setRepoSkillEnabled } from './gitSources'
 import { runGitCommand } from './gitUpdate'
+import { repositoryInputError } from '../../shared/gitUrl'
 import { listPluginRepos, setRepoPluginEnabled } from './pluginsStore'
 
 export interface ManifestSkillLink {
@@ -856,6 +857,67 @@ function summarizeRestore(prefix: string, restore: ConfigRestoreResult): string 
   return parts.join(' ')
 }
 
+// Clone first, then move the old configuration aside. A failed clone changes nothing, and a
+// failed move puts every entry back so the previous configuration stays in place.
+async function installClonedRepo(
+  centralRoot: string,
+  repoUrl: string,
+  replace: boolean
+): Promise<ConfigRestoreResult> {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hca-config-clone-'))
+  try {
+    try {
+      await runGitCommand(['clone', '--', repoUrl, tempDir])
+    } catch (err: unknown) {
+      const detail = /fatal:[^\r\n]*/.exec(errorMessage(err))?.[0]
+      throw new Error(
+        `Could not clone ${repoUrl}. Check the address and your access, then retry.` +
+          (detail ? ` (${detail})` : '')
+      )
+    }
+
+    const existing = (await fs.readdir(centralRoot)).filter((name) => !LOCAL_STATE_ENTRIES.has(name))
+    const cloned = (await fs.readdir(tempDir)).filter((name) => !LOCAL_STATE_ENTRIES.has(name))
+    const moved: Array<[string, string]> = []
+    const move = async (from: string, to: string): Promise<void> => {
+      await moveEntry(from, to)
+      moved.push([from, to])
+    }
+
+    try {
+      if (replace || (await hasExistingUserContent(centralRoot))) {
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+        const label = replace ? 'pre-switch' : 'pre-clone'
+        const backupDir = path.join(centralRoot, '.backups', `${label}-${stamp}`)
+        await fs.mkdir(backupDir, { recursive: true })
+        for (const name of existing) {
+          await move(path.join(centralRoot, name), path.join(backupDir, name))
+        }
+      } else {
+        // Only empty scaffolding is here, so drop it wherever the clone provides its own.
+        const clonedNames = new Set(cloned)
+        for (const name of existing) {
+          if (clonedNames.has(name)) {
+            await fs.rm(path.join(centralRoot, name), { recursive: true, force: true })
+          }
+        }
+      }
+      for (const name of cloned) {
+        await move(path.join(tempDir, name), path.join(centralRoot, name))
+      }
+    } catch (err: unknown) {
+      for (const [from, to] of moved.reverse()) {
+        await moveEntry(to, from).catch(() => undefined)
+      }
+      throw err
+    }
+  } finally {
+    await fs.rm(tempDir, { recursive: true, force: true }).catch(() => undefined)
+  }
+
+  return restoreFromManifest(centralRoot)
+}
+
 export async function cloneConfigRepo(
   centralRoot: string,
   repoUrl: string
@@ -872,44 +934,37 @@ export async function cloneConfigRepo(
     )
   }
 
-  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hca-config-clone-'))
-  try {
-    await runGitCommand(['clone', trimmedUrl, tempDir])
-
-    const needsBackup = await hasExistingUserContent(centralRoot)
-    const existingEntries = await fs.readdir(centralRoot, { withFileTypes: true }).catch(() => [])
-
-    if (needsBackup) {
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-      const backupDir = path.join(centralRoot, '.backups', `pre-clone-${stamp}`)
-      await fs.mkdir(backupDir, { recursive: true })
-      for (const entry of existingEntries) {
-        if (LOCAL_STATE_ENTRIES.has(entry.name)) continue
-        await moveEntry(path.join(centralRoot, entry.name), path.join(backupDir, entry.name))
-      }
-    } else {
-      const clonedNames = new Set(await fs.readdir(tempDir))
-      for (const entry of existingEntries) {
-        if (LOCAL_STATE_ENTRIES.has(entry.name)) continue
-        if (clonedNames.has(entry.name)) {
-          await fs.rm(path.join(centralRoot, entry.name), { recursive: true, force: true })
-        }
-      }
-    }
-
-    const clonedEntries = await fs.readdir(tempDir)
-    for (const name of clonedEntries) {
-      if (LOCAL_STATE_ENTRIES.has(name)) continue
-      await moveEntry(path.join(tempDir, name), path.join(centralRoot, name))
-    }
-  } finally {
-    await fs.rm(tempDir, { recursive: true, force: true }).catch(() => undefined)
-  }
-
-  const restore = await restoreFromManifest(centralRoot)
+  const restore = await installClonedRepo(centralRoot, trimmedUrl, false)
   return {
     ok: restore.errors.length === 0,
     message: summarizeRestore('Cloned configuration repository.', restore),
+    restore
+  }
+}
+
+/**
+ * Replaces the connected configuration repository with another one. The current
+ * configuration, including its Git history, is kept under .backups/pre-switch-*.
+ */
+export async function switchConfigRepo(
+  centralRoot: string,
+  repoUrl: string
+): Promise<ConfigRepoSyncResult> {
+  const trimmedUrl = repoUrl.trim()
+  if (!(await pathExists(path.join(centralRoot, '.git')))) {
+    throw new Error('No configuration repository is connected. Import one instead.')
+  }
+  const currentUrl = await runGitCommand(
+    ['config', '--get', 'remote.origin.url'],
+    centralRoot
+  ).catch(() => '')
+  const invalid = repositoryInputError(trimmedUrl, currentUrl)
+  if (invalid) throw new Error(invalid)
+
+  const restore = await installClonedRepo(centralRoot, trimmedUrl, true)
+  return {
+    ok: restore.errors.length === 0,
+    message: summarizeRestore('Switched configuration repository.', restore),
     restore
   }
 }

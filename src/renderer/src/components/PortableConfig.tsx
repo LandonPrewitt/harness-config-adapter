@@ -1,15 +1,18 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 import { CheckCircle2, Cloud, TriangleAlert } from 'lucide-react'
 import type { ConfigRepoStatus, PortableSyncState } from '@shared/ipc'
+import { repositoryInputError } from '@shared/gitUrl'
 import type { PortableSync } from '../usePortableSync'
 import {
   ArchiveRestoreIcon,
+  ArrowRightIcon,
   DownloadIcon,
   EyeIcon,
   FolderOpenIcon,
   GitBranchIcon,
   LinkIcon,
+  PencilIcon,
   RefreshCwIcon,
   SaveIcon,
   SlidersIcon,
@@ -40,7 +43,45 @@ const progress = {
   resolve: 'Resolving',
   clone: 'Importing',
   save: 'Saving',
-  restoreLocal: 'Restoring'
+  restoreLocal: 'Restoring',
+  switch: 'Switching'
+}
+
+interface RepoUrlFormProps {
+  value: string
+  onChange: (value: string) => void
+  onSubmit: () => void
+  onCancel: () => void
+  disabled: boolean
+  label: string
+  cancelTooltip: string
+  children?: React.ReactNode
+}
+
+// Shared by importing a first repository and switching to another one.
+function RepoUrlForm({ value, onChange, onSubmit, onCancel, disabled, label, cancelTooltip, children }: RepoUrlFormProps) {
+  return (
+    <div className="flex items-center gap-2">
+      <input
+        autoFocus
+        aria-label={label}
+        placeholder="Git clone URL or local repository path"
+        className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-[#0b0e14] p-2 font-mono focus:border-indigo-400 focus:outline-none"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        disabled={disabled}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') onSubmit()
+          if (event.key === 'Escape') onCancel()
+        }}
+      />
+      <PasteUrlButton onPaste={onChange} disabled={disabled} />
+      {children}
+      <IconButton disabled={disabled} tooltip={cancelTooltip} onClick={onCancel}>
+        <XIcon size={15} />
+      </IconButton>
+    </div>
+  )
 }
 
 interface Props {
@@ -58,6 +99,8 @@ export function PortableConfig({ sync, repo, root, onPickDirectory, onPreview, p
   const [connecting, setConnecting] = useState(false)
   const [url, setUrl] = useState('')
   const [review, setReview] = useState<PortableSyncState>()
+  const [change, setChange] = useState<'edit' | 'confirm' | null>(null)
+  const [nextUrl, setNextUrl] = useState('')
   const status = state?.status ?? 'current'
   const pick = status === 'disconnected' && repo?.isGitRepo
   const importing = status === 'disconnected' && !pick && connecting
@@ -67,6 +110,25 @@ export function PortableConfig({ sync, repo, root, onPickDirectory, onPreview, p
   const StatusIcon = attention ? TriangleAlert : status === 'current' ? CheckCircle2 : Cloud
   const pending = busy || (!state ? 'check' : null)
   const locked = !!pending || planning
+  const changeError = repositoryInputError(nextUrl, repo?.remoteUrl)
+
+  // A new remote means the switch finished, so the form has nothing left to do.
+  useEffect(() => {
+    setChange(null)
+    setNextUrl('')
+  }, [repo?.remoteUrl])
+
+  function closeChange() {
+    setChange(null)
+    setNextUrl('')
+  }
+
+  async function switchRepo() {
+    if (locked || changeError) return
+    await run({ action: 'switch', url: nextUrl.trim() })
+    // Still on the old repository: return to the address so it can be corrected.
+    setChange((current) => (current === 'confirm' ? 'edit' : current))
+  }
 
   async function primary() {
     if (locked || !state) return
@@ -144,31 +206,95 @@ export function PortableConfig({ sync, repo, root, onPickDirectory, onPreview, p
       {repo?.remoteUrl && (
         <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0b0e14] px-3 py-1.5">
           <RepoUrlLink url={repo.remoteUrl} className="min-w-0 break-all font-mono text-[11px]" />
-          <CopyUrlButton url={repo.remoteUrl} size="xs" iconSize={14} />
+          <div className="flex shrink-0 items-center gap-1">
+            <CopyUrlButton url={repo.remoteUrl} size="xs" iconSize={14} />
+            <IconButton
+              size="xs"
+              tooltip="Change repository"
+              active={!!change}
+              aria-expanded={!!change}
+              disabled={locked}
+              onClick={() => (change ? closeChange() : setChange('edit'))}
+            >
+              <PencilIcon size={14} />
+            </IconButton>
+          </div>
         </div>
       )}
       <AnimatePresence>
-        {importing && (
-          <FadeSlide key="connect" className="mt-3">
-            <div className="flex items-center gap-2">
-              <input
-                autoFocus
-                aria-label="Config repository Git URL"
-                placeholder="Git repository URL"
-                className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-[#0b0e14] p-2 font-mono focus:border-indigo-400 focus:outline-none"
-                value={url}
-                onChange={(event) => setUrl(event.target.value)}
-                disabled={locked}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') void primary()
-                  if (event.key === 'Escape') setConnecting(false)
-                }}
-              />
-              <PasteUrlButton onPaste={setUrl} disabled={locked} />
-              <IconButton disabled={locked} tooltip="Cancel import" onClick={() => setConnecting(false)}>
+        {change === 'edit' && repo?.remoteUrl && (
+          <FadeSlide key="change" className="mt-3">
+            <RepoUrlForm
+              value={nextUrl}
+              onChange={setNextUrl}
+              onSubmit={() => !changeError && setChange('confirm')}
+              onCancel={closeChange}
+              disabled={locked}
+              label="New config repository Git URL or path"
+              cancelTooltip="Keep current repository"
+            >
+              <IconButton
+                variant="primary"
+                tooltip="Continue"
+                disabled={locked || !!changeError}
+                onClick={() => setChange('confirm')}
+              >
+                <ArrowRightIcon size={15} />
+              </IconButton>
+            </RepoUrlForm>
+            <AnimatePresence>
+              {nextUrl.trim() && changeError && (
+                <FadeSlide key="change-error" className="mt-2 text-rose-300">
+                  {changeError}
+                </FadeSlide>
+              )}
+            </AnimatePresence>
+          </FadeSlide>
+        )}
+        {change === 'confirm' && repo?.remoteUrl && (
+          <FadeSlide
+            key="confirm-change"
+            className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3"
+          >
+            <div role="alertdialog" aria-label="Replace configuration" className="flex items-start gap-2">
+              <TriangleAlert size={15} className="mt-0.5 shrink-0 text-amber-300" />
+              <div className="min-w-0 space-y-1">
+                <p className="text-amber-100">Replace your local agent configuration with</p>
+                <p className="break-all font-mono text-[11px] text-white">{nextUrl.trim()}</p>
+                <p className="text-slate-400">
+                  The current configuration is backed up, and future syncs use the new repository.
+                </p>
+              </div>
+            </div>
+            <div className="mt-3 flex items-center justify-end gap-2">
+              <IconButton disabled={locked} tooltip="Back" onClick={() => setChange('edit')}>
                 <XIcon size={15} />
               </IconButton>
+              <IconButton
+                aria-busy={pending === 'switch'}
+                variant="primary"
+                active
+                className="gap-2 px-3 font-semibold"
+                disabled={locked}
+                onClick={() => void switchRepo()}
+              >
+                <RefreshCwIcon animate={pending === 'switch'} size={14} />
+                Replace configuration
+              </IconButton>
             </div>
+          </FadeSlide>
+        )}
+        {importing && (
+          <FadeSlide key="connect" className="mt-3">
+            <RepoUrlForm
+              value={url}
+              onChange={setUrl}
+              onSubmit={() => void primary()}
+              onCancel={() => setConnecting(false)}
+              disabled={locked}
+              label="Config repository Git URL"
+              cancelTooltip="Cancel import"
+            />
             <p className="mt-2 text-slate-400">
               Import backs up existing configuration and replaces it with the repository contents.
             </p>

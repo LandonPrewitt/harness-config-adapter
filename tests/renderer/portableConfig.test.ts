@@ -76,6 +76,14 @@ describe('Portable Config', () => {
     expect(markup).toContain('Preview harness changes')
   })
 
+  it('offers to change the repository only once one is connected', () => {
+    const connected = card(model('current'), {
+      remoteUrl: 'https://github.com/example/config.git'
+    } as ConfigRepoStatus)
+    expect(connected).toContain('Change repository')
+    expect(card(model('disconnected'))).not.toContain('Change repository')
+  })
+
   it('shows both sets of changes before offering to combine them', () => {
     const sync = model('review')
     const markup = renderToStaticMarkup(

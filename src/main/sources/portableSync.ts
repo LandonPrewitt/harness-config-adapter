@@ -192,17 +192,23 @@ async function reconcile(root: string, git: Git, index: string, base: string, lo
   return runGitCommand(['write-tree'], root, undefined, index)
 }
 
+export const syncRunning = 'Synchronization is already running.'
 let busy = false
-export async function portableSync(load: () => Promise<AppSettings>, request: PortableSyncRequest): Promise<PortableSyncState> {
-  const state: PortableSyncState = { status: 'error', message: 'Synchronization is already running.',
-    lastSync: null, local: [], remote: [], conflicts: [], token: '' }
-  if (busy) return state
+// Keeps sync and repository replacement from touching the configuration directory at the same time.
+export async function exclusive<T>(task: () => Promise<T>, whenBusy: T): Promise<T> {
+  if (busy) return whenBusy
   busy = true
   try {
-    return await runSync(load, request, state)
+    return await task()
   } finally {
     busy = false
   }
+}
+
+export async function portableSync(load: () => Promise<AppSettings>, request: PortableSyncRequest): Promise<PortableSyncState> {
+  const state: PortableSyncState = { status: 'error', message: syncRunning,
+    lastSync: null, local: [], remote: [], conflicts: [], token: '' }
+  return exclusive(() => runSync(load, request, state), state)
 }
 
 async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRequest, state: PortableSyncState): Promise<PortableSyncState> {

@@ -339,6 +339,8 @@ export interface AdapterApi {
   syncConfigManifest: () => Promise<{ ok: boolean; message: string }>
   restoreConfigSources: () => Promise<ConfigRepoSyncResult>
   cloneConfigRepo: (repoUrl: string) => Promise<ConfigRepoSyncResult>
+  /** Replaces the connected configuration repository, backing up the current one first. */
+  switchConfigRepo: (repoUrl: string) => Promise<ConfigRepoSyncResult>
   pullConfigRepo: () => Promise<ConfigRepoSyncResult>
 
   // In-app auto-updater
