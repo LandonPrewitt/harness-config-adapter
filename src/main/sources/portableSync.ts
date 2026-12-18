@@ -7,6 +7,7 @@ import { buildConfigManifest, getConfigRepoStatus, managedGitignore, MANIFEST_FI
   readConfigManifest, restoreFromManifest } from './configManifest'
 import { runGitCommand } from './gitUpdate'
 import { eligiblePaths, hasCredentials } from './publishConfig'
+import { mergeAssetGroups, parseAssetGroups } from './mergeAssetGroups'
 
 type Git = (...args: string[]) => Promise<string>
 const files = (raw: string) => raw.split('\0').filter(Boolean)
@@ -48,8 +49,7 @@ function validate(name: string, content: string) {
     }
   }
   if (name === groups) {
-    const data = JSON.parse(content)
-    ensure(data.version === 1 && serializeAssetGroups(data), 'Check the format of asset-groups.json.')
+    ensure(parseAssetGroups(content), 'Check the format of asset-groups.json.')
   }
 }
 
@@ -114,7 +114,7 @@ async function inspectTree(git: Git, tree: string, changes: string[]) {
 }
 
 type Side = { mode: string; blob: string }
-async function reconcile(root: string, git: Git, index: string, local: string, remote: string,
+async function reconcile(root: string, git: Git, index: string, base: string, local: string, remote: string,
   request: PortableSyncRequest, state: PortableSyncState) {
   // merge-tree writes objects only. Exit 1 supplies the unmerged stages, including deletions.
   const output = await git('merge-tree', '--write-tree', '-z', local, remote).catch(error => {
@@ -131,8 +131,34 @@ async function reconcile(root: string, git: Git, index: string, local: string, r
     if (!sides.has(name)) sides.set(name, {})
     if (stage !== '1') sides.get(name)![stage === '2' ? 'local' : 'remote'] = { mode, blob }
   }
-  if (!sides.size) return tree
   const entries: string[] = []
+  // Line-based merges can silently combine a folder deletion with a new assignment.
+  // Compare the actual folder IDs even when Git reported a clean text merge.
+  if (state.local.includes(groups) && state.remote.includes(groups)) {
+    const layoutSide = async (commit: string): Promise<Side | undefined> => {
+      const entry = await git('ls-tree', commit, '--', groups)
+      if (!entry) return
+      const [mode, , blob] = entry.split(/[\t ]/)
+      return { mode, blob }
+    }
+    const left = await layoutSide(local)
+    const right = await layoutSide(remote)
+    if (left && right) {
+      const original = await layoutSide(base)
+      const merged = mergeAssetGroups(
+        original ? await git('cat-file', 'blob', original.blob) : null,
+        await git('cat-file', 'blob', left.blob),
+        await git('cat-file', 'blob', right.blob)
+      )
+      if (merged) {
+        const blob = await runGitCommand(['hash-object', '-w', '--stdin'], root, merged)
+        entries.push('100644 ' + blob + '\t' + groups)
+        sides.delete(groups)
+      } else {
+        sides.set(groups, { local: left, remote: right })
+      }
+    }
+  }
   for (const [name, pair] of sides) {
     ensure(state.local.includes(name) && state.remote.includes(name),
       'Resolve renamed or moved files in Git before syncing.')
@@ -144,7 +170,10 @@ async function reconcile(root: string, git: Git, index: string, local: string, r
     const a = await preview(pair.local)
     const b = await preview(pair.remote)
     const editable = a !== null && b !== null
-    state.conflicts.push({ path: name, local: a, remote: b, editable })
+    // Reserve null for actual deletions so a hidden preview never looks deleted.
+    state.conflicts.push({
+      path: name, local: pair.local ? a ?? '' : null, remote: pair.remote ? b ?? '' : null, editable
+    })
     if (request.action !== 'resolve') continue
     const pick = request.resolutions?.[name]
     ensure(pick && ['manual', 'local', 'remote'].includes(pick.choice), 'Choose a version for every conflict.')
@@ -156,7 +185,8 @@ async function reconcile(root: string, git: Git, index: string, local: string, r
     } else side = pair[pick.choice]
     entries.push((side ? side.mode + ' ' + side.blob : '0 ' + '0'.repeat(tree.length)) + '\t' + name)
   }
-  if (!entries.length) return null
+  if (state.conflicts.length && request.action !== 'resolve') return null
+  if (!entries.length) return tree
   await runGitCommand(['read-tree', tree], root, undefined, index)
   await runGitCommand(['update-index', '-z', '--index-info'], root, entries.join('\0') + '\0', index)
   return runGitCommand(['write-tree'], root, undefined, index)
@@ -274,7 +304,7 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
       '-m', 'chore: update portable configuration') : head
     let target = behind ? remote : local
     if (status === 'review') {
-      const tree = await reconcile(root, git, index + '-merge', local, remote, request, state)
+      const tree = await reconcile(root, git, index + '-merge', base, local, remote, request, state)
       if (!tree) return { ...state, status: 'conflict', message: 'Choose how to resolve each conflicting file.' }
       await inspectTree(git, tree, [...state.local, ...state.remote])
       target = await git('commit-tree', tree, '-p', local, '-p', remote, '-m', 'chore: merge portable configuration')

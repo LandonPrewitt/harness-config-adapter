@@ -42,6 +42,29 @@ async function seed() {
   await identity(b)
 }
 
+it('combines folder assignments without skipping a simultaneous text conflict', async () => {
+  await seed()
+  const file = 'asset-groups.json'
+  for (const [root, name] of [[a, 'Work'], [b, 'Home']]) {
+    const layout = JSON.parse(await fs.readFile(path.join(root, file), 'utf8'))
+    layout.assetGroups.agents.groups.push({ id: name, name, parentId: '1' })
+    layout.assetGroups.agents.assignments[name + '.md'] = name
+    await write(root, file, JSON.stringify(layout, null, 2) + '\n')
+    await write(root, 'agents/test.md', name)
+  }
+  expect((await act(a, 'push')).status).toBe('current')
+  const pending = await act(b, 'review')
+  expect(pending.status, pending.message).toBe('conflict')
+  expect(pending.conflicts.map(item => item.path)).toEqual(['agents/test.md'])
+  const result = await check(b, { action: 'resolve', token: pending.token,
+    resolutions: { 'agents/test.md': { choice: 'local' } } })
+  expect(result.status, result.message).toBe('current')
+  const merged = JSON.parse(await git(origin, 'show', 'main:' + file)).assetGroups.agents
+  expect(merged.assignments).toEqual({ 'Work.md': 'Work', 'Home.md': 'Home' })
+  expect(merged.groups.filter((g: { parentId: string }) => g.parentId === '1')).toHaveLength(2)
+  expect(await git(origin, 'show', 'main:agents/test.md')).toBe('Home')
+}, 90000)
+
 it('previews first export, pulls with backup, and rejects stale decisions', async () => {
   const first = await check(a)
   expect(first.local).toContain('asset-groups.json')

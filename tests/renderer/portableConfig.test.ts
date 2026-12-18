@@ -9,7 +9,7 @@ import type { PortableSync } from '../../src/renderer/src/usePortableSync'
 // The real dialog renders through a portal, which isn't available during server rendering.
 vi.mock('../../src/renderer/src/components/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/renderer/src/components/ui')>()),
-  AnimatedModal: ({ open, children }) => (open ? children : null)
+  AnimatedModal: ({ open, children }: React.PropsWithChildren<{ open: boolean }>) => (open ? children : null)
 }))
 
 function model(status: PortableSyncState['status']): PortableSync {

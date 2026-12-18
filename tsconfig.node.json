@@ -16,6 +16,7 @@
       "@shared/*": ["src/shared/*"]
     }
   },
+  "exclude": ["tests/renderer/**/*"],
   "include": [
     "electron.vite.config.ts",
     "vitest.config.ts",

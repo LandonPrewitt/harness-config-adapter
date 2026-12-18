@@ -11,7 +11,7 @@ function serialize(sections: Sections): string | null {
   return content && equal(JSON.parse(content).assetGroups, sections) ? content : null
 }
 
-function parse(content: string): Sections | null {
+export function parseAssetGroups(content: string): Sections | null {
   const file = JSON.parse(content)
   if (file?.version !== 1 || Object.keys(file).length !== 2 || !serialize(file.assetGroups)) return null
   return file.assetGroups
@@ -74,9 +74,9 @@ function mergeSection(base: SectionGroupsConfig, local: SectionGroupsConfig, rem
 
 export function mergeAssetGroups(base: string | null, local: string, remote: string): string | null {
   try {
-    const original = base === null ? {} : parse(base)
-    const left = parse(local)
-    const right = parse(remote)
+    const original = base === null ? {} : parseAssetGroups(base)
+    const left = parseAssetGroups(local)
+    const right = parseAssetGroups(remote)
     if (!original || !left || !right) return null
 
     const result: Sections = {}

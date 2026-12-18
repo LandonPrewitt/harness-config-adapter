@@ -54,12 +54,25 @@ Your existing files are **never silently overwritten**:
 
 ---
 
+## Sync configuration across machines
+
+Open **Settings → Portable Config** on each machine and connect the same configuration repository and branch. Use **Connect** to import into a new central directory, or choose a folder that already contains a clone.
+
+The app checks for updates on startup and when you open Settings. The main button changes with the result.
+
+- **Upload changes** saves the folder layout and source list, commits portable files, and pushes the current branch, including existing local commits.
+- **Get updates** applies incoming changes and restores missing sources. Use **Preview harness changes** to review what will change in local harnesses.
+- **Review changes** shows edits from both machines. Choose **Combine changes** to merge compatible edits and upload the result. For conflicts, keep one version or edit supported text files manually.
+- **Check for updates** checks again when the configuration is already synced.
+
+If either side changes while you review, check again before applying the new plan. Sync keeps a local Git backup under `refs/portable-backups/` before applying incoming changes. Complex rename conflicts may require Git.
+
 ## How It Works
 
 - **Central Source of Truth (`~/.agents/` or custom path):**
   - `skills/` — locally authored skills and links to enabled skills from cloned repos.
   - `.sources/` — shallow-cloned (`--depth 1`) open-source git repositories; click **Fetch & Pull** to update every linked harness automatically.
-  - `asset-groups.json` stores folder names, nesting and asset assignments. For existing folders, sync the sources manifest once, then commit and push this file with your config. Cloning or pulling restores the folders. Older repositories without this file use local settings.
+  - `asset-groups.json` stores folder names, nesting and asset assignments. Uploading includes existing local folders automatically. Cloning or pulling restores the folders. Older repositories without this file use local settings.
   - `mcps.json` — canonical MCP server registry translated safely into each harness's native config format (JSON, JSONC, TOML, YAML).
   - `.backups/` — automatic timestamped backups whenever you choose *Back up & Replace*.
 - **Smart Cross-Platform Linking:**

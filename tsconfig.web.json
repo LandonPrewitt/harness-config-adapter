@@ -19,6 +19,7 @@
     }
   },
   "include": [
+    "tests/renderer/**/*",
     "src/renderer/src/**/*",
     "src/shared/**/*",
     "src/core/types.ts"
