@@ -16,7 +16,6 @@ import {
   PencilIcon,
   RefreshCwIcon,
   SaveIcon,
-  SlidersIcon,
   UploadIcon,
   XIcon
 } from './icons/AnimatedIcons'
@@ -98,9 +97,8 @@ interface Props {
 }
 
 export function PortableConfig({ sync, repo, root, enableState, onPickDirectory, onPreview, planning }: Props) {
-  const { state, busy, run, feedback } = sync
+  const { state, busy, run, feedback, lastChecked } = sync
   const reduceMotion = useReducedMotion()
-  const [advanced, setAdvanced] = useState(false)
   const [showChanges, setShowChanges] = useState(false)
   const changesId = useId()
   const [connecting, setConnecting] = useState(false)
@@ -121,6 +119,7 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
   const StatusIcon = attention ? TriangleAlert : status === 'current' ? CheckCircle2 : Cloud
   const pending = busy || (!state ? 'check' : null)
   const locked = !!pending || planning
+  const canRecheck = status !== 'current' && status !== 'error' && status !== 'disconnected'
   const changeError = repositoryInputError(nextUrl, repo?.remoteUrl)
 
   // A new remote means the switch finished, so the form has nothing left to do.
@@ -180,17 +179,7 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
       aria-label="Portable Config"
       className="rounded-xl border border-slate-800 bg-[#0e121c] p-5 text-xs text-slate-300"
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold text-white">Portable Config</h2>
-        <IconButton
-          tooltip="Portable Config options"
-          active={advanced}
-          aria-expanded={advanced}
-          onClick={() => setAdvanced(!advanced)}
-        >
-          <SlidersIcon size={16} />
-        </IconButton>
-      </div>
+      <h2 className="text-sm font-semibold text-white">Portable Config</h2>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
         <div role="status">
           <div
@@ -208,6 +197,9 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
             {pending ? progress[pending] + '…' : title}
           </div>
           <div className="mt-1 text-[11px] text-slate-400">
+            {lastChecked !== undefined && (
+              <div>Last checked <time dateTime={new Date(lastChecked).toISOString()}>{new Date(lastChecked).toLocaleString()}</time></div>
+            )}
             {state?.lastSync != null
               ? 'Last synced ' + new Date(state.lastSync).toLocaleString()
               : 'No sync recorded'}
@@ -228,6 +220,17 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
                 size={14}
                 className={`motion-safe:transition-transform ${showChanges ? 'rotate-180' : ''}`}
               />
+            </IconButton>
+          )}
+          {canRecheck && (
+            <IconButton
+              tooltip="Check for updates"
+              variant="subtle"
+              size="md"
+              disabled={locked}
+              onClick={() => void run({ action: 'check' })}
+            >
+              <RefreshCwIcon size={16} />
             </IconButton>
           )}
           <IconButton
@@ -359,7 +362,7 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
             </p>
           </FadeSlide>
         )}
-        {!pending && (pick || state?.message) && status !== 'current' && (
+        {!pending && (pick || state?.message) && (status !== 'current' || state?.approvalExpired) && (
           <FadeSlide key={state?.message} className="mt-2 break-words text-slate-400">
             {pick
               ? 'This repository has no remote. Choose another directory to import a repository.'
@@ -391,81 +394,76 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
           </FadeSlide>
         )}
       </AnimatePresence>
-      <Collapsible open={advanced}>
-        <div
-          inert={!advanced}
-          className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3"
-        >
-          <div className="mb-1 flex w-full items-center justify-between gap-3">
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-              <label htmlFor="portable-enable-state" className="font-medium text-slate-200">Sync enable states</label>
-              <span role="status" className="text-[11px] text-emerald-300">
-                <AnimatePresence mode="wait">
-                  {feedback && enableStateSaved && (
-                    <motion.span
-                      key={feedback.message}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      transition={{ duration: reduceMotion ? 0 : 0.24 }}
-                    >
-                      {feedback.message}
-                    </motion.span>
-                  )}
-                </AnimatePresence>
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              {nextEnableState !== undefined && <RefreshCwIcon animate size={13} />}
-              <button
-                id="portable-enable-state"
-                type="button"
-                role="switch"
-                aria-checked={syncsEnableState}
-                aria-busy={nextEnableState !== undefined}
-                disabled={locked || nextEnableState !== undefined}
-                onClick={() => void toggleEnableState()}
-                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:cursor-default ${
-                  syncsEnableState ? 'bg-indigo-500' : 'bg-slate-700'
-                }`}
-              >
-                <motion.span
-                  layout
-                  transition={{ type: 'spring', stiffness: 500, damping: 32 }}
-                  className={`inline-block h-3.5 w-3.5 rounded-full bg-white ${
-                    syncsEnableState ? 'translate-x-4.5' : 'translate-x-1'
-                  }`}
-                />
-              </button>
-            </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
+        <div className="mb-1 flex w-full items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+            <label htmlFor="portable-enable-state" className="font-medium text-slate-200">Sync enable states</label>
+            <span role="status" className="text-[11px] text-emerald-300">
+              <AnimatePresence mode="wait">
+                {feedback && enableStateSaved && (
+                  <motion.span
+                    key={feedback.message}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: reduceMotion ? 0 : 0.24 }}
+                  >
+                    {feedback.message}
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </span>
           </div>
-          <IconButton
-            variant="subtle"
-            disabled={locked}
-            className="gap-2"
-            onClick={() => void run({ action: 'save' })}
-          >
-            <SaveIcon size={14} /> Save locally
-          </IconButton>
-          <IconButton
-            variant="subtle"
-            disabled={locked || !repo?.hasManifest}
-            className="gap-2"
-            onClick={() => void run({ action: 'restoreLocal' })}
-          >
-            <ArchiveRestoreIcon size={14} /> Restore sources
-          </IconButton>
-          <IconButton
-            tooltip="Change configuration directory"
-            disabled={locked}
-            onClick={() => void onPickDirectory()}
-          >
-            <FolderOpenIcon size={15} />
-          </IconButton>
-          {repo?.branch && <span className="break-all font-mono text-slate-400">{repo.branch}</span>}
-          {repo?.hasManifest && <LocationLink path="sources.json" basePath={root} />}
+          <div className="flex items-center gap-2">
+            {nextEnableState !== undefined && <RefreshCwIcon animate size={13} />}
+            <button
+              id="portable-enable-state"
+              type="button"
+              role="switch"
+              aria-checked={syncsEnableState}
+              aria-busy={nextEnableState !== undefined}
+              disabled={locked || nextEnableState !== undefined}
+              onClick={() => void toggleEnableState()}
+              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:cursor-default ${
+                syncsEnableState ? 'bg-indigo-500' : 'bg-slate-700'
+              }`}
+            >
+              <motion.span
+                layout
+                transition={{ type: 'spring', stiffness: 500, damping: 32 }}
+                className={`inline-block h-3.5 w-3.5 rounded-full bg-white ${
+                  syncsEnableState ? 'translate-x-4.5' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
         </div>
-      </Collapsible>
+        <IconButton
+          variant="subtle"
+          disabled={locked}
+          className="gap-2"
+          onClick={() => void run({ action: 'save' })}
+        >
+          <SaveIcon size={14} /> Save locally
+        </IconButton>
+        <IconButton
+          variant="subtle"
+          disabled={locked || !repo?.hasManifest}
+          className="gap-2"
+          onClick={() => void run({ action: 'restoreLocal' })}
+        >
+          <ArchiveRestoreIcon size={14} /> Restore sources
+        </IconButton>
+        <IconButton
+          tooltip="Change configuration directory"
+          disabled={locked}
+          onClick={() => void onPickDirectory()}
+        >
+          <FolderOpenIcon size={15} />
+        </IconButton>
+        {repo?.branch && <span className="break-all font-mono text-slate-400">{repo.branch}</span>}
+        {repo?.hasManifest && <LocationLink path="sources.json" basePath={root} />}
+      </div>
       <PortableReview
         state={review === state ? review : undefined}
         root={root}

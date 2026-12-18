@@ -27,6 +27,7 @@ function model(status: PortableSyncState['status']): PortableSync {
     },
     feedback: undefined,
     busy: null,
+    lastChecked: undefined,
     preview: false,
     run: vi.fn(),
     clearPreview: vi.fn()
@@ -62,6 +63,9 @@ describe('Portable Config', () => {
     expect(markup).toContain(label)
     expect(markup).toContain('Last synced')
     expect(markup).not.toContain('Preview harness changes')
+    expect(markup.includes('aria-label="Check for updates"')).toBe(
+      ['push', 'pull', 'review', 'conflict', 'restore'].includes(status)
+    )
   })
 
   it('offers a different directory when cloning here would fail', () => {

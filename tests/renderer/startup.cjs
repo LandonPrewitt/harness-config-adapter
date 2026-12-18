@@ -21,14 +21,101 @@ const startupRequests = new Map([
   ['configRepo:status', workspace.promise]
 ])
 const handle = ipcMain.handle
+const portableRequests = []
 let waitingFor = 'Electron to be ready'
 ipcMain.handle = function (channel, handler) {
+  if (channel === 'configRepo:portableSync') {
+    return handle.call(this, channel, (_event, request) => {
+      const { promise, resolve } = Promise.withResolvers()
+      portableRequests.push({ request, resolve })
+      return promise
+    })
+  }
   const allowed = startupRequests.get(channel)
   if (!allowed) return handle.call(this, channel, handler)
   return handle.call(this, channel, async (...args) => {
     await allowed
     return handler(...args)
   })
+}
+
+async function testPortableConfig(evaluate) {
+  const lastSync = Date.UTC(2025, 0, 1)
+  const card = `document.querySelector('[aria-label="Portable Config"]')`
+  const checkButton = `${card}.querySelector('button[aria-label="Check for updates"]')`
+  const button = label => `[...document.querySelectorAll('button')].find(button => button.textContent.trim() === ${JSON.stringify(label)})`
+  const click = label => evaluate(`${button(label)}.click()`)
+  let answered = 0
+  async function reply(request, status, extra = {}) {
+    waitingFor = `Portable Config IPC call ${answered + 1} (${request.action})`
+    while (portableRequests.length <= answered) await delay(25)
+    const call = portableRequests[answered++]
+    assert.deepEqual(call.request, request)
+    const checkedAt = Date.UTC(2025, 0, 2, answered)
+    call.resolve({ status, message: '', lastSync, token: `comparison-${answered}`,
+      local: [], remote: [], localChanges: [], remoteChanges: [], conflicts: [],
+      ...(status === 'error' ? {} : { checkedAt }), ...extra })
+    return checkedAt
+  }
+  async function waitFor(condition) {
+    waitingFor = condition
+    while (!await evaluate(condition)) await delay(25)
+  }
+  async function ready(label) {
+    await waitFor(`${button(label)}?.disabled === false`)
+  }
+
+  const check = { action: 'check' }
+  await waitFor(`${button('Settings')} != null`)
+  waitingFor = 'the initial check before opening Settings'
+  while (portableRequests.length === 0) await delay(25)
+  await click('Settings')
+  await waitFor(`${card}?.textContent.includes('Checking')`)
+  assert.equal(await evaluate(`${card}.textContent.includes('Last checked')`), false)
+  await reply(check, 'push')
+  const checkedAt = await reply(check, 'push')
+  await ready('Upload changes')
+  assert.equal(await evaluate(`${card}.querySelector('time').dateTime`), new Date(checkedAt).toISOString())
+  assert.equal(await evaluate(`${card}.textContent.includes('Last synced ' + new Date(${lastSync}).toLocaleString())`), true)
+
+  await evaluate(`${checkButton}.click()`)
+  await reply(check, 'review', { token: 'review-plan' })
+  await ready('Review changes')
+  await click('Review changes')
+  await ready('Combine changes')
+  await click('Combine changes')
+  await reply({ action: 'review', token: 'review-plan' }, 'pull', {
+    approvalExpired: true, message: 'Configuration changed. Review the latest status before continuing.'
+  })
+  await ready('Get updates')
+  assert.equal(await evaluate(`${card}.textContent.includes('Configuration changed.')`), true)
+  await waitFor(`!${button('Combine changes')}`)
+  assert.equal(portableRequests.length, 4, 'stale approval uses the returned status without repeating the check or acting on it')
+
+  await click('Overview')
+  await waitFor(`!${card}`)
+  await click('Settings')
+  const reopenedAt = await reply(check, 'pull')
+  await ready('Get updates')
+  await evaluate(`${checkButton}.click()`)
+  await reply(check, 'error', { message: 'Repository is unavailable.' })
+  await ready('Retry')
+  assert.equal(await evaluate(`${card}.querySelector('time').dateTime`), new Date(reopenedAt).toISOString())
+  assert.equal(await evaluate(`!${checkButton}`), true)
+
+  await click('Retry')
+  await reply(check, 'push', { token: 'upload-plan' })
+  await ready('Upload changes')
+  await click('Upload changes')
+  await waitFor(`${card}.textContent.includes('Uploading')`)
+  await click('Overview')
+  await waitFor(`!${card}`)
+  await click('Settings')
+  await waitFor(`${card}?.textContent.includes('Uploading')`)
+  await reply({ action: 'push', token: 'upload-plan' }, 'current')
+  await reply(check, 'pull')
+  await ready('Get updates')
+  console.log('Portable Config checks at startup and on Settings entry, refreshes pending changes, and safely replaces a stale approval')
 }
 
 async function testStartup() {
@@ -140,6 +227,7 @@ async function testStartup() {
   while (!await evaluate(`document.querySelector('main h1')?.textContent === 'Overview'`)) await delay(50)
   assert.equal(await evaluate(visible), false)
   console.log('The icon is visible on the first frame and rotates during Starting app… while the renderer is busy; the indicator persists until Overview renders')
+  await testPortableConfig(evaluate)
 }
 
 function finish(error) {

@@ -296,9 +296,13 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
       push: '', pull: 'Apply changes from another machine.',
       current: 'Configuration is synchronized.'
     }
-    if (request.action === 'check') return { ...state, status, message: messages[status] }
-    ensure(request.token === state.token && (request.action === status ||
-      (status === 'review' && request.action === 'resolve')))
+    const checkedAt = Date.now()
+    if (request.action === 'check') return { ...state, status, message: messages[status], checkedAt }
+    if (request.token !== state.token || (request.action !== status &&
+      !(status === 'review' && request.action === 'resolve'))) {
+      return { ...state, status, checkedAt, approvalExpired: true,
+        message: 'Configuration changed. Review the latest status before continuing.' }
+    }
     const verify = async (expected: string) => {
       ensure(await git('symbolic-ref', 'HEAD') === branch && await getHead() === expected &&
         await git('remote', 'get-url', 'origin') === origin &&
@@ -340,7 +344,7 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
         const local = await commit(projected.local.tree, common)
         const incoming = await commit(projected.remote.tree, common)
         const tree = await reconcile(root, git, index + '-merge', common, local, incoming, request, state)
-        if (!tree) return { ...state, status: 'conflict', message: 'Choose how to resolve each conflicting file.' }
+        if (!tree) return { ...state, status: 'conflict', checkedAt, message: 'Choose how to resolve each conflicting file.' }
         merged = tree
         state.conflicts = []
       }
@@ -408,7 +412,7 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
     let target = behind ? remote : local
     if (status === 'review') {
       const tree = await reconcile(root, git, index + '-merge', base, local, remote, request, state)
-      if (!tree) return { ...state, status: 'conflict', message: 'Choose how to resolve each conflicting file.' }
+      if (!tree) return { ...state, status: 'conflict', checkedAt, message: 'Choose how to resolve each conflicting file.' }
       await inspectTree(git, tree, [...state.local, ...state.remote])
       target = await git('commit-tree', tree, '-p', local, '-p', remote, '-m', 'chore: merge portable configuration')
       state.conflicts = []

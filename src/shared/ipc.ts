@@ -404,6 +404,8 @@ export type PortableSyncState = {
   status: 'disconnected' | 'current' | 'push' | 'pull' | 'review' | 'conflict' | 'restore' | 'error'
   message: string
   lastSync: number | null
+  checkedAt?: number
+  approvalExpired?: true
   local: string[]
   remote: string[]
   localChanges: PortableFileChange[]

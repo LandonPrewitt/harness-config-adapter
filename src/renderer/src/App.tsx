@@ -371,7 +371,13 @@ export default function App(): React.JSX.Element | null {
   }, [loading, startupSettingsLoaded, startupScanFinished])
 
   const refreshAfterPortable = useCallback(() => refresh(undefined, true), [refresh])
-  const portable = usePortableSync(settings?.centralRoot, tab === 'settings', configRevision, refreshAfterPortable)
+  const portable = usePortableSync(
+    settings?.centralRoot,
+    tab === 'settings',
+    configRevision,
+    refreshAfterPortable,
+    restoringConfig || applyingSync || liveSyncState === 'syncing'
+  )
 
   const handleManualRefresh = useCallback(async () => {
     setRefreshing(true)

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PortableSyncRequest, PortableSyncState, SyncApplyResult } from '@shared/ipc'
 
 type LocalAction =
@@ -25,17 +25,18 @@ export function usePortableSync(
   root: string | undefined,
   visible: boolean,
   revision: number,
-  refresh: () => Promise<void>
+  refresh: () => Promise<void>,
+  paused: boolean
 ) {
   const [state, setState] = useState<PortableSyncState>()
   const [busy, setBusy] = useState<Request['action'] | null>(null)
   const [feedback, setFeedback] = useState<Feedback>()
   const [preview, setPreview] = useState(false)
+  const [lastChecked, setLastChecked] = useState<number>()
+  const [nextCheck, setNextCheck] = useState<{ delay: number }>()
   const running = useRef(false)
   const currentRoot = useRef(root)
   const generation = useRef(0)
-  const pending = useRef(false)
-  const [retry, setRetry] = useState(0)
 
   useEffect(() => {
     if (!feedback?.ok || feedback.action !== 'enableState') return
@@ -82,15 +83,21 @@ export function usePortableSync(
           await refresh()
           if (start !== generation.current) return
           setFeedback({ ...outcome, action: request.action })
+          if ((outcome.ok || 'restore' in outcome) && (request.action === 'switch' || request.action === 'clone')) {
+            setLastChecked(undefined)
+          }
           localAction = false
           setBusy('check')
+          setNextCheck(undefined)
           result = await window.api.portableSync({ action: 'check' })
         } else {
+          if (request.action === 'check') setNextCheck(undefined)
           result = await window.api.portableSync(request)
           if (result.applied && directory === currentRoot.current) setPreview(true)
-          if (request.action !== 'check' && result.status !== 'conflict') await refresh()
+          if (request.action !== 'check' && result.status !== 'conflict' && !result.approvalExpired) await refresh()
         }
         if (start !== generation.current) return
+        if (result.checkedAt !== undefined) setLastChecked(result.checkedAt)
         setState(result)
         return result
       } catch (error) {
@@ -114,51 +121,48 @@ export function usePortableSync(
       } finally {
         running.current = false
         setBusy(null)
-        if (pending.current) {
-          pending.current = false
-          setRetry((value) => value + 1)
-        }
       }
     },
     [refresh]
   )
 
   const previous = useRef<{ root?: string; visible: boolean; revision: number } | undefined>(undefined)
-  const started = useRef<{ root: string; revision: number } | undefined>(undefined)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const last = previous.current
     previous.current = { root, visible, revision }
-    if (!root) return
     const changedRoot = last?.root !== root
     const changed = changedRoot || last?.revision !== revision
     if (changed) generation.current++
     if (changedRoot) {
       currentRoot.current = root
       setState(undefined)
+      setLastChecked(undefined)
       setPreview(false)
       setFeedback(undefined)
     }
-    // Leaving Settings should not start a new request. Coalesce edits while away.
-    if (!visible && started.current?.root === root && started.current.revision === revision) return
-    if (running.current) {
-      if (changed) pending.current = true
-      return
+    const entering = visible && !last?.visible
+    if (!root) setNextCheck(undefined)
+    else if (changed || entering) {
+      // Remember the check until it starts, even if Settings opens during an export or check.
+      setNextCheck({ delay: changedRoot || entering ? 0 : visible ? 650 : 3000 })
     }
-    if (visible) setBusy('check')
-    const timer = window.setTimeout(
-      () => {
-        started.current = { root, revision }
-        void run({ action: 'check' })
-      },
-      started.current?.root !== root || (visible && !last?.visible) ? 0 : visible ? 650 : 3000
-    )
-    return () => {
-      window.clearTimeout(timer)
-      if (!running.current) setBusy(null)
-    }
-  }, [root, visible, revision, retry, run])
+  }, [root, visible, revision])
 
-  return { state, busy, feedback, preview, run, clearPreview: () => setPreview(false) }
+  useEffect(() => {
+    if (!root || !nextCheck || busy || paused) return
+    const timer = window.setTimeout(() => void run({ action: 'check' }), nextCheck.delay)
+    return () => window.clearTimeout(timer)
+  }, [root, nextCheck, busy, paused, run])
+
+  return {
+    state,
+    busy: busy ?? (visible && nextCheck ? 'check' : null),
+    lastChecked,
+    feedback,
+    preview,
+    run,
+    clearPreview: () => setPreview(false)
+  }
 }
 
 export type PortableSync = ReturnType<typeof usePortableSync>

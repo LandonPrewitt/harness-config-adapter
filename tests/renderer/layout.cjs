@@ -208,12 +208,13 @@ async function testLayout() {
     if (page === 'Settings') {
       await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent === 'Settings').click()`)
       await waitFor(`document.querySelector('main h1')?.textContent === 'Settings'`)
-      await evaluate(`document.querySelector('button[aria-label="Portable Config options"]').click()`)
       const toggle = `document.getElementById('portable-enable-state')`
       const checked = enabled => `${toggle}?.getAttribute('aria-checked') === '${enabled}'`
       const toggleLabel = `document.querySelector('label[for="portable-enable-state"]')`
       const confirmation = `${toggleLabel}.parentElement.querySelector('[role="status"]')`
       await waitFor(`${checked(true)} && !${toggle}.disabled`)
+      assert.equal(await evaluate(`${toggle}.checkVisibility() && !${toggle}.closest('[inert]')`), true)
+      assert.equal(await evaluate(`!document.querySelector('button[aria-label="Portable Config options"]')`), true)
 
       const card = `document.querySelector('[aria-label="Portable Config"]')`
       const disclosure = `${card}.querySelector('button[aria-controls]')`

@@ -511,7 +511,7 @@ function registerIpcHandlers(): void {
     const checked = await portableSync(loadSettings, { action: 'check' })
     const result = checked.status === action
       ? await portableSync(loadSettings, { action, token: checked.token }) : checked
-    return { ok: result.status === 'current', message: result.message }
+    return { ok: result.status === 'current' && !result.approvalExpired, message: result.message }
   }
   ipcMain.handle('configRepo:status', async () => {
     const settings = await loadSettings()
