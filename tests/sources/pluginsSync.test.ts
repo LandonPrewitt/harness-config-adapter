@@ -12,7 +12,8 @@ import {
   runResolveConflict,
   runScan
 } from '../../src/core'
-import { digest } from '../../src/core/state/store'
+import { linkSkill } from '../../src/core/linking'
+import { digest, openState } from '../../src/core/state/store'
 import { discoverExternalAssets } from '../../src/main/sources/discoveredAssets'
 import { ensureCentralRoot } from '../../src/main/sources/localAssets'
 import {
@@ -34,6 +35,17 @@ async function makeTempDir(): Promise<string> {
 
 async function runGit(args: string[], cwd: string): Promise<void> {
   await execFileAsync('git', args, { cwd, windowsHide: true })
+}
+
+async function seedOldBundledSkill(
+  centralRoot: string, harnessId: string, source: string, target: string, copy = false
+) {
+  const { fingerprint } = await linkSkill(source, target, undefined, copy)
+  const state = await openState(centralRoot)
+  const id = digest([harnessId, 'skill', path.basename(target), target])
+  state.entries[id] = { managed: fingerprint }
+  await state.save()
+  return id
 }
 
 async function createClaudePluginFixtureRepo(rootDir: string): Promise<string> {
@@ -112,6 +124,7 @@ afterEach(async () => {
 describe('central plugins discovery, adaptation, sync, and disable removal', () => {
   it('discovers a Claude Code plugin from a git repo, adapts and syncs across harnesses, skips declarative bundles for OpenCode, and cleans up on disable', async () => {
     const tmp = await makeTempDir()
+    vi.spyOn(os, 'homedir').mockReturnValue(tmp)
     const centralRoot = path.join(tmp, '.agents')
     await ensureCentralRoot(centralRoot)
 
@@ -193,6 +206,10 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
           skillsPath: path.join(tmp, 'opencode', 'skills'),
           pluginsPath: opencodePlugins,
           pluginFormat: 'opencode'
+        },
+        {
+          id: 'test-no-loader', name: 'Test without a plugin loader',
+          skillsPath: path.join(tmp, 'no-loader', 'skills')
         }
       ]
     }
@@ -208,12 +225,26 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
     expect(opencodeItem?.reason).toBe(
       'No supported OpenCode V2 server plugin entrypoint was found.'
     )
+    expect(plan1.items.filter(i => i.kind === 'skill')).toEqual([])
 
     const apply1 = await runApplySync(settings, plan1.planId)
     expect(apply1.errors).toEqual([])
-    expect(apply1.applied).toBe(4)
+    expect(apply1.applied).toBe(3)
     const opencodeSkill = path.join(tmp, 'opencode', 'skills', 'review-skill')
-    expect(await fs.readFile(path.join(opencodeSkill, 'SKILL.md'), 'utf8')).toContain('Reviews code')
+    const noLoaderSkill = path.join(tmp, 'no-loader', 'skills', 'review-skill')
+    for (const target of [opencodeSkill, noLoaderSkill]) await expect(fs.lstat(target)).rejects.toMatchObject({ code: 'ENOENT' })
+
+    // Simulate the old fallback creating entries and recording their ownership.
+    const source = await fs.realpath(path.join(centralPlugins[0].pluginPath, 'skills', 'review-skill'))
+    const linkId = await seedOldBundledSkill(centralRoot, 'test-opencode', source, opencodeSkill)
+    const copyId = await seedOldBundledSkill(centralRoot, 'test-no-loader', source, noLoaderSkill, true)
+    const cleanup = await runPlanSync(settings)
+    expect(cleanup.items.filter(i => i.action === 'remove').map(i => i.id).sort()).toEqual([linkId, copyId].sort())
+    expect(await runApplySync(settings, cleanup.planId)).toMatchObject({ errors: [], applied: 2 })
+    for (const target of [opencodeSkill, noLoaderSkill]) await expect(fs.lstat(target)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await fs.readFile(path.join(source, 'SKILL.md'), 'utf8')).toContain('Reviews code')
+    expect((await openState(centralRoot)).entries).not.toHaveProperty(linkId)
+    expect((await openState(centralRoot)).entries).not.toHaveProperty(copyId)
 
     // Verify Antigravity adapted output
     const agyRoot = path.join(agyPlugins, 'super-helper')
@@ -311,7 +342,7 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
 
     const applyDisable = await runApplySync(settings, planDisable.planId)
     expect(applyDisable.errors).toEqual([])
-    expect(applyDisable.applied).toBe(4)
+    expect(applyDisable.applied).toBe(3)
 
     for (const target of [agyRoot, claudeRoot, geminiRoot, opencodeSkill]) {
       const exists = await fs.lstat(target).then(() => true, () => false)
@@ -354,6 +385,16 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
       import { initialize } from './helper.js';
       export default Server.define({ id: 'native', async setup() { initialize() } })`)
     await write('native/src/helper.js', 'export function initialize() {}')
+    await write('native/skills/shared/SKILL.md', '# Supported skill')
+    await write('native/skills/new-native/SKILL.md', '# New native skill')
+    await write('owned/skills/shared/SKILL.md', '# Unsupported skill')
+    await write('owned/skills/stale/SKILL.md', '# Old adapter link')
+    await write('owned/skills/standalone/SKILL.md', '# Bundled version')
+    await write('owned/skills/independent-repo/SKILL.md', '# Bundled repo namesake')
+    await write('loose-code/skills/independent-repo/SKILL.md', '# Independently enabled repo skill')
+    await write('owned/skills/manual-link/SKILL.md', '# Manual link source')
+    await write('owned/skills/manual-copy/SKILL.md', '# Manual copy')
+    await write('owned/skills/edited/SKILL.md', '# Original bundle')
     await runGit(['init', '-b', 'main'], repo)
     await runGit(['config', 'user.email', 'test@example.com'], repo)
     await runGit(['config', 'user.name', 'Test User'], repo)
@@ -391,6 +432,28 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
           pluginsPath, pluginFormat: 'opencode', mcpConfigPath: config, mcpFormat: 'opencode-mcp-json' }
       ]
     }
+    const skillsPath = path.join(opencode, 'skills')
+    const ownedSkills = await fs.realpath(path.join(cloned.repoPath, 'owned', 'skills'))
+    const nativeSkills = await fs.realpath(path.join(cloned.repoPath, 'native', 'skills'))
+    await seedOldBundledSkill(centralRoot, 'test-opencode', path.join(nativeSkills, 'shared'), path.join(skillsPath, 'shared'))
+    const staleId = await seedOldBundledSkill(centralRoot, 'test-opencode', path.join(ownedSkills, 'stale'), path.join(skillsPath, 'stale'))
+    await seedOldBundledSkill(centralRoot, 'test-opencode', path.join(ownedSkills, 'edited'), path.join(skillsPath, 'edited'), true)
+    await fs.writeFile(path.join(skillsPath, 'edited', 'SKILL.md'), '# Local edit')
+    await linkSkill(path.join(ownedSkills, 'manual-link'), path.join(skillsPath, 'manual-link'))
+    await linkSkill(path.join(ownedSkills, 'manual-copy'), path.join(skillsPath, 'manual-copy'), undefined, true)
+    const standaloneSource = path.join(centralRoot, 'skills', 'standalone')
+    await fs.mkdir(standaloneSource, { recursive: true })
+    await fs.writeFile(path.join(standaloneSource, 'SKILL.md'), '# Independently enabled skill')
+    await seedOldBundledSkill(centralRoot, 'test-opencode', standaloneSource, path.join(skillsPath, 'standalone'))
+    const repoSkill = path.join(centralRoot, 'skills', 'independent-repo')
+    await linkSkill(path.join(cloned.repoPath, 'loose-code', 'skills', 'independent-repo'), repoSkill)
+    await seedOldBundledSkill(centralRoot, 'test-opencode', repoSkill, path.join(skillsPath, 'independent-repo'))
+    const conflictingPlugin = path.join(pluginsPath, 'native')
+    await fs.mkdir(conflictingPlugin, { recursive: true })
+    const conflict = await runPlanSync(settings)
+    expect(conflict.conflicts.some(i => i.targetPath === conflictingPlugin)).toBe(true)
+    expect(conflict.items.some(i => i.harnessId === 'test-opencode' && i.assetId === 'new-native')).toBe(false)
+    await fs.rmdir(conflictingPlugin)
     const plan = await runPlanSync(settings)
     expect(plan.items.filter(i => i.kind === 'plugin' && i.harnessId === 'test-opencode')
       .map(i => [i.assetId, i.action]).sort()).toEqual([
@@ -399,6 +462,8 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
     expect(plan.items.filter(i => i.kind === 'plugin' && i.harnessId === 'cursor').map(i => [i.assetId, i.action])).toEqual([
       ['cursor-native', 'create'], ['manual', 'skip'], ['native', 'skip'], ['owned', 'skip'], ['standalone', 'skip']
     ])
+    expect(plan.items.filter(i => i.kind === 'skill' && i.action === 'remove').map(i => i.id)).toEqual([staleId])
+    expect(plan.items.find(i => i.harnessId === 'test-opencode' && i.assetId === 'new-native')?.action).toBe('create')
     expect(parseJsonc(await fs.readFile(config, 'utf8')).plugin).toContain('tool-installer')
     expect((await runApplySync(settings, plan.planId)).errors).toEqual([])
 
@@ -420,6 +485,14 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
     expect(await fs.realpath(path.join(pluginsPath, 'native'))).toBe(await fs.realpath(path.join(cloned.repoPath, 'native')))
     expect(await fs.readFile(path.join(pluginsPath, 'native', 'package.json'), 'utf8')).toBe(pkg)
     expect(await fs.readFile(path.join(pluginsPath, 'native', 'src', 'helper.js'), 'utf8')).toContain('initialize')
+    await expect(fs.lstat(path.join(skillsPath, 'stale'))).rejects.toMatchObject({ code: 'ENOENT' })
+    for (const [name, content] of [
+      ['shared', '# Supported skill'], ['new-native', '# New native skill'],
+      ['standalone', '# Independently enabled skill'], ['independent-repo', '# Independently enabled repo skill'],
+      ['manual-link', '# Manual link source'], ['manual-copy', '# Manual copy'], ['edited', '# Local edit']
+    ]) {
+      expect(await fs.readFile(path.join(skillsPath, name, 'SKILL.md'), 'utf8')).toBe(content)
+    }
     expect((await runPlanSync(settings)).items.find(i => i.assetId === 'native' && i.harnessId === 'test-opencode')?.action).toBe('unchanged')
 
     await setCentralPluginEnabled(centralRoot, 'native', false)
@@ -427,6 +500,7 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
     expect(disable.items.find(i => i.assetId === 'native' && i.harnessId === 'test-opencode')?.action).toBe('remove')
     expect((await runApplySync(settings, disable.planId)).errors).toEqual([])
     expect(await fs.readdir(pluginsPath)).toEqual(['standalone'])
+    await expect(fs.lstat(path.join(skillsPath, 'shared'))).rejects.toMatchObject({ code: 'ENOENT' })
     expect(await fs.readFile(config, 'utf8')).toBe(raw)
 
     const ambiguous = '{"plugin":["tool-installer", "tool-installer"]}'
@@ -440,6 +514,16 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
     })
     expect((await runApplySync(settings, ambiguousPlan.planId)).errors).toEqual([])
     expect(await fs.readFile(config, 'utf8')).toBe(ambiguous)
+
+    // A package file read during an incomplete write is not proof of incompatibility.
+    await fs.writeFile(path.join(cloned.repoPath, 'owned', 'package.json'), '{')
+    await seedOldBundledSkill(centralRoot, 'test-opencode', path.join(ownedSkills, 'stale'), path.join(skillsPath, 'stale'))
+    const failedInspection = await runPlanSync(settings)
+    expect(failedInspection.items.find(i => i.harnessId === 'test-opencode' && i.assetId === 'owned')?.reason)
+      .toBe('Cannot safely inspect the OpenCode plugin or its target.')
+    expect(failedInspection.items.some(i => i.id === staleId && i.action === 'remove')).toBe(false)
+    expect((await runApplySync(settings, failedInspection.planId)).errors).toEqual([])
+    expect((await fs.lstat(path.join(skillsPath, 'stale'))).isSymbolicLink()).toBe(true)
   })
 
   it('resolves built-in OpenCode paths from an absolute override, then XDG, then the user config directory', async () => {

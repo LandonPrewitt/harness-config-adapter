@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import fs from 'node:fs/promises'
 import path from 'node:path'
 import type {
   AppSettings, ConflictResolutionAction, ScanOptions, ScanResult, SyncApplyResult, SyncPlanPreview
@@ -108,7 +109,9 @@ async function commit(root: string, row: Work, managed?: string,
   const copyMode = item.kind === 'skill' && Boolean(harness.copySkills)
   if (item.action === 'remove' && managed) {
     if (row.bundledPluginRemoval) {
-      await removeManagedEntry(item.targetPath, managed, copyMode)
+      const directory = await fs.realpath(path.dirname(item.targetPath))
+      if (directory !== row.bundledPluginRemoval) throw new Error('Skills directory changed. Preview again.')
+      await removeManagedEntry(path.join(directory, path.basename(item.targetPath)), managed, true)
       return { fingerprint: 'missing' }
     }
     await removeDisabled(
@@ -136,6 +139,7 @@ export function runApplySync(settings: AppSettings, planId: string): Promise<Syn
     const result: SyncApplyResult = {
       planId, applied: 0, unchanged: 0, conflicts: scan.conflicts, errors: [], warnings: []
     }
+    const installedPlugins = new Set<string>()
     for (const [id, signature] of plan.signatures) {
       const row = work.get(id)
       if (row?.item.action === 'conflict') continue
@@ -145,6 +149,7 @@ export function runApplySync(settings: AppSettings, planId: string): Promise<Syn
       }
       const { item, harness } = row
       if (item.action === 'unchanged') {
+        if (item.kind === 'plugin') installedPlugins.add(id)
         result.unchanged++
         continue
       }
@@ -152,11 +157,16 @@ export function runApplySync(settings: AppSettings, planId: string): Promise<Syn
         result.warnings.push([harness.name, item.assetId, item.reason].join(' — '))
         continue
       }
+      if (row.requiresPlugin && !installedPlugins.has(row.requiresPlugin)) {
+        result.warnings.push([harness.name, item.assetId, 'Bundled skill was skipped because its plugin could not be linked.'].join(' — '))
+        continue
+      }
       try {
         const saved = await commit(settings.centralRoot, row, state.entries[id]?.managed)
         if (saved.warning) result.warnings.push(saved.warning)
         if (item.action === 'remove') delete state.entries[id]
         else state.entries[id] = { managed: saved.fingerprint }
+        if (item.kind === 'plugin' && item.action !== 'remove') installedPlugins.add(id)
         result.applied++
       } catch (error) {
         result.errors.push({ itemId: id, message: error instanceof Error ? error.message : String(error) })
@@ -183,6 +193,9 @@ export function runResolveConflict(
     if (action === 'ignore') {
       state.entries[conflictId] = { ignored: fingerprint }
     } else if (action === 'adopt' || action === 'backup-and-replace') {
+      if (row.requiresPlugin && work.get(row.requiresPlugin)?.item.action !== 'unchanged') {
+        throw new Error('Sync the plugin before replacing its bundled skill.')
+      }
       const stamp = new Date().toISOString().replace(/[:.]/g, '-') + '-' + randomUUID()
       const folder = harness.id.replace(/[^a-zA-Z0-9_-]/g, '_')
       backupPath = path.join(settings.centralRoot, '.backups', stamp, folder,

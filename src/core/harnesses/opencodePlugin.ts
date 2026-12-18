@@ -62,7 +62,10 @@ export async function inspectOpenCodeSource(sourceDir: string): Promise<string |
   for (const candidate of candidates) {
     if (typeof candidate !== 'string' || !candidate.startsWith('./') ||
         !extensions.includes(path.extname(candidate))) return undefined
-    const file = await fs.realpath(path.join(directory, candidate)).catch(() => undefined)
+    const file = await fs.realpath(path.join(directory, candidate)).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error
+      return undefined
+    })
     if (!file) continue
     const relative = path.relative(directory, file)
     if (relative.split(path.sep)[0] === '..' || path.isAbsolute(relative) || !(await fs.stat(file)).isFile()) return undefined

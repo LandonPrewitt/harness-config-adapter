@@ -165,11 +165,15 @@ export async function buildAdaptedPlugin(
     return { skipped: 'OpenCode plugin registration requires an OpenCode config path.' }
   }
 
-  const manifests = await declarativePluginManifests(realSource)
+  let manifestError: unknown
+  const manifests = await declarativePluginManifests(realSource, error => { manifestError = error })
   const native = manifests.find(manifest => manifest.format === targetFormat ||
     (targetFormat === 'generic' && manifest.relative === 'plugin.json'))
   if (targetFormat === 'generic' || targetFormat === 'cursor' || (targetFormat === 'codex' && native)) {
-    if (!native) return { skipped: 'No native plugin manifest for this harness was found.' }
+    if (!native) {
+      if (manifestError) throw manifestError
+      return { skipped: 'No native plugin manifest for this harness was found.' }
+    }
     await copyDirFiltered(realSource, outDir, targetFormat === 'generic')
     return {}
   }
@@ -182,6 +186,7 @@ export async function buildAdaptedPlugin(
       (await extractRulesText(realSource) !== null ||
         (targetFormat === 'antigravity' && await isDirectory(path.join(realSource, 'rules')))))
   if (!native && (!manifests.length || !declaresPortableContent)) {
+    if (manifestError) throw manifestError
     return { skipped: 'No native manifest or supported declarative plugin content for this harness was found.' }
   }
   await fs.mkdir(outDir, { recursive: true })

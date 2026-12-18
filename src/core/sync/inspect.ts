@@ -10,7 +10,7 @@ import { detectHarnesses } from '../harnesses/detect'
 import { toNative } from '../harnesses/mcp'
 import { inspectOpenCodeSource } from '../harnesses/opencodePlugin'
 import { parseSemver } from '../harnesses/versions'
-import { inspectSkill } from '../linking'
+import { fingerprint, inspectSkill } from '../linking'
 import { disabledIds, inspectRemoval } from '../linking/disabled'
 import { compileInstructions, inspectBlock, type BlockEdit } from './instructions'
 import { digest, openState } from '../state/store'
@@ -23,7 +23,8 @@ export interface Work {
   harness: HarnessStatus
   entry?: CanonicalMcpEntry
   block?: BlockEdit
-  bundledPluginRemoval?: boolean
+  bundledPluginRemoval?: string
+  requiresPlugin?: string
   fingerprint: string
   signature: string
 }
@@ -121,10 +122,13 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
   ])
 
   const bundledSkillsByPlugin = new Map<string, Array<{ id: string; skillPath: string }>>(bundledEntries)
-  const activeBundledSkillNames = new Set<string>()
+  const activeBundledSkillPaths = new Map<string, Set<string>>()
   for (const [, bSkills] of bundledEntries) {
     for (const bSkill of bSkills) {
-      activeBundledSkillNames.add(bSkill.id.toLowerCase())
+      const name = bSkill.id.toLowerCase()
+      const paths = activeBundledSkillPaths.get(name) ?? new Set<string>()
+      paths.add(bSkill.skillPath)
+      activeBundledSkillPaths.set(name, paths)
     }
   }
 
@@ -139,6 +143,35 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
     }
     return pending
   }
+  const disabledBundledEntries = await Promise.all(disabledPluginList.map(async name => {
+    const disabledDir = path.join(root, '.disabled', 'plugins', name)
+    const candidateDirs = new Set([disabledDir])
+    for (const repo of pluginRepos) {
+      for (const plugin of repo.plugins) {
+        if (plugin.pluginName === name) candidateDirs.add(path.join(repo.repoPath, plugin.relativePath))
+      }
+    }
+    const [bundles, storedDir] = await Promise.all([
+      Promise.all(Array.from(candidateDirs, getBundledPluginSkills)),
+      fs.realpath(disabledDir).catch(() => undefined)
+    ])
+    const uniqueSkills = new Map(bundles.flat().map(skill => [skill.skillPath, skill]))
+    return { name, skills: Array.from(uniqueSkills.values(), skill => ({
+      ...skill,
+      previousSource: storedDir && path.join(storedDir, 'skills', skill.id) === skill.skillPath
+        ? path.join(centralPlugins, name, 'skills', skill.id) : undefined
+    })) }
+  }))
+  const bundledSkillPaths = new Map<string, Set<string>>()
+  const bundledSourceDirectories = new Set<string>()
+  for (const { id, skillPath } of [...bundledEntries.flatMap(([, skills]) => skills),
+    ...disabledBundledEntries.flatMap(entry => entry.skills)]) {
+    const name = id.toLowerCase()
+    const paths = bundledSkillPaths.get(name) ?? new Set<string>()
+    paths.add(skillPath)
+    bundledSkillPaths.set(name, paths)
+    bundledSourceDirectories.add(path.dirname(skillPath))
+  }
 
   // Pre-claim instruction destinations deterministically in harness order before parallelizing.
   const claimedDestinations = new Set<string>()
@@ -152,10 +185,15 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
   }
 
   const centralSkillNameSet = new Set(skills.map((s) => s.id.toLowerCase()))
+  const centralRoot = await fs.realpath(root)
   const sourceFingerprintCache = new Map<string, Promise<string>>()
+  const skillTargetDirectories = await Promise.all(harnesses.map(h =>
+    fs.realpath(h.skillsPath).catch((error: NodeJS.ErrnoException) =>
+      error.code === 'ENOENT' ? path.resolve(h.skillsPath) : undefined)
+  ))
 
   const perHarnessEntries = await Promise.all(
-    harnesses.map(async (h): Promise<Array<[string, Work]>> => {
+    harnesses.map(async (h, harnessIndex): Promise<Array<[string, Work]>> => {
       const config = h.mcpConfigPath && h.mcpFormat !== 'none'
         ? await readConfig(h).catch(() => null) : undefined
       if (config) h.existingMcpCount = Object.keys(config.servers).length
@@ -177,7 +215,8 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
             reason: string,
             fingerprint = '',
             block?: BlockEdit,
-            bundledPluginRemoval = false
+            bundledPluginRemoval?: string,
+            requiresPlugin?: string
           ): [string, Work] {
             if (action === 'conflict' && owner?.ignored === fingerprint) {
               action = 'skip'
@@ -190,18 +229,23 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
               sourcePath, action, reason
             }
             const signature = digest([
-              root, id, action, fingerprint, entry, h.mcpFormat, h.pluginFormat, owner, block, bundledPluginRemoval
+              root, id, action, fingerprint, entry, h.mcpFormat, h.pluginFormat, owner, block, bundledPluginRemoval,
+              bundledPluginRemoval || requiresPlugin ? sourcePath : undefined, requiresPlugin
             ])
-            return [id, { item, harness: h, entry, fingerprint, signature, block, bundledPluginRemoval }]
+            return [id, { item, harness: h, entry, fingerprint, signature, block, bundledPluginRemoval, requiresPlugin }]
           }
         }
       }
 
       // A harness may already expose the whole central directory via a junction.
-      const targetDir = await fs.realpath(h.skillsPath).catch(() => path.resolve(h.skillsPath))
-      const isCentralSkills = !path.relative(centralSkills, targetDir)
+      const targetDir = skillTargetDirectories[harnessIndex]
+      const isCentralSkills = targetDir !== undefined && !path.relative(centralSkills, targetDir)
+      const relativeSkillTarget = targetDir === undefined ? '' : path.relative(centralRoot, targetDir)
+      const canRemoveBundledSkills = targetDir && !isCentralSkills && !bundledSourceDirectories.has(targetDir) &&
+        (path.isAbsolute(relativeSkillTarget) || relativeSkillTarget.split(path.sep)[0] === '..') &&
+        !skillTargetDirectories.some((dir, index) => index !== harnessIndex && dir === targetDir)
 
-      async function planBundledSkills(pluginPath: string): Promise<Array<[string, Work]>> {
+      async function planBundledSkills(pluginPath: string, requiresPlugin: string): Promise<Array<[string, Work]>> {
         if (isCentralSkills) return []
         const bundled = (bundledSkillsByPlugin.get(pluginPath) ?? [])
           .filter(skill => !centralSkillNameSet.has(skill.id.toLowerCase()))
@@ -210,11 +254,35 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
           const row = prepare('skill', skill.id, target, skill.skillPath)
           try {
             const result = await inspectSkill(skill.skillPath, target, row.managed, Boolean(h.copySkills), sourceFingerprintCache)
-            return row.record(result.action, result.reason, result.fingerprint)
+            return row.record(result.action, result.reason, result.fingerprint, undefined, undefined, requiresPlugin)
           } catch {
             return row.record('skip', 'Cannot safely inspect bundled plugin skill.')
           }
         }))
+      }
+
+      async function planBundledSkillRemoval(
+        skill: { id: string; skillPath: string; previousSource?: string }, reason: string
+      ): Promise<[string, Work] | null> {
+        if (!canRemoveBundledSkills || centralSkillNameSet.has(skill.id.toLowerCase())) return null
+        const target = path.join(h.skillsPath, skill.id)
+        const row = prepare('skill', skill.id, target, skill.skillPath)
+        const managed = row.managed
+        if (!managed) return null
+        try {
+          // Old ownership records store the result, so only a link to this source or a matching copy proves its origin.
+          const linkSource = path.resolve(path.dirname(target), managed.slice(5))
+          const matchesSource = managed.startsWith('link:')
+            ? !path.relative(skill.skillPath, linkSource) || skill.previousSource && !path.relative(skill.previousSource, linkSource)
+            : managed.startsWith('dir:') && bundledSkillPaths.get(skill.id.toLowerCase())?.size === 1 &&
+              managed === await fingerprint(skill.skillPath)
+          if (!matchesSource) return null
+          const removal = await inspectRemoval(target, managed, true)
+          return removal ? row.record(removal.action, removal.action === 'remove' ? reason : removal.reason,
+            removal.fingerprint, undefined, targetDir) : null
+        } catch {
+          return row.record('skip', 'Cannot verify ownership of bundled plugin skill.')
+        }
       }
 
       async function planLegacyOpenCodeRemoval(id: string, reason: string): Promise<[string, Work] | undefined> {
@@ -226,62 +294,6 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
         } catch (error) {
           return row.record('skip', error instanceof Error ? error.message : 'Cannot safely inspect the legacy OpenCode registration.')
         }
-      }
-
-      const planDisabledPluginBundledSkillRemovals = async (
-        disabledPluginName: string
-      ): Promise<Array<[string, Work]>> => {
-        if (isCentralSkills) return []
-        const candidateDirs = new Set<string>([
-          path.join(root, '.disabled', 'plugins', disabledPluginName)
-        ])
-        for (const repo of pluginRepos) {
-          for (const discovered of repo.plugins) {
-            if (discovered.pluginName === disabledPluginName) {
-              candidateDirs.add(
-                discovered.relativePath === '.'
-                  ? repo.repoPath
-                  : path.join(repo.repoPath, discovered.relativePath)
-              )
-            }
-          }
-        }
-        const candidateBundled = await Promise.all(
-          Array.from(candidateDirs, (dir) => getBundledPluginSkills(dir))
-        )
-        const uniqueSkills: Array<{ id: string; skillPath: string }> = []
-        const seenSkills = new Set<string>()
-        for (const bSkills of candidateBundled) {
-          for (const bSkill of bSkills) {
-            const lower = bSkill.id.toLowerCase()
-            if (seenSkills.has(lower) || centralSkillNameSet.has(lower) || activeBundledSkillNames.has(lower)) {
-              continue
-            }
-            seenSkills.add(lower)
-            uniqueSkills.push(bSkill)
-          }
-        }
-        const results = await Promise.all(
-          uniqueSkills.map(async (bSkill): Promise<[string, Work] | null> => {
-            const skillTarget = path.join(h.skillsPath, bSkill.id)
-            const skillRow = prepare('skill', bSkill.id, skillTarget)
-            if (!skillRow.managed) return null
-            try {
-              const removal = await inspectRemoval(skillTarget, skillRow.managed, Boolean(h.copySkills))
-              if (removal) {
-                const reason =
-                  removal.action === 'remove'
-                    ? `Bundled skill from disabled plugin "${disabledPluginName}".`
-                    : removal.reason
-                return skillRow.record(removal.action, reason, removal.fingerprint, undefined, true)
-              }
-              return null
-            } catch {
-              return skillRow.record('skip', 'Cannot verify ownership of disabled plugin skill.')
-            }
-          })
-        )
-        return results.filter((r): r is [string, Work] => r !== null)
       }
 
       const [
@@ -322,6 +334,11 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
                 const target = path.join(h.skillsPath, name)
                 const row = prepare('skill', name, target)
                 if (!row.managed) return null
+                const bundledPaths = bundledSkillPaths.get(name.toLowerCase())
+                if (bundledPaths && (row.managed.startsWith('dir:') ||
+                    row.managed.startsWith('link:') && bundledPaths.has(path.resolve(h.skillsPath, row.managed.slice(5))))) {
+                  return null
+                }
                 try {
                   const removal = await inspectRemoval(target, row.managed, Boolean(h.copySkills))
                   return removal ? row.record(removal.action, removal.reason, removal.fingerprint) : null
@@ -379,6 +396,23 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
 
         // 4. Plugins + disabled plugins / bundled plugin skills
         (async (): Promise<Array<[string, Work]>> => {
+          const unsupported = new Set<string>()
+          const planBundledSkillCleanup = async (pluginRows: Array<[string, Work]>, cleanDisabled: boolean) => {
+            const plannedSkills = new Set(pluginRows.filter(([, row]) => row.item.kind === 'skill')
+              .map(([, row]) => row.item.assetId.toLowerCase()))
+            const removals = await Promise.all([
+              ...plugins.filter(plugin => unsupported.has(plugin.pluginPath)).flatMap(plugin =>
+                (bundledSkillsByPlugin.get(plugin.pluginPath) ?? [])
+                  .filter(skill => !plannedSkills.has(skill.id.toLowerCase()))
+                  .map(skill => planBundledSkillRemoval(skill, `Bundled skill from unsupported plugin "${plugin.id}".`))
+              ),
+              ...(cleanDisabled ? disabledBundledEntries.flatMap(({ name, skills }) => skills
+                .filter(skill => !plannedSkills.has(skill.id.toLowerCase()) &&
+                  !activeBundledSkillPaths.get(skill.id.toLowerCase())?.has(skill.skillPath))
+                .map(skill => planBundledSkillRemoval(skill, `Bundled skill from disabled plugin "${name}".`))) : [])
+            ])
+            return [...pluginRows, ...removals.filter((r): r is [string, Work] => r !== null)]
+          }
           if (h.pluginsPath && h.pluginFormat && h.pluginFormat !== 'none') {
             const targetPluginsDir = await fs.realpath(h.pluginsPath).catch(() => path.resolve(h.pluginsPath!))
             const isCentralPlugins = !path.relative(centralPlugins, targetPluginsDir)
@@ -388,30 +422,34 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
                   const target = path.join(h.pluginsPath!, plugin.id)
                   const row = prepare('plugin', plugin.id, target, plugin.pluginPath)
                   if (h.pluginFormat === 'opencode') {
-                    const bundled = await planBundledSkills(plugin.pluginPath)
                     const version = parseSemver(h.versionInfo?.installedVersion ?? '')
                     if (version && version.major !== 2) {
-                      return [row.record('skip', 'Automatic plugin linking requires OpenCode V2.'), ...bundled]
+                      unsupported.add(plugin.pluginPath)
+                      return [row.record('skip', 'Automatic plugin linking requires OpenCode V2.')]
                     }
                     try {
                       const source = await inspectOpenCodeSource(plugin.pluginPath)
+                      if (!source) unsupported.add(plugin.pluginPath)
                       const legacy = await planLegacyOpenCodeRemoval(plugin.id, source
                         ? 'Sync again after removing the old registration to link the native plugin.'
                         : unsupportedOpenCodePlugin)
-                      if (legacy) return [legacy, ...bundled]
+                      if (legacy) return [legacy]
                       if (!source) {
                         const oldCopy = !isCentralPlugins && row.managed
                           ? await inspectRemoval(target, row.managed, true) : undefined
                         if (oldCopy?.action === 'remove') {
-                          return [row.record('remove', `${unsupportedOpenCodePlugin} Remove the adapter’s old plugin files.`, oldCopy.fingerprint), ...bundled]
+                          return [row.record('remove', `${unsupportedOpenCodePlugin} Remove the adapter’s old plugin files.`, oldCopy.fingerprint)]
                         }
-                        return [row.record('skip', unsupportedOpenCodePlugin), ...bundled]
+                        return [row.record('skip', unsupportedOpenCodePlugin)]
                       }
-                      if (isCentralPlugins) return [row.record('unchanged', 'Already in the central plugins directory.'), ...bundled]
-                      const link = await inspectOpenCodePluginLink(plugin.pluginPath, target, row.managed, source)
-                      return [row.record(link.action, link.reason, link.fingerprint), ...bundled]
+                      const link = isCentralPlugins
+                        ? row.record('unchanged', 'Already in the central plugins directory.', source)
+                        : await inspectOpenCodePluginLink(plugin.pluginPath, target, row.managed, source)
+                          .then(result => row.record(result.action, result.reason, result.fingerprint))
+                      if (link[1].item.action === 'conflict' || link[1].item.action === 'skip') return [link]
+                      return [link, ...await planBundledSkills(plugin.pluginPath, link[0])]
                     } catch {
-                      return [row.record('skip', 'Cannot safely inspect the OpenCode plugin or its target.'), ...bundled]
+                      return [row.record('skip', 'Cannot safely inspect the OpenCode plugin or its target.')]
                     }
                   }
                   if (isCentralPlugins) {
@@ -425,6 +463,7 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
                       h.pluginFormat!,
                       row.managed
                     )
+                    if (result.action === 'skip') unsupported.add(plugin.pluginPath)
                     return [row.record(result.action, result.reason, result.fingerprint)]
                   } catch {
                     return [row.record('skip', 'Cannot safely inspect the plugin or its target.')]
@@ -435,7 +474,7 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
                 ? Promise.resolve<Array<Array<[string, Work]>>>([])
                 : Promise.all(
                     disabledPluginList.map(async (name): Promise<Array<[string, Work]>> => {
-                      const records = h.pluginFormat === 'opencode' ? await planDisabledPluginBundledSkillRemovals(name) : []
+                      const records: Array<[string, Work]> = []
                       const legacy = await planLegacyOpenCodeRemoval(name, 'Plugin is disabled centrally.')
                       if (legacy) records.push(legacy)
                       if (isCentralPlugins) return records
@@ -459,21 +498,11 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
                     })
                   )
             ])
-            return [...activePluginGroups.flat(), ...disabledPluginGroups.flat()]
+            return planBundledSkillCleanup([...activePluginGroups.flat(), ...disabledPluginGroups.flat()], h.pluginFormat === 'opencode')
           }
 
-          if (!isCentralSkills) {
-            // Harnesses without a native plugin loader still receive any bundled skills from enabled plugins.
-            const [bundledGroups, disabledGroups] = await Promise.all([
-              Promise.all(
-                plugins.map(plugin => planBundledSkills(plugin.pluginPath))
-              ),
-              Promise.all(disabledPluginList.map((name) => planDisabledPluginBundledSkillRemovals(name)))
-            ])
-            return [...bundledGroups.flat(), ...disabledGroups.flat()]
-          }
-
-          return []
+          for (const plugin of plugins) unsupported.add(plugin.pluginPath)
+          return planBundledSkillCleanup([], true)
         })(),
 
         // 5. Instructions
