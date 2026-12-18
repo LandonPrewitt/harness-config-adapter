@@ -79,8 +79,8 @@ import {
 
 const SKILLS_TABULAR_COLUMNS: readonly TabularColumn[] = [
   { key: 'name', label: 'Skill / Group', width: 'minmax(0, 1fr)' },
-  { key: 'origin', label: 'Origin', width: '110px' },
-  { key: 'files', label: 'Files', width: '76px' },
+  { key: 'origin', label: 'Origin', width: '140px' },
+  { key: 'files', label: 'Files', width: '88px' },
   { key: 'actions', label: 'Actions', width: '132px', align: 'right' },
   { key: 'active', label: 'Active', width: '64px', align: 'right' }
 ]
@@ -1015,15 +1015,13 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                         </div>
                       </div>
 
-                      <div className="min-w-0">
-                        <TabularOriginCell
-                          enabled={skill.enabled}
-                          origin={skill.origin}
-                          repoSlug={skill.repoSlug}
-                        />
-                      </div>
+                      <TabularOriginCell
+                        enabled={skill.enabled}
+                        origin={skill.origin}
+                        repoSlug={skill.repoSlug}
+                      />
 
-                      <div className="min-w-0">
+                      <div className="min-w-0 overflow-hidden">
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1032,8 +1030,8 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                           }}
                           className={
                             fileCount > 1
-                              ? 'font-mono text-[10.5px] text-indigo-300 px-1.5 py-0.5 rounded-[5px] bg-indigo-500/[0.12] hover:bg-indigo-500/[0.24] transition-colors cursor-pointer whitespace-nowrap'
-                              : 'font-mono text-[10.5px] text-slate-500 hover:text-slate-300 px-1 py-0.5 rounded-[5px] hover:bg-white/[0.04] transition-colors cursor-pointer whitespace-nowrap'
+                              ? 'max-w-full truncate font-mono text-[10.5px] text-indigo-300 px-1.5 py-0.5 rounded-[5px] bg-indigo-500/[0.12] hover:bg-indigo-500/[0.24] transition-colors cursor-pointer whitespace-nowrap'
+                              : 'max-w-full truncate font-mono text-[10.5px] text-slate-500 hover:text-slate-300 px-1 py-0.5 rounded-[5px] hover:bg-white/[0.04] transition-colors cursor-pointer whitespace-nowrap'
                           }
                         >
                           {fileCount} {fileCount === 1 ? 'file' : 'files'}

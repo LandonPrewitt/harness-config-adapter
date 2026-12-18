@@ -183,6 +183,50 @@ async function testHarnessGroups(evaluate, waitFor) {
   await checkGroups([[bottom, ['Bravo Disabled']]])
 }
 
+async function testTabularOriginFilesNoOverlap(evaluate, waitFor) {
+  await evaluate(`document.querySelector('button[aria-label="Switch to Tabular Grid"]').click()`)
+  await waitFor(`Boolean(document.querySelector('button[aria-label="Switch to Classic"]'))`)
+  await evaluate(`[...document.querySelectorAll('nav button')].find(b => b.querySelector('span.truncate')?.textContent === 'Skills').click()`)
+  await waitFor(`document.querySelector('main h1')?.textContent === 'Skills' && document.querySelector('main').textContent.includes('200 files')`)
+
+  const metrics = await evaluate(`(() => {
+    const filesBtn = [...document.querySelectorAll('main button')].find(b => b.textContent.trim() === '200 files')
+    const row = filesBtn.closest('.grid')
+    const originCell = row.children[1]
+    const originSpan = originCell.querySelector('span span')
+    const originText = originSpan.querySelector('span.truncate')
+    const originRect = originSpan.getBoundingClientRect()
+    const originCellRect = originCell.getBoundingClientRect()
+    const filesRect = filesBtn.getBoundingClientRect()
+    const filesCellRect = row.children[2].getBoundingClientRect()
+    return {
+      originRight: Math.round(originRect.right),
+      originCellRight: Math.round(originCellRect.right),
+      filesLeft: Math.round(filesRect.left),
+      filesRight: Math.round(filesRect.right),
+      filesCellRight: Math.round(filesCellRect.right),
+      originTruncated: originText.scrollWidth > originText.clientWidth
+    }
+  })()`)
+
+  assert.equal(metrics.originTruncated, true, `Expected long origin slug to truncate: ${JSON.stringify(metrics)}`)
+  assert.ok(
+    metrics.originRight <= metrics.originCellRight + 1,
+    `Origin tag overflowed its column cell: ${JSON.stringify(metrics)}`
+  )
+  assert.ok(
+    metrics.originRight < metrics.filesLeft,
+    `Origin tag overlapped Files tag: ${JSON.stringify(metrics)}`
+  )
+  assert.ok(
+    metrics.filesRight <= metrics.filesCellRight + 1,
+    `Files tag overflowed its column cell: ${JSON.stringify(metrics)}`
+  )
+
+  await evaluate(`document.querySelector('button[aria-label="Switch to Classic"]').click()`)
+  await waitFor(`Boolean(document.querySelector('button[aria-label="Switch to Tabular Grid"]'))`)
+}
+
 async function testLayout() {
   const win = new BrowserWindow({
     show: false,
@@ -313,6 +357,7 @@ async function testLayout() {
   win.setContentSize(1280, 800)
   await waitFor('innerWidth === 1280')
   await testHarnessGroups(evaluate, waitFor)
+  await testTabularOriginFilesNoOverlap(evaluate, waitFor)
 }
 
 app.whenReady().then(testLayout).then(() => app.exit(0), error => {

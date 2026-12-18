@@ -40,6 +40,22 @@ const plugins = [
   enabled: displayName === 'Source plugin',
   pluginPath: `/fixture/plugins/${repoSlug}`
 }))
+let appearanceStyle = 'classic'
+const skills = [
+  {
+    id: 'taste-skill-fixture',
+    displayName: 'design-taste-frontend',
+    description: 'Design, build or critique distinctive websites, product pages, and dashboards.',
+    origin: 'repo',
+    repoSlug: 'leonxlnx-taste-skill-very-long-origin-name',
+    skillPath: '/fixture/skills/taste-skill-fixture',
+    files: Array.from({ length: 200 }, (_, i) => ({
+      name: i === 0 ? 'SKILL.md' : `file-${i}.md`,
+      relativePath: i === 0 ? 'SKILL.md' : `file-${i}.md`,
+      sizeBytes: 120
+    }))
+  }
+]
 const getSettings = async () => ({
   onboardingCompleted: true, centralRoot: 'C:/fixture/' + longName, portableEnableState
 })
@@ -48,8 +64,8 @@ contextBridge.exposeInMainWorld('api', {
   getSettings,
   getViewDensity: async () => 'normal',
   setViewDensity: async () => {},
-  getAppearanceStyle: async () => 'classic',
-  setAppearanceStyle: async () => {},
+  getAppearanceStyle: async () => appearanceStyle,
+  setAppearanceStyle: async style => { appearanceStyle = style },
   openExternalUrl: async url => { openedUrls.push(url) },
   getOpenedUrls: () => openedUrls,
   setPortableEnableState: enabled => new Promise((resolve, reject) => {
@@ -60,7 +76,7 @@ contextBridge.exposeInMainWorld('api', {
     }
   }),
   finishPortableEnableStateSave: ok => finishSave(ok),
-  scan: async () => ({ harnesses, skills: [], repos: [], mcps: [], conflicts: [], discoveredAssets, plugins, pluginRepos }),
+  scan: async () => ({ harnesses, skills, repos: [], mcps: [], conflicts: [], discoveredAssets, plugins, pluginRepos }),
   setHarnessEnabled: () => new Promise((_resolve, reject) => { rejectHarnessSave = reject }),
   rejectHarnessSave: () => rejectHarnessSave(new Error('Could not save harness.')),
   setDiscoveredKinds: kinds => {

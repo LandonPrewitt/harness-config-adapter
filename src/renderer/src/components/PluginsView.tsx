@@ -71,7 +71,7 @@ import {
 
 const PLUGINS_TABULAR_COLUMNS: readonly TabularColumn[] = [
   { key: 'name', label: 'Plugin / Group', width: 'minmax(0, 1fr)' },
-  { key: 'origin', label: 'Origin', width: '110px' },
+  { key: 'origin', label: 'Origin', width: '140px' },
   { key: 'harnesses', label: 'Harnesses', width: '124px' },
   { key: 'actions', label: 'Actions', width: '132px', align: 'right' },
   { key: 'active', label: 'Active', width: '64px', align: 'right' }
@@ -827,23 +827,24 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                           </div>
                         </div>
 
-                        <div className="min-w-0">
-                          <TabularOriginCell
-                            enabled={plugin.enabled}
-                            origin={plugin.origin}
-                            repoSlug={plugin.repoSlug}
-                          />
-                        </div>
+                        <TabularOriginCell
+                          enabled={plugin.enabled}
+                          origin={plugin.origin}
+                          repoSlug={plugin.repoSlug}
+                        />
 
-                        <div className="min-w-0">
-                          <Tooltip content="Toggle harness & contents details">
+                        <div className="min-w-0 overflow-hidden">
+                          <Tooltip
+                            content="Toggle harness & contents details"
+                            className="max-w-full min-w-0"
+                          >
                             <button
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation()
                                 togglePluginExpanded(plugin.id)
                               }}
-                              className={`font-mono text-[10.5px] transition-colors cursor-pointer whitespace-nowrap truncate max-w-full ${harnessSummary.tone}`}
+                              className={`block font-mono text-[10.5px] transition-colors cursor-pointer whitespace-nowrap truncate max-w-full ${harnessSummary.tone}`}
                             >
                               {harnessSummary.label}
                             </button>

@@ -175,31 +175,41 @@ export const TabularOriginCell: React.FC<TabularOriginCellProps> = ({
   repoSlug
 }) => {
   if (!enabled) {
-    return <span className="font-mono text-[10.5px] text-slate-600 truncate block">disabled</span>
+    return (
+      <div className="min-w-0 overflow-hidden">
+        <span className="font-mono text-[10.5px] text-slate-600 truncate block">disabled</span>
+      </div>
+    )
   }
   if (origin === 'repo' && repoSlug) {
     return (
-      <Tooltip content={`repo: ${repoSlug}`}>
-        <span className="inline-flex items-center gap-1 max-w-full font-mono text-[10.5px] text-sky-300/90">
-          <svg
-            width="10"
-            height="10"
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            className="shrink-0"
-            aria-hidden="true"
-          >
-            <circle cx="4" cy="3" r="2" />
-            <circle cx="12" cy="5" r="2" />
-            <path d="M4 5v9M12 7c0 3.5-3 5.5-8 5.5" />
-          </svg>
-          <span className="truncate">{repoSlug}</span>
-        </span>
-      </Tooltip>
+      <div className="min-w-0 overflow-hidden">
+        <Tooltip content={`repo: ${repoSlug}`} className="max-w-full min-w-0">
+          <span className="inline-flex items-center gap-1 max-w-full min-w-0 overflow-hidden font-mono text-[10.5px] text-sky-300/90">
+            <svg
+              width="10"
+              height="10"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              className="shrink-0"
+              aria-hidden="true"
+            >
+              <circle cx="4" cy="3" r="2" />
+              <circle cx="12" cy="5" r="2" />
+              <path d="M4 5v9M12 7c0 3.5-3 5.5-8 5.5" />
+            </svg>
+            <span className="min-w-0 truncate">{repoSlug}</span>
+          </span>
+        </Tooltip>
+      </div>
     )
   }
-  return <span className="font-mono text-[10.5px] text-slate-400 truncate block">local</span>
+  return (
+    <div className="min-w-0 overflow-hidden">
+      <span className="font-mono text-[10.5px] text-slate-400 truncate block">local</span>
+    </div>
+  )
 }
