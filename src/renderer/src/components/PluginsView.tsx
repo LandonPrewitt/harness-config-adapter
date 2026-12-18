@@ -525,11 +525,6 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                             <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
                               {plugin.displayName}
                             </span>
-                            <span
-                              className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${formatBadgeTone(plugin.format)}`}
-                            >
-                              {plugin.format}
-                            </span>
                             <ConfigOriginBadge asset={plugin} compact />
                             <div className="hidden md:flex items-center gap-1 shrink-0">
                               {renderComponentBadges(plugin)}
@@ -657,11 +652,6 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                                 v{plugin.version}
                               </span>
                             )}
-                            <span
-                              className={`text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0 ${formatBadgeTone(plugin.format)}`}
-                            >
-                              {plugin.format}
-                            </span>
                             <ConfigOriginBadge asset={plugin} />
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">

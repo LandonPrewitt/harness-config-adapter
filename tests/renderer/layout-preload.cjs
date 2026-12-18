@@ -36,7 +36,9 @@ const plugins = [
 ].map(([displayName, origin, repoSlug]) => ({
   id: repoSlug + '-' + origin,
   displayName, origin, repoSlug,
-  format: 'opencode', pluginPath: `/fixture/plugins/${repoSlug}`
+  format: displayName === 'Source plugin' ? 'claude-code' : 'opencode',
+  enabled: displayName === 'Source plugin',
+  pluginPath: `/fixture/plugins/${repoSlug}`
 }))
 const getSettings = async () => ({
   onboardingCompleted: true, centralRoot: 'C:/fixture/' + longName, portableEnableState

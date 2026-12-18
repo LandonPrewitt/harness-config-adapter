@@ -72,6 +72,24 @@ async function testCentralPluginOrigins(evaluate, waitFor) {
   const link = `document.querySelector('main a[href="https://example.org/team/plugin"]')`
   const copy = `button[aria-label="Copy Git URL"]`
   const card = name => `document.querySelector('main button[aria-label="Toggle ${name}"]').closest('.rounded-xl')`
+  const checkBadges = async (repoLabel) => {
+    const header = name => `[...document.querySelectorAll('main span')].find(span => span.textContent === '${name}').parentElement`
+    const badge = `[...${header('Source plugin')}.children].find(el => el.textContent === '${repoLabel}')`
+    await waitFor(`Boolean(${badge})`)
+    assert.doesNotMatch(await evaluate(`${header('Source plugin')}.textContent`), /claude-code/)
+    assert.doesNotMatch(await evaluate(`${header('SSH plugin')}.textContent`), /opencode/)
+    assert.deepEqual(await evaluate(`(() => {
+      const badge = ${badge}
+      const icon = badge.querySelector('svg[aria-hidden="true"]')
+      const { width, height } = icon.getBoundingClientRect()
+      return {
+        size: [Math.round(width), Math.round(height)],
+        nodes: [...icon.querySelectorAll('circle')].map(node => [node.cx.baseVal.value, node.cy.baseVal.value]),
+        inheritsColor: getComputedStyle(icon).stroke === getComputedStyle(badge).color
+      }
+    })()`), { size: [10, 10], nodes: [[4, 3], [12, 5]], inheritsColor: true }, repoLabel)
+  }
+  await checkBadges('repo: source')
   assert.equal(await evaluate(`${link}?.textContent`), origin)
   assert.equal(await evaluate(`document.querySelector('main a[href="https://example.org/team/ssh"]').textContent`), 'git@example.org:team/ssh.git')
   assert.equal(await evaluate(`${card('Local origin plugin')}.querySelector('${copy}') !== null`), true)
@@ -82,12 +100,14 @@ async function testCentralPluginOrigins(evaluate, waitFor) {
 
   await evaluate(`document.querySelector('button[aria-label="Expanded view"]').click()`)
   await waitFor(`document.querySelector('button[aria-label="Expanded view"]').ariaPressed === 'true'`)
+  await checkBadges('repo: source')
   assert.equal(await evaluate(`${link}?.textContent`), origin)
   assert.equal(await evaluate(`${card('Source plugin')}.textContent.includes('/fixture/plugins/source')`), true)
   assert.doesNotMatch(await evaluate(`document.querySelector('main').innerHTML`), /fixture-user|fixture-secret/)
 
   await evaluate(`document.querySelector('button[aria-label="Compact view"]').click()`)
   await waitFor(`document.querySelector('button[aria-label="Compact view"]').ariaPressed === 'true'`)
+  await checkBadges('source')
   assert.equal(await evaluate(`!!${link}?.closest('[inert]')`), true)
   await evaluate(`document.querySelector('button[aria-label="Toggle Source plugin details"]').click()`)
   await waitFor(`${link} && !${link}.closest('[inert]')`)

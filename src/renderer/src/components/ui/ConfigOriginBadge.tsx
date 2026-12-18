@@ -1,5 +1,3 @@
-import { GitBranch } from 'lucide-react'
-
 interface ConfigOriginBadgeProps {
   asset: { enabled: boolean; origin: 'local' | 'repo'; repoSlug?: string }
   compact?: boolean
@@ -18,7 +16,23 @@ export function ConfigOriginBadge({ asset, compact }: ConfigOriginBadgeProps) {
             : 'bg-slate-800 text-slate-300'
       }`}
     >
-      {isGitOrigin && <GitBranch size={10} className="shrink-0" aria-hidden="true" />}
+      {isGitOrigin && (
+        <svg
+          width="10"
+          height="10"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          className="shrink-0"
+          aria-hidden="true"
+        >
+          <circle cx="4" cy="3" r="2" />
+          <circle cx="12" cy="5" r="2" />
+          <path d="M4 5v9M12 7c0 3.5-3 5.5-8 5.5" />
+        </svg>
+      )}
       {!enabled ? 'disabled' : isGitOrigin ? (compact ? repoSlug : `repo: ${repoSlug}`) : 'local'}
     </span>
   )
