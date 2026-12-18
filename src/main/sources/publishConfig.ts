@@ -27,8 +27,8 @@ export function hasCredentials(server: CanonicalMcpEntry): boolean {
     (server.args ?? []).some((arg) => /^--(token|password|api[_-]?key)(=|$)/i.test(arg))
 }
 
-export async function eligiblePaths(root: string, manifest: Awaited<ReturnType<typeof exportConfig>>) {
-  const git = (...args: string[]) => runGitCommand(args, root)
+export async function eligiblePaths(root: string, manifest: Awaited<ReturnType<typeof exportConfig>>,
+  git = (...args: string[]) => runGitCommand(args, root)) {
   // Directory-only ignore rules do not cover symlinks on every platform.
   const links = [
     ...manifest.skillRepos.flatMap((repo) => repo.enabledSkills.map((s) => 'skills/' + s.skillName)),

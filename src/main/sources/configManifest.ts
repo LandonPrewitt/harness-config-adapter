@@ -3,6 +3,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { listRepositories, setRepoSkillEnabled } from './gitSources'
 import { runGitCommand } from './gitUpdate'
+import { markPortableCheckout, portableCheckoutPath, portableRepository, publishPortableCheckout } from './portableCheckout'
+import { cleanPortableCheckout } from './applyPortableCheckout'
 import { repositoryInputError } from '../../shared/gitUrl'
 import { listPluginRepos, setRepoPluginEnabled } from './pluginsStore'
 import { preserveImportedEnableState } from './portableEnableState'
@@ -43,6 +45,8 @@ export interface ConfigRepoStatus {
   isGitRepo: boolean
   remoteUrl: string | null
   branch: string | null
+  checkout?: string
+  canMoveCheckout?: boolean
   hasManifest: boolean
   totalSkillRepos: number
   totalPluginRepos: number
@@ -316,7 +320,7 @@ export function managedGitignore(existingRaw: string | null, manifest: ConfigSou
 }
 
 // Never copy embedded access tokens into the manifest or the Settings panel.
-function portableRemote(raw: string): string {
+export function portableRemote(raw: string): string {
   if (!/^(git\+)?https?:\/\//i.test(raw)) return raw
   const url = new URL(raw)
   if (!url.username && !url.password && !url.search && !url.hash) return raw
@@ -464,23 +468,25 @@ async function manifestLinkDisabled(root: string, category: 'skills' | 'plugins'
 }
 
 export async function getConfigRepoStatus(centralRoot: string, enableState = true): Promise<ConfigRepoStatus> {
-  const isGitRepo = await pathExists(path.join(centralRoot, '.git'))
+  const { checkout, connected: isGitRepo, separated } = await portableRepository(centralRoot)
   let remoteUrl: string | null = null
   let branch: string | null = null
 
   if (isGitRepo) {
     const [rawRemote, rawBranch] = await Promise.all([
-      runGitCommand(['config', '--get', 'remote.origin.url'], centralRoot).catch(() => ''),
-      runGitCommand(['rev-parse', '--abbrev-ref', 'HEAD'], centralRoot).catch(() => '')
+      runGitCommand(['remote', 'get-url', 'origin'], checkout).catch(() => ''),
+      runGitCommand(['symbolic-ref', '--short', 'HEAD'], checkout).catch(() => '')
     ])
     remoteUrl = portableRemote(rawRemote) || null
     branch = rawBranch || null
   }
+  const location = separated ? { checkout } : { canMoveCheckout: !!remoteUrl }
 
   const manifest = await readConfigManifest(centralRoot)
   if (!manifest) {
     return {
       isGitRepo,
+      ...location,
       remoteUrl,
       branch,
       hasManifest: false,
@@ -518,7 +524,8 @@ export async function getConfigRepoStatus(centralRoot: string, enableState = tru
       const linked =
         realLinkTarget !== null &&
         realTargetDir !== null &&
-        normalizePathForCompare(realLinkTarget) === normalizePathForCompare(realTargetDir)
+        normalizePathForCompare(realLinkTarget) === normalizePathForCompare(realTargetDir) &&
+        !(disabled && await matchesSourceLink(path.join(centralRoot, 'skills', skill.skillName), realTargetDir))
       if (!linked) {
         missingSkillLinks.push({
           slug: repo.slug,
@@ -554,7 +561,8 @@ export async function getConfigRepoStatus(centralRoot: string, enableState = tru
       const linked =
         realLinkTarget !== null &&
         realTargetDir !== null &&
-        normalizePathForCompare(realLinkTarget) === normalizePathForCompare(realTargetDir)
+        normalizePathForCompare(realLinkTarget) === normalizePathForCompare(realTargetDir) &&
+        !(disabled && await matchesSourceLink(path.join(centralRoot, 'plugins', plugin.pluginName), realTargetDir))
       if (!linked) {
         missingPluginLinks.push({
           slug: repo.slug,
@@ -574,6 +582,7 @@ export async function getConfigRepoStatus(centralRoot: string, enableState = tru
 
   return {
     isGitRepo,
+    ...location,
     remoteUrl,
     branch,
     hasManifest: true,
@@ -615,13 +624,18 @@ async function cloneWithOptionalPin(
   }
 }
 
+async function matchesSourceLink(link: string, target: string) {
+  const resolved = await resolveLinkTarget(link)
+  return resolved !== null && normalizePathForCompare(resolved) === normalizePathForCompare(target)
+}
+
 async function restoreDisabledLink(
   centralRoot: string,
   category: 'skills' | 'plugins',
   repoPath: string,
   relativePath: string,
   itemName: string
-): Promise<void> {
+): Promise<boolean> {
   const label = category === 'skills' ? 'skill' : 'plugin'
   const cleanName = validateSafeSegment(itemName, `${label} name`)
   const targetDir = relativePath === '.' ? repoPath : path.resolve(repoPath, relativePath)
@@ -633,19 +647,16 @@ async function restoreDisabledLink(
   const disabledLinkPath = path.join(centralRoot, '.disabled', category, cleanName)
   await removeBrokenSymlinkIfPresent(disabledLinkPath)
 
-  if (await pathExists(disabledLinkPath)) {
-    const existingTarget = await resolveLinkTarget(disabledLinkPath)
-    const realTarget = await fs.realpath(targetDir).catch(() => targetDir)
-    if (
-      existingTarget &&
-      normalizePathForCompare(existingTarget) === normalizePathForCompare(realTarget)
-    ) {
-      return
-    }
+  const exists = await pathExists(disabledLinkPath)
+  const realTarget = await fs.realpath(targetDir).catch(() => targetDir)
+  if (exists && !await matchesSourceLink(disabledLinkPath, realTarget)) {
     throw new Error(`Disabled ${label} "${cleanName}" already exists in .disabled/${category}/.`)
   }
-
-  await createDirectoryLink(targetDir, disabledLinkPath)
+  if (!exists) await createDirectoryLink(targetDir, disabledLinkPath)
+  const active = path.join(centralRoot, category, cleanName)
+  const removeActive = await matchesSourceLink(active, realTarget)
+  if (removeActive) await fs.unlink(active)
+  return !exists || removeActive
 }
 
 export async function restoreFromManifest(centralRoot: string, enableState = true): Promise<ConfigRestoreResult> {
@@ -696,6 +707,7 @@ export async function restoreFromManifest(centralRoot: string, enableState = tru
           fs.realpath(targetDir).catch(() => null)
         ])
         if (
+          !disabled &&
           realLinkTarget &&
           realTargetDir &&
           normalizePathForCompare(realLinkTarget) === normalizePathForCompare(realTargetDir)
@@ -704,13 +716,13 @@ export async function restoreFromManifest(centralRoot: string, enableState = tru
         }
 
         if (disabled) {
-          await restoreDisabledLink(
+          if (!await restoreDisabledLink(
             centralRoot,
             'skills',
             destPath,
             skill.relativePath,
             cleanSkillName
-          )
+          )) continue
         } else {
           await setRepoSkillEnabled(
             centralRoot,
@@ -767,6 +779,7 @@ export async function restoreFromManifest(centralRoot: string, enableState = tru
           fs.realpath(targetDir).catch(() => null)
         ])
         if (
+          !disabled &&
           realLinkTarget &&
           realTargetDir &&
           normalizePathForCompare(realLinkTarget) === normalizePathForCompare(realTargetDir)
@@ -775,13 +788,13 @@ export async function restoreFromManifest(centralRoot: string, enableState = tru
         }
 
         if (disabled) {
-          await restoreDisabledLink(
+          if (!await restoreDisabledLink(
             centralRoot,
             'plugins',
             destPath,
             plugin.relativePath,
             cleanPluginName
-          )
+          )) continue
         } else {
           await setRepoPluginEnabled(
             centralRoot,
@@ -881,9 +894,14 @@ async function installClonedRepo(
   centralRoot: string,
   repoUrl: string,
   replace: boolean,
-  enableState: boolean
+  enableState: boolean,
+  separate = false
 ): Promise<ConfigRestoreResult> {
-  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hca-config-clone-'))
+  const root = await fs.realpath(centralRoot)
+  if (separate && root === path.dirname(root)) throw new Error('Choose a configuration directory inside the filesystem root first.')
+  const checkout = portableCheckoutPath(root)
+  const staging = await fs.mkdtemp(separate ? checkout + '-import-' : path.join(os.tmpdir(), 'hca-config-clone-'))
+  const tempDir = path.join(staging, 'live')
   try {
     try {
       await runGitCommand(['clone', '--', repoUrl, tempDir])
@@ -895,9 +913,15 @@ async function installClonedRepo(
       )
     }
 
+    const managed = path.join(staging, 'checkout')
+    if (separate) {
+      await fs.cp(tempDir, managed, { recursive: true, verbatimSymlinks: true })
+      if (!await cleanPortableCheckout(managed)) throw new Error('The imported Git checkout is not clean.')
+      await markPortableCheckout(managed, root)
+    }
     if (!enableState) await preserveImportedEnableState(centralRoot, tempDir)
     const existing = (await fs.readdir(centralRoot)).filter((name) => !LOCAL_STATE_ENTRIES.has(name))
-    const cloned = (await fs.readdir(tempDir)).filter((name) => !LOCAL_STATE_ENTRIES.has(name))
+    const cloned = (await fs.readdir(tempDir)).filter((name) => !LOCAL_STATE_ENTRIES.has(name) && (!separate || name !== '.git'))
     const moved: Array<[string, string]> = []
     const move = async (from: string, to: string): Promise<void> => {
       await moveEntry(from, to)
@@ -905,6 +929,12 @@ async function installClonedRepo(
     }
 
     try {
+      if (separate && replace) {
+        const backups = path.join(root, '.backups')
+        await fs.mkdir(backups, { recursive: true })
+        const backup = await fs.mkdtemp(path.join(backups, 'pre-switch-checkout-'))
+        await move(checkout, path.join(backup, 'checkout'))
+      }
       if (replace || (await hasExistingUserContent(centralRoot))) {
         const stamp = new Date().toISOString().replace(/[:.]/g, '-')
         const label = replace ? 'pre-switch' : 'pre-clone'
@@ -925,6 +955,7 @@ async function installClonedRepo(
       for (const name of cloned) {
         await move(path.join(tempDir, name), path.join(centralRoot, name))
       }
+      if (separate) await publishPortableCheckout(managed, checkout)
     } catch (err: unknown) {
       for (const [from, to] of moved.reverse()) {
         await moveEntry(to, from).catch(() => undefined)
@@ -932,7 +963,7 @@ async function installClonedRepo(
       throw err
     }
   } finally {
-    await fs.rm(tempDir, { recursive: true, force: true }).catch(() => undefined)
+    await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined)
   }
 
   return restoreFromManifest(centralRoot)
@@ -941,7 +972,8 @@ async function installClonedRepo(
 export async function cloneConfigRepo(
   centralRoot: string,
   repoUrl: string,
-  enableState = true
+  enableState = true,
+  separate = false
 ): Promise<ConfigRepoSyncResult> {
   const trimmedUrl = repoUrl.trim()
   if (!trimmedUrl) {
@@ -949,13 +981,13 @@ export async function cloneConfigRepo(
   }
 
   await fs.mkdir(centralRoot, { recursive: true })
-  if (await pathExists(path.join(centralRoot, '.git'))) {
+  if ((await portableRepository(centralRoot)).connected) {
     throw new Error(
       'Central config directory is already a Git repository. Pull updates instead or choose a different directory.'
     )
   }
 
-  const restore = await installClonedRepo(centralRoot, trimmedUrl, false, enableState)
+  const restore = await installClonedRepo(centralRoot, trimmedUrl, false, enableState, separate)
   return {
     ok: restore.errors.length === 0,
     message: summarizeRestore('Cloned configuration repository.', restore),
@@ -970,20 +1002,25 @@ export async function cloneConfigRepo(
 export async function switchConfigRepo(
   centralRoot: string,
   repoUrl: string,
-  enableState = true
+  enableState = true,
+  separate = false
 ): Promise<ConfigRepoSyncResult> {
   const trimmedUrl = repoUrl.trim()
-  if (!(await pathExists(path.join(centralRoot, '.git')))) {
+  const repository = await portableRepository(centralRoot)
+  if (!repository.connected) {
     throw new Error('No configuration repository is connected. Import one instead.')
+  }
+  if (separate && !repository.separated) {
+    throw new Error('Move the Portable Config checkout before switching repositories.')
   }
   const currentUrl = await runGitCommand(
     ['config', '--get', 'remote.origin.url'],
-    centralRoot
+    repository.checkout
   ).catch(() => '')
   const invalid = repositoryInputError(trimmedUrl, currentUrl)
   if (invalid) throw new Error(invalid)
 
-  const restore = await installClonedRepo(centralRoot, trimmedUrl, true, enableState)
+  const restore = await installClonedRepo(centralRoot, trimmedUrl, true, enableState, repository.separated)
   return {
     ok: restore.errors.length === 0,
     message: summarizeRestore('Switched configuration repository.', restore),

@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { CheckCircle2, Cloud, TriangleAlert } from 'lucide-react'
-import type { ConfigRepoStatus, PortableSyncState } from '@shared/ipc'
+import type { ConfigRepoStatus, PortableCheckoutMigration, PortableSyncState } from '@shared/ipc'
 import { repositoryInputError } from '@shared/gitUrl'
 import type { PortableSync } from '../usePortableSync'
 import {
@@ -46,6 +46,7 @@ const progress = {
   save: 'Saving',
   restoreLocal: 'Restoring',
   switch: 'Switching',
+  moveCheckout: 'Moving checkout',
   enableState: 'Saving options'
 }
 
@@ -107,6 +108,8 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
   const [change, setChange] = useState<'edit' | 'confirm' | null>(null)
   const [nextUrl, setNextUrl] = useState('')
   const [nextEnableState, setNextEnableState] = useState<boolean>()
+  const [migration, setMigration] = useState<PortableCheckoutMigration>()
+  const [loadingMigration, setLoadingMigration] = useState(false)
   const syncsEnableState = nextEnableState ?? enableState
   const enableStateSaved = feedback?.ok && feedback.action === 'enableState'
   const status = state?.status ?? 'current'
@@ -118,7 +121,7 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
   const attention = ['conflict', 'error', 'restore', 'review'].includes(status)
   const StatusIcon = attention ? TriangleAlert : status === 'current' ? CheckCircle2 : Cloud
   const pending = busy || (!state ? 'check' : null)
-  const locked = !!pending || planning
+  const locked = !!pending || planning || loadingMigration
   const canRecheck = status !== 'current' && status !== 'error' && status !== 'disconnected'
   const changeError = repositoryInputError(nextUrl, repo?.remoteUrl)
 
@@ -150,6 +153,17 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
       await run({ action: 'enableState', enabled: !syncsEnableState })
     } finally {
       setNextEnableState(undefined)
+    }
+  }
+
+  async function reviewMigration() {
+    setLoadingMigration(true)
+    try {
+      setMigration(await window.api.portableCheckoutMigration())
+    } catch {
+      setMigration({ token: '', message: 'Could not load the checkout move.' })
+    } finally {
+      setLoadingMigration(false)
     }
   }
 
@@ -275,10 +289,10 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
             <CopyUrlButton url={repo.remoteUrl} size="xs" iconSize={14} />
             <IconButton
               size="xs"
-              tooltip="Change repository"
+              tooltip={repo.canMoveCheckout ? 'Move the checkout before changing repositories' : 'Change repository'}
               active={!!change}
               aria-expanded={!!change}
-              disabled={locked}
+              disabled={locked || !!repo.canMoveCheckout}
               onClick={() => (change ? closeChange() : setChange('edit'))}
             >
               <PencilIcon size={14} />
@@ -286,7 +300,49 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
           </div>
         </div>
       )}
+      {repo?.checkout && (
+        <div className="mt-3 flex flex-wrap items-baseline gap-2 text-slate-400">
+          <span>Portable Git checkout</span>
+          <LocationLink path={repo.checkout} wrap />
+        </div>
+      )}
+      {repo?.canMoveCheckout && (
+        <IconButton className="mt-3 gap-2" disabled={locked} aria-busy={loadingMigration}
+          onClick={() => void reviewMigration()}>
+          {loadingMigration ? <RefreshCwIcon animate size={14} /> : <FolderOpenIcon size={14} />}
+          Review checkout move
+        </IconButton>
+      )}
       <AnimatePresence>
+        {repo?.canMoveCheckout && migration && (
+          <FadeSlide key="checkout-move" className="mt-3 rounded-lg border border-slate-800 bg-[#0b0e14] p-3">
+            <section aria-label="Move Portable Git checkout" className="space-y-2">
+              <p>Your live configuration and local edits stay in place. The new checkout keeps the same Git history, origin and branch.</p>
+              {migration.origin && (
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <RepoUrlLink url={migration.origin} className="break-all font-mono" />
+                  <CopyUrlButton url={migration.origin} size="xs" iconSize={14} />
+                  <span className="font-mono">{migration.branch}</span>
+                </div>
+              )}
+              <dl className="space-y-2">
+                {migration.liveRoot && <div><dt>Live configuration</dt><dd><LocationLink path={migration.liveRoot} wrap /></dd></div>}
+                {migration.checkout && <div><dt>New Git checkout</dt><dd><LocationLink path={migration.checkout} wrap /></dd></div>}
+                {migration.backup && <div><dt>Original Git metadata backup</dt><dd><LocationLink path={migration.backup} wrap /></dd></div>}
+              </dl>
+              {migration.message && <p role="alert" className="text-amber-300">{migration.message}</p>}
+              <div className="flex justify-end gap-2">
+                <IconButton tooltip="Cancel checkout move" disabled={locked} onClick={() => setMigration(undefined)}>
+                  <XIcon size={15} />
+                </IconButton>
+                <IconButton variant="primary" disabled={locked || !migration.token} className="gap-2"
+                  onClick={() => void run({ action: 'moveCheckout', token: migration.token })}>
+                  {pending === 'moveCheckout' && <RefreshCwIcon animate size={14} />} Move checkout
+                </IconButton>
+              </div>
+            </section>
+          </FadeSlide>
+        )}
         {change === 'edit' && repo?.remoteUrl && (
           <FadeSlide key="change" className="mt-3">
             <RepoUrlForm

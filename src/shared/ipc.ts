@@ -360,6 +360,7 @@ export interface AdapterApi {
 
   // Portable config manifest & Git repo sync
   getConfigRepoStatus: () => Promise<ConfigRepoStatus>
+  portableCheckoutMigration: (token?: string) => Promise<PortableCheckoutMigration>
   portableSync: (request: PortableSyncRequest) => Promise<PortableSyncState>
   publishConfig: () => Promise<{ ok: boolean; message: string }>
   syncConfigManifest: () => Promise<{ ok: boolean; message: string }>
@@ -401,6 +402,17 @@ export type PortableFileChange = {
   path: string
   status: 'added' | 'modified' | 'removed'
   localPath?: string
+}
+
+export type PortableCheckoutMigration = {
+  liveRoot?: string
+  checkout?: string
+  backup?: string
+  origin?: string
+  branch?: string
+  token: string
+  message?: string
+  moved?: boolean
 }
 
 export type PortableSyncState = {

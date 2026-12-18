@@ -7,9 +7,10 @@ type LocalAction =
   | { action: 'clone'; url: string }
   | { action: 'switch'; url: string }
   | { action: 'enableState'; enabled: boolean }
+  | { action: 'moveCheckout'; token: string }
 type Request = PortableSyncRequest | LocalAction
 type Feedback = { ok: boolean; message: string; action: Request['action'] }
-const localActions: ReadonlySet<string> = new Set(['save', 'restoreLocal', 'clone', 'switch', 'enableState'])
+const localActions: ReadonlySet<string> = new Set(['save', 'restoreLocal', 'clone', 'switch', 'enableState', 'moveCheckout'])
 const isLocal = (request: Request): request is LocalAction => localActions.has(request.action)
 
 /**
@@ -64,7 +65,12 @@ export function usePortableSync(
                 ok: true,
                 message: request.enabled ? 'Enable states will sync.' : 'Enable states stay on this device.'
               }))
-            : request.action === 'clone'
+             : request.action === 'moveCheckout'
+               ? window.api.portableCheckoutMigration(request.token).then(move => ({
+                   ok: !!move.moved,
+                   message: move.message ?? 'Portable checkout moved.'
+                 }))
+             : request.action === 'clone'
             ? window.api.cloneConfigRepo(request.url)
             : request.action === 'switch'
               ? window.api.switchConfigRepo(request.url)
@@ -76,6 +82,7 @@ export function usePortableSync(
             directory === currentRoot.current &&
             request.action !== 'save' &&
             request.action !== 'enableState' &&
+            request.action !== 'moveCheckout' &&
             (outcome.ok || 'restore' in outcome)
           ) {
             setPreview(true)

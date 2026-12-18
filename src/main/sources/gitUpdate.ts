@@ -16,9 +16,14 @@ export function gitEnv(
 }
 
 export async function runGitCommand(args: string[], cwd?: string, input?: string, index?: string, raw = false): Promise<string> {
+  const env: NodeJS.ProcessEnv = { ...gitEnv(), GIT_TERMINAL_PROMPT: '0' }
+  // An app launched by a Git hook must still use the repository selected by the app.
+  for (const name of ['GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE', 'GIT_IMPLICIT_WORK_TREE', 'GIT_INDEX_FILE',
+    'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_SHALLOW_FILE', 'GIT_PREFIX']) delete env[name]
+  if (index) env.GIT_INDEX_FILE = index
   const command = execFileAsync('git', args, {
     cwd,
-    env: { ...gitEnv(), GIT_TERMINAL_PROMPT: '0', ...(index ? { GIT_INDEX_FILE: index } : {}) },
+    env,
     windowsHide: true,
     maxBuffer: 10 * 1024 * 1024
   })

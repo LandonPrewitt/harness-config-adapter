@@ -9,6 +9,8 @@ import { runGitCommand } from './gitUpdate'
 import { eligiblePaths, hasCredentials } from './publishConfig'
 import { mergeAssetGroups, parseAssetGroups } from './mergeAssetGroups'
 import { portableTree, withEnableState, workingTreePatch } from './portableEnableState'
+import { pendingGitOperation, portableRepository } from './portableCheckout'
+import { applyPortableCheckout, cleanPortableCheckout, recoverPortableCheckout } from './applyPortableCheckout'
 
 type Git = (...args: string[]) => Promise<string>
 const files = (raw: string) => raw.split('\0').filter(Boolean)
@@ -68,8 +70,10 @@ function validate(name: string, content: string) {
 }
 
 // Stage the proposed export in a private index. No working files or staged edits change during review.
-async function snapshot(settings: AppSettings, git: Git, index: string, head: string) {
+async function snapshot(settings: AppSettings, git: Git, index: string, head: string, checkout: string, separated: boolean) {
   const root = settings.centralRoot
+  const liveArgs = separated ? ['--git-dir=' + path.join(checkout, '.git'), '--work-tree=' + root] : []
+  const liveGit = (...args: string[]) => runGitCommand([...liveArgs, ...args], root)
   const enableState = settings.portableEnableState !== false
   const staged = await git('diff', '--cached', '--name-only', '--no-renames', '-z')
   const layout = serializeAssetGroups(settings)
@@ -81,7 +85,7 @@ async function snapshot(settings: AppSettings, git: Git, index: string, head: st
   const status = await getConfigRepoStatus(root, enableState)
   const sources = status.needsRestore ? await readConfigManifest(root) : await buildConfigManifest(root)
   ensure(sources, 'Check sources.json before syncing.')
-  const paths = await eligiblePaths(root, sources)
+  const paths = await eligiblePaths(root, sources, liveGit)
   if (paths.includes('mcps.json')) {
     const mcp = await read(root, 'mcps.json')
     if (mcp !== null) validate('mcps.json', mcp)
@@ -94,21 +98,21 @@ async function snapshot(settings: AppSettings, git: Git, index: string, head: st
     const next = JSON.stringify(sources, null, 2) + '\n'
     // Preserve hand edits to the manifest until the user has reconciled the sources.
     if (old === null || JSON.stringify(JSON.parse(old)) !== JSON.stringify(sources)) {
-      ensure(!old || (!await git('diff', '--name-only', '--', manifest) &&
+      ensure(!old || (!await liveGit('diff', '--name-only', '--', manifest) &&
         await git('ls-files', '--', manifest)), 'Review local changes to sources.json before syncing.')
       generated.set(manifest, next)
     }
     const nextIgnore = managedGitignore(ignore, sources)
     if (ignore !== nextIgnore) generated.set('.gitignore', nextIgnore)
   }
-  const stage = (args: string[], input?: string) => runGitCommand(args, root, input, index)
+  const stage = (args: string[], input?: string) => runGitCommand([...liveArgs, ...args], root, input, index)
   await stage(head ? ['read-tree', head] : ['read-tree', '--empty'])
   if (paths.length) await stage(['--literal-pathspecs', 'add', '-A', '--pathspec-from-file=-',
     '--pathspec-file-nul'], paths.join('\0') + '\0')
-  const workingTree = enableState ? '' : await stage(['write-tree'])
+  const workingTree = enableState && !separated ? '' : await stage(['write-tree'])
   for (const [name, content] of generated) {
     validate(name, content)
-    const blob = await runGitCommand(['hash-object', '-w', '--path=' + name, '--stdin'], root, content)
+    const blob = await runGitCommand([...liveArgs, 'hash-object', '-w', '--path=' + name, '--stdin'], root, content)
     await stage(['update-index', '--add', '--cacheinfo', '100644', blob, name])
   }
   const tree = await stage(['write-tree'])
@@ -232,12 +236,13 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
   let message = 'Could not read the local configuration.'
   try {
     const settings = await load()
-    const root = settings.centralRoot
+    const { root, checkout, separated, connected } = await portableRepository(settings.centralRoot)
     const enableState = settings.portableEnableState !== false
-    const git: Git = (...args) => runGitCommand(args, root)
+    const git: Git = (...args) => runGitCommand(args, checkout)
+    const liveGit: Git = (...args) => runGitCommand(['--git-dir=' + path.join(checkout, '.git'), '--work-tree=' + root, ...args], root)
     const branch = await git('symbolic-ref', 'HEAD').catch(() => '')
     const origin = await git('remote', 'get-url', 'origin').catch(() => '')
-    if (!origin || !branch.startsWith('refs/heads/') || await git('rev-parse', '--show-prefix')) {
+    if (!connected || !origin || !branch.startsWith('refs/heads/') || await git('rev-parse', '--show-prefix')) {
       return { ...state, status: 'disconnected', message: 'Connect a configuration repository and select a branch.' }
     }
     ensure(await git('remote', 'get-url', '--push', '--all', 'origin') === origin,
@@ -247,9 +252,17 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
     const stamp = path.join(dir, 'portable-sync-' + digest(branch, origin))
     state.lastSync = Number(await fs.readFile(stamp, 'utf8').catch(() => '')) || null
     const contents = await fs.readdir(dir)
-    ensure(!contents.some(name => /^(MERGE_HEAD|CHERRY_PICK_HEAD|REVERT_HEAD|rebase-merge|rebase-apply|index.lock)$/.test(name)),
+    ensure(!contents.some(name => pendingGitOperation.test(name)),
       'Finish the pending Git operation before syncing.')
     const getHead = () => git('rev-parse', '--verify', 'HEAD').catch(() => '')
+    if (separated) {
+      message = 'Could not recover the last sync. Check the managed checkout and live files before retrying.'
+      ensure(path.normalize(dir) === path.join(checkout, '.git') &&
+        path.normalize(await git('rev-parse', '--show-toplevel')) === checkout,
+        'Use the managed directory as a standalone Git checkout.')
+      await recoverPortableCheckout(checkout, dir, liveGit, branch, await getHead())
+      ensure(await cleanPortableCheckout(checkout), 'Commit or move edits out of the managed checkout before syncing.')
+    }
     const head = await getHead()
     const latest = async () => (await git('ls-remote', '--heads', 'origin', branch)).split(/\s/)[0]
     message = 'Could not reach the configuration repository. Check your connection and access, then retry.'
@@ -261,8 +274,9 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
     message = 'Could not compare configurations. Check the files and Git history.'
     const base = remote && head ? await git('merge-base', head, remote) : ''
     const changed = (from: string, to: string) => treeChanges(git, from, to)
-    const plan = await snapshot(settings, git, index, head)
-    const project = (tree: string) => portableTree(root, index + '-merge', tree)
+    const inspectLive = (options: AppSettings) => snapshot({ ...options, centralRoot: root }, git, index, head, checkout, separated)
+    const plan = await inspectLive(settings)
+    const project = (tree: string) => portableTree(checkout, index + '-merge', tree)
     const projectedBase = enableState ? undefined : await project(base)
     const projected = projectedBase && {
       base: projectedBase,
@@ -287,7 +301,7 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
       state.remoteChanges = await changed(compareFrom, projected?.remote.tree ?? remote)
       state.remote = state.remoteChanges.map(change => change.path)
     }
-    state.token = digest(root, branch, origin, head, remote, plan.fingerprint)
+    state.token = digest(root, checkout, branch, origin, head, remote, plan.fingerprint)
     ensure(head || !remote, 'Clone the existing configuration before syncing this empty branch.')
     const status = plan.restore ? 'restore' : ahead ? behind ? 'review' : 'push' : behind ? 'pull' : 'current'
     const messages = {
@@ -313,6 +327,11 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
         await git('remote', 'get-url', 'origin') === origin &&
         await git('remote', 'get-url', '--push', '--all', 'origin') === origin && await latest() === remote)
     }
+    const verifyPlan = async () => {
+      const current = await load()
+      ensure(current.centralRoot === settings.centralRoot && (await inspectLive(current)).fingerprint === plan.fingerprint)
+      await verify(head)
+    }
     const backup = async (commit: string) => {
       if (commit) await git('update-ref', 'refs/portable-backups/' + randomUUID(), commit)
     }
@@ -332,6 +351,32 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
       await fs.writeFile(stamp, String(now))
       return { ...final, lastSync: now }
     }
+    const applySeparated = async (target: string, appliedTree: string, backUp: string) => {
+      const patchFile = index + '.patch'
+      const hasPatch = await workingTreePatch(checkout, plan.workingTree, appliedTree, patchFile)
+      await verifyPlan()
+      if (backUp) await backup(backUp)
+      message = 'Could not apply configuration safely. Check local files and retry.'
+      ensure(await cleanPortableCheckout(checkout), 'Commit or move edits out of the managed checkout before syncing.')
+      if (hasPatch) await liveGit('apply', '--check', '--whitespace=nowarn', '--', patchFile)
+      await applyPortableCheckout(checkout, dir, liveGit, {
+        branch, head, target, patchBase64: hasPatch ? await fs.readFile(patchFile, 'base64') : ''
+      })
+      if (behind) {
+        state.applied = true
+        const pending = await restore(true)
+        if (pending) return pending
+      }
+      if (ahead) {
+        message = 'Could not send changes. Local commits are saved. Check again and retry.'
+        await verify(target)
+        if (remote) await git('merge-base', '--is-ancestor', remote, target)
+        await git('push', '--porcelain', '--no-follow-tags', '--force-with-lease=' + branch + ':' + remote,
+          'origin', target + ':' + branch)
+      }
+      ensure(await latest() === target && await getHead() === target)
+      return finish(await refresh())
+    }
     if (status === 'restore') {
       await verify(head)
       await backup(head)
@@ -348,24 +393,23 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
         const common = await commit(projected.base.tree)
         const local = await commit(projected.local.tree, common)
         const incoming = await commit(projected.remote.tree, common)
-        const tree = await reconcile(root, git, index + '-merge', common, local, incoming, request, state)
+        const tree = await reconcile(checkout, git, index + '-merge', common, local, incoming, request, state)
         if (!tree) return { ...state, status: 'conflict', checkedAt, message: 'Choose how to resolve each conflicting file.' }
         merged = tree
         state.conflicts = []
       }
-      const published = await portableTree(root, index + '-merge', merged, projected.remote.state)
-      const applied = await portableTree(root, index + '-merge', merged, projected.local.state)
+      const published = await portableTree(checkout, index + '-merge', merged, projected.remote.state)
+      const applied = await portableTree(checkout, index + '-merge', merged, projected.local.state)
       if (behind) await inspectTree(git, remote, (await changed(base, remote)).map(change => change.path))
       if (ahead) await inspectTree(git, published.tree, (await changed(remote, published.tree)).map(change => change.path))
       // Parent the upload on the remote only: unpublished local history can contain enable states.
       const target = ahead ? await git('commit-tree', published.tree, ...(remote ? ['-p', remote] : []),
         '-m', 'chore: update portable configuration') : remote
       ensure(target)
+      if (separated) return await applySeparated(target, applied.tree, head !== remote ? head : '')
       const patch = index + '.patch'
       const hasPatch = await workingTreePatch(root, plan.workingTree, applied.tree, patch)
-      const current = await load()
-      ensure(current.centralRoot === root && (await snapshot(current, git, index, head)).fingerprint === plan.fingerprint)
-      await verify(head)
+      await verifyPlan()
       if (head !== remote) await backup(head)
       message = 'Could not apply configuration safely. Check local files and retry.'
       await runGitCommand(['read-tree', target], root, undefined, index)
@@ -416,15 +460,14 @@ async function runSync(load: () => Promise<AppSettings>, request: PortableSyncRe
       '-m', 'chore: update portable configuration') : head
     let target = behind ? remote : local
     if (status === 'review') {
-      const tree = await reconcile(root, git, index + '-merge', base, local, remote, request, state)
+      const tree = await reconcile(checkout, git, index + '-merge', base, local, remote, request, state)
       if (!tree) return { ...state, status: 'conflict', checkedAt, message: 'Choose how to resolve each conflicting file.' }
       await inspectTree(git, tree, [...state.local, ...state.remote])
       target = await git('commit-tree', tree, '-p', local, '-p', remote, '-m', 'chore: merge portable configuration')
       state.conflicts = []
     }
-    const current = await load()
-    ensure(current.centralRoot === root && (await snapshot(current, git, index, head)).fingerprint === plan.fingerprint)
-    await verify(head)
+    if (separated) return await applySeparated(target, target, behind ? local : '')
+    await verifyPlan()
     if (behind) await backup(local)
     if (local !== head) {
       // Install only the reviewed tree, holding Git's index lock and comparing the previous branch tip.

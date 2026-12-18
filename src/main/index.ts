@@ -1,4 +1,5 @@
 import { exclusive, portableSync, syncRunning } from './sources/portableSync'
+import { isManagedCheckout, portableCheckoutMigration, portableRepository } from './sources/portableCheckout'
 import { exportConfig, publishConfig } from './sources/publishConfig'
 import { locateInFileManager } from './fileManager'
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
@@ -35,6 +36,7 @@ import {
 import {
   cloneConfigRepo,
   getConfigRepoStatus,
+  portableRemote,
   pullConfigRepo,
   restoreFromManifest,
   switchConfigRepo
@@ -153,8 +155,15 @@ function registerIpcHandlers(): void {
   )
 
   ipcMain.handle('settings:updateCentralRoot', async (_e, newRoot: string | null) => {
-    const updated = await updateCentralRootSetting(newRoot)
-    await ensureCentralRoot(updated.centralRoot)
+    const updated = await exclusive(async () => {
+      if (newRoot?.trim() && await isManagedCheckout(newRoot.trim())) {
+        throw new Error('Choose a live configuration directory instead of the managed Git checkout.')
+      }
+      const settings = await updateCentralRootSetting(newRoot)
+      await ensureCentralRoot(settings.centralRoot)
+      return settings
+    }, null)
+    if (!updated) throw new Error(syncRunning)
     return updated
   })
 
@@ -507,10 +516,20 @@ function registerIpcHandlers(): void {
 
   // Portable config manifest & Git repo sync
   ipcMain.handle('configRepo:portableSync', (_event, request) => portableSync(loadSettings, request))
+  ipcMain.handle('configRepo:portableCheckoutMigration', (_event, token?: unknown) => exclusive(async () => {
+    try {
+      if (token !== undefined && typeof token !== 'string') return { token: '', message: 'Review the move before confirming.' }
+      const { centralRoot } = await loadSettings()
+      const preview = await portableCheckoutMigration(centralRoot, token)
+      return { ...preview, origin: preview.origin ? portableRemote(preview.origin) : undefined }
+    } catch {
+      return { token: '', message: 'Could not move the checkout. Check directory access and retry.' }
+    }
+  }, { token: '', message: syncRunning }))
   const runConfigRepoAction = async (action: 'push' | 'pull') => {
     const legacy = await exclusive(async () => {
       const settings = await loadSettings()
-      if (settings.portableEnableState === false) return null
+      if (settings.portableEnableState === false || (await portableRepository(settings.centralRoot)).separated) return null
       return action === 'push' ? publishConfig(settings) : pullConfigRepo(settings.centralRoot)
     }, { ok: false, message: syncRunning })
     if (legacy) return legacy
@@ -532,7 +551,7 @@ function registerIpcHandlers(): void {
     }
   })
 
-  ipcMain.handle('configRepo:syncManifest', async () => {
+  ipcMain.handle('configRepo:syncManifest', () => exclusive(async () => {
     try {
       const settings = await loadSettings()
       const manifest = await exportConfig(settings)
@@ -546,9 +565,9 @@ function registerIpcHandlers(): void {
         message: err instanceof Error ? err.message : String(err)
       }
     }
-  })
+  }, { ok: false, message: syncRunning }))
 
-  ipcMain.handle('configRepo:restore', async () => {
+  ipcMain.handle('configRepo:restore', () => exclusive(async () => {
     try {
       const settings = await loadSettings()
       const restore = await restoreFromManifest(settings.centralRoot, settings.portableEnableState)
@@ -576,7 +595,7 @@ function registerIpcHandlers(): void {
         message: err instanceof Error ? err.message : String(err)
       }
     }
-  })
+  }, { ok: false, message: syncRunning }))
 
   // Installing a repository replaces the configuration directory, so it never overlaps a sync.
   const installRepo =
@@ -586,7 +605,7 @@ function registerIpcHandlers(): void {
         async () => {
           try {
             const settings = await loadSettings()
-            return await install(settings.centralRoot, repoUrl, settings.portableEnableState)
+            return await install(settings.centralRoot, repoUrl, settings.portableEnableState, true)
           } catch (err: unknown) {
             return {
               ok: false,
