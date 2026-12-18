@@ -1,4 +1,5 @@
 import { LocationLink } from './ui/LocationLink'
+import { CompatibilityNotes } from './CompatibilityNotes'
 import React, { useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { redactGitRemoteCredentials } from '@shared/gitUrl'
@@ -478,7 +479,10 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                 collapseControlRef={collapseGroupsRef}
                 renderItem={(plugin, { moveControl, dragProps }) => {
                   const pluginConflicts = conflictsByPluginId.get(plugin.id.toLowerCase()) ?? []
-                  const needsConfig = (plugin.harnessStates ?? []).filter(
+                  const harnessStates = plugin.enabled ? plugin.harnessStates ?? [] : []
+                  const compatibilityNotes = harnessStates.filter((hs) => hs.status === 'unsupported')
+                  const workStates = harnessStates.filter((hs) => hs.status !== 'unsupported')
+                  const needsConfig = workStates.filter(
                     (h) => h.status === 'needs-setup' || h.status === 'outdated'
                   )
                   const isExpanded = Boolean(expandedPlugins[plugin.id])
@@ -632,6 +636,11 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                           {source && (
                             <div inert={!isExpanded} className="px-3.5 py-2">{source}</div>
                           )}
+                          {compatibilityNotes.length > 0 && (
+                            <div inert={!isExpanded} className="px-3.5 py-2">
+                              <CompatibilityNotes notes={compatibilityNotes} />
+                            </div>
+                          )}
                           {renderBundledContentsPanel(plugin)}
                         </Collapsible>
                       </div>
@@ -741,59 +750,57 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                           </p>
                         )}
 
-                        {plugin.enabled &&
-                          plugin.harnessStates &&
-                          plugin.harnessStates.length > 0 && (
-                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                              {plugin.harnessStates.map((hs) => (
-                                <Tooltip key={hs.harnessId} content={hs.reason}>
-                                  <span
-                                    className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full border ${
-                                      hs.status === 'configured'
-                                        ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
-                                        : hs.status === 'needs-setup' || hs.status === 'outdated'
-                                          ? 'bg-amber-500/15 text-amber-200 border-amber-500/35'
-                                          : hs.status === 'conflict'
-                                            ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
-                                            : 'bg-slate-800/80 text-slate-400 border-slate-700'
-                                    }`}
-                                  >
-                                    {hs.status === 'configured' && <CheckIcon size={11} />}
-                                    {(hs.status === 'needs-setup' ||
-                                      hs.status === 'outdated' ||
-                                      hs.status === 'conflict') && (
-                                      <AlertTriangleIcon size={11} />
-                                    )}
-                                    {hs.harnessName}
-                                    {hs.status === 'needs-setup'
-                                      ? ' · Setup'
-                                      : hs.status === 'outdated'
-                                        ? ' · Outdated'
+                        {workStates.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            {workStates.map((hs) => (
+                              <Tooltip key={hs.harnessId} content={hs.reason}>
+                                <span
+                                  className={`inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full border ${
+                                    hs.status === 'configured'
+                                      ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
+                                      : hs.status === 'needs-setup' || hs.status === 'outdated'
+                                        ? 'bg-amber-500/15 text-amber-200 border-amber-500/35'
                                         : hs.status === 'conflict'
-                                          ? ' · Conflict'
-                                          : hs.status === 'unsupported'
-                                            ? ' · Skipped'
-                                            : ''}
-                                  </span>
-                                </Tooltip>
-                              ))}
-                              {needsConfig.length > 0 && (
-                                <IconButton
-                                  size="xs"
-                                  variant="primary"
-                                  disabled={fixingPluginId === plugin.id}
-                                  tooltip={
-                                    fixingPluginId === plugin.id
-                                      ? 'Fixing…'
-                                      : 'Fix & configure harnesses'
-                                  }
-                                  onClick={() => void handleFixPlugin(plugin.id)}
+                                          ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
+                                          : 'bg-slate-800/80 text-slate-400 border-slate-700'
+                                  }`}
                                 >
-                                  <WandIcon size={12} animate={fixingPluginId === plugin.id} />
-                                </IconButton>
-                              )}
-                            </div>
-                          )}
+                                  {hs.status === 'configured' && <CheckIcon size={11} />}
+                                  {(hs.status === 'needs-setup' ||
+                                    hs.status === 'outdated' ||
+                                    hs.status === 'conflict') && (
+                                    <AlertTriangleIcon size={11} />
+                                  )}
+                                  {hs.harnessName}
+                                  {{
+                                    'needs-setup': ' · Setup',
+                                    outdated: ' · Outdated',
+                                    conflict: ' · Conflict',
+                                    skipped: ' · Skipped',
+                                    cleanup: ' · Cleanup',
+                                    configured: ''
+                                  }[hs.status]}
+                                </span>
+                              </Tooltip>
+                            ))}
+                            {needsConfig.length > 0 && (
+                              <IconButton
+                                size="xs"
+                                variant="primary"
+                                disabled={fixingPluginId === plugin.id}
+                                tooltip={
+                                  fixingPluginId === plugin.id
+                                    ? 'Fixing…'
+                                    : 'Fix & configure harnesses'
+                                }
+                                onClick={() => void handleFixPlugin(plugin.id)}
+                              >
+                                <WandIcon size={12} animate={fixingPluginId === plugin.id} />
+                              </IconButton>
+                            )}
+                          </div>
+                        )}
+                        <CompatibilityNotes notes={compatibilityNotes} />
 
                         {source}
                         {density === 'expanded' && (

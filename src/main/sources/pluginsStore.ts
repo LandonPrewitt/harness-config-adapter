@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import type { PluginHarnessConfigState } from '../../shared/ipc'
 import { inspectOpenCodeSource } from '../../core/harnesses/opencodePlugin'
 import { declarativePluginManifests } from '../../core/harnesses/pluginManifests'
 import { safeSyncConfigManifest } from './configManifest'
@@ -61,13 +62,6 @@ export interface ClonedPluginRepo {
   commitShort: string
   lastCommitDate: string
   plugins: DiscoveredRepoPlugin[]
-}
-
-export interface PluginHarnessConfigState {
-  harnessId: string
-  harnessName: string
-  status: 'configured' | 'needs-setup' | 'outdated' | 'conflict' | 'unsupported'
-  reason: string
 }
 
 export interface CentralPluginSummary extends PluginContentsInfo {

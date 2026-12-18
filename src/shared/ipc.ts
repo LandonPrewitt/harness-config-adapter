@@ -200,6 +200,19 @@ export interface ConflictItem {
   reason: string
 }
 
+export interface HarnessCompatibilityNote {
+  harnessId: string
+  harnessName: string
+  status: 'unsupported'
+  reason: string
+}
+
+export type PluginHarnessConfigState = HarnessCompatibilityNote | (
+  Omit<HarnessCompatibilityNote, 'status'> & {
+    status: 'configured' | 'needs-setup' | 'outdated' | 'conflict' | 'skipped' | 'cleanup'
+  }
+)
+
 export interface ScanResult {
   centralRoot: string
   platform: NodeJS.Platform
@@ -209,6 +222,7 @@ export interface ScanResult {
   instructions?: InstructionFileSummary[]
   agents?: AgentFileSummary[]
   mcps: CanonicalMcpEntry[]
+  mcpCompatibility?: Array<HarnessCompatibilityNote & { assetId: string }>
   repos: ClonedSourceRepo[]
   plugins?: CentralPluginSummary[]
   disabledPlugins?: CentralPluginSummary[]

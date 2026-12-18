@@ -66,17 +66,18 @@ function dictionary(value: unknown): Record<string, string> {
   return { ...map } as Record<string, string>
 }
 
+export class McpCompatibilityError extends Error {}
+
 export function toNative(format: McpFormatKind, entry: CanonicalMcpEntry): Fields {
   const s = schema(format)
   checkKeys(record(entry), ['id', 'transport', 'enabled', 'command', 'args', 'env', 'url', 'headers'])
   const { id, transport, enabled, command, url, args = [], env = {}, headers = {} } = entry
   required(id, 'id')
-  if (typeof enabled !== 'boolean' || (!enabled && !s.enabled)) {
-    throw new Error(`Invalid or unsupported MCP enabled state for ${format}`)
+  if (typeof enabled !== 'boolean') {
+    throw new Error(`Invalid MCP enabled state for ${format}`)
   }
-  if (!['stdio', 'http', 'sse'].includes(transport) ||
-      (transport === 'sse' && !s.types?.sse)) {
-    throw new Error(`Unsupported MCP transport for ${format}`)
+  if (!['stdio', 'http', 'sse'].includes(transport)) {
+    throw new Error(`Invalid MCP transport for ${format}`)
   }
   const result: Fields = {}
   if (s.types) result.type = s.types[transport]
@@ -98,6 +99,12 @@ export function toNative(format: McpFormatKind, entry: CanonicalMcpEntry): Field
     }
     result[s.url] = required(url, 'URL')
     if (entry.headers !== undefined) result[s.headers] = dictionary(headers)
+  }
+  if (!enabled && !s.enabled) {
+    throw new McpCompatibilityError(`Unsupported MCP enabled state for ${format}`)
+  }
+  if (transport === 'sse' && !s.types?.sse) {
+    throw new McpCompatibilityError(`Unsupported MCP transport for ${format}`)
   }
   return result
 }

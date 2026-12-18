@@ -36,6 +36,56 @@ const registry = (servers: Record<string, unknown>) =>
 const server = (command: string) => ({ command, transport: 'stdio', enabled: true })
 const sync = async () => runApplySync(settings, (await runPlanSync(settings)).planId)
 
+it('keeps only expected incompatibilities out of sync preview and apply', async () => {
+  settings.enabledHarnesses['claude-code'] = false
+  settings.customHarnesses = [
+    {
+      id: 'test-opencode', name: 'Test OpenCode', skillsPath: path.join(home, 'opencode', 'skills'),
+      pluginsPath: path.join(home, 'opencode', 'plugins'), pluginFormat: 'opencode',
+      mcpConfigPath: path.join(home, 'opencode', 'opencode.json'), mcpFormat: 'opencode-mcp-json'
+    },
+    { id: 'no-loader', name: 'No Loader', skillsPath: path.join(home, 'no-loader', 'skills') }
+  ]
+  const plugin = path.join(root, 'plugins', 'caveman')
+  await fs.mkdir(plugin, { recursive: true })
+  await fs.writeFile(path.join(plugin, 'plugin.json'), '{"name":"Caveman"}')
+  const sse = { transport: 'sse', url: 'https://example.test/events' }
+  await registry({ events: sse })
+
+  const plan = await runPlanSync(settings)
+  expect(plan.items).toEqual([])
+  expect(plan.summary).toEqual({ toCreate: 0, toUpdate: 0, unchanged: 0, conflicts: 0 })
+  expect(await runApplySync(settings, plan.planId)).toMatchObject({
+    applied: 0, unchanged: 0, conflicts: [], errors: [], warnings: []
+  })
+  const scan = await runScan(settings)
+  expect(scan.plugins?.find(p => p.id === 'caveman')?.harnessStates).toMatchObject([
+    { harnessId: 'test-opencode', status: 'unsupported', reason: 'No supported OpenCode V2 server plugin entrypoint was found.' },
+    { harnessId: 'no-loader', status: 'unsupported', reason: 'Harness does not support plugins.' }
+  ])
+  expect(scan.mcpCompatibility).toMatchObject([
+    { harnessId: 'test-opencode', assetId: 'events', status: 'unsupported', reason: 'Unsupported MCP transport for opencode-mcp-json' }
+  ])
+
+  const skill = path.join(root, 'skills', 'local.md')
+  const local = path.join(home, 'no-loader', 'skills', 'local.md')
+  await fs.mkdir(path.dirname(local), { recursive: true })
+  await fs.writeFile(local, 'local')
+  await fs.writeFile(skill, 'central')
+  await registry({ events: sse, invalid: { transport: 'sse' } })
+  const mixed = await runPlanSync(settings)
+  expect(mixed.items).toHaveLength(3)
+  expect(mixed.items).toEqual(expect.arrayContaining([
+    expect.objectContaining({ action: 'skip', assetId: 'invalid', reason: 'Invalid MCP URL' }),
+    expect.objectContaining({ action: 'conflict', assetId: 'local.md' }),
+    expect.objectContaining({ action: 'create', assetId: 'local.md' })
+  ]))
+  expect(await runApplySync(settings, mixed.planId)).toMatchObject({
+    applied: 1, conflicts: [{ assetId: 'local.md' }], errors: [],
+    warnings: ['Test OpenCode — invalid — Invalid MCP URL']
+  })
+})
+
 it('unlinks only disabled managed skills and restores them on re-enable', async () => {
   const source = path.join(root, 'skills', 'example')
   const target = path.join(home, '.claude', 'skills', 'example')

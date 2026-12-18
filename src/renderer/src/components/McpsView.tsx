@@ -1,4 +1,5 @@
 import { LocationLink } from './ui/LocationLink'
+import { CompatibilityNotes } from './CompatibilityNotes'
 import React, { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
@@ -30,6 +31,7 @@ import {
 import type {
   CanonicalMcpEntry,
   DiscoveredHarnessAsset,
+  ScanResult,
   SectionGroupsConfig
 } from '@shared/ipc'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
@@ -55,6 +57,7 @@ const TRANSPORT_OPTIONS: SelectOption[] = [
 
 interface McpsViewProps {
   mcps: CanonicalMcpEntry[]
+  compatibility?: ScanResult['mcpCompatibility']
   syncingIds?: ReadonlySet<string>
   discoveredMcps: DiscoveredHarnessAsset[]
   groupsConfig: SectionGroupsConfig
@@ -72,6 +75,7 @@ interface McpsViewProps {
 
 export const McpsView: React.FC<McpsViewProps> = ({
   mcps,
+  compatibility,
   syncingIds,
   discoveredMcps,
   groupsConfig,
@@ -220,11 +224,12 @@ export const McpsView: React.FC<McpsViewProps> = ({
         createTriggerRef={createGroupRef}
         collapseControlRef={collapseGroupsRef}
         renderItem={(server, { moveControl, dragProps }) => {
+          const notes = server.enabled ? compatibility?.filter((note) => note.assetId === server.id) ?? [] : []
           if (density === 'compact') {
             return (
               <div
                 {...dragProps}
-                className={`px-3.5 py-2 flex items-center justify-between gap-3 transition-opacity ${
+                className={`px-3.5 py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 transition-opacity ${
                   server.enabled ? '' : 'opacity-60 hover:opacity-90'
                 }`}
               >
@@ -284,6 +289,9 @@ export const McpsView: React.FC<McpsViewProps> = ({
                     </button>
                   </Tooltip>
                 </div>
+                {notes.length > 0 && (
+                  <div className="w-full"><CompatibilityNotes notes={notes} /></div>
+                )}
               </div>
             )
           }
@@ -323,6 +331,7 @@ export const McpsView: React.FC<McpsViewProps> = ({
                     Env: {Object.keys(server.env).join(', ')}
                   </div>
                 )}
+                <CompatibilityNotes notes={notes} />
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">

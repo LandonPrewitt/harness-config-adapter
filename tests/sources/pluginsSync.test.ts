@@ -220,15 +220,21 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
     expect(pluginItems.find((i) => i.harnessId === 'test-claude')?.action).toBe('create')
     expect(pluginItems.find((i) => i.harnessId === 'test-gemini')?.action).toBe('create')
 
-    const opencodeItem = pluginItems.find((i) => i.harnessId === 'test-opencode')
-    expect(opencodeItem?.action).toBe('skip')
-    expect(opencodeItem?.reason).toBe(
-      'No supported OpenCode V2 server plugin entrypoint was found.'
-    )
+    expect(pluginItems.map((i) => i.action)).toEqual(['create', 'create', 'create'])
+    expect((await runScan(settings)).plugins?.[0].harnessStates).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        harnessId: 'test-opencode', status: 'unsupported',
+        reason: 'No supported OpenCode V2 server plugin entrypoint was found.'
+      }),
+      expect.objectContaining({
+        harnessId: 'test-no-loader', status: 'unsupported', reason: 'Harness does not support plugins.'
+      })
+    ]))
     expect(plan1.items.filter(i => i.kind === 'skill')).toEqual([])
 
     const apply1 = await runApplySync(settings, plan1.planId)
     expect(apply1.errors).toEqual([])
+    expect(apply1.warnings).toEqual([])
     expect(apply1.applied).toBe(3)
     const opencodeSkill = path.join(tmp, 'opencode', 'skills', 'review-skill')
     const noLoaderSkill = path.join(tmp, 'no-loader', 'skills', 'review-skill')
@@ -240,7 +246,7 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
     const copyId = await seedOldBundledSkill(centralRoot, 'test-no-loader', source, noLoaderSkill, true)
     const cleanup = await runPlanSync(settings)
     expect(cleanup.items.filter(i => i.action === 'remove').map(i => i.id).sort()).toEqual([linkId, copyId].sort())
-    expect(await runApplySync(settings, cleanup.planId)).toMatchObject({ errors: [], applied: 2 })
+    expect(await runApplySync(settings, cleanup.planId)).toMatchObject({ errors: [], warnings: [], applied: 2 })
     for (const target of [opencodeSkill, noLoaderSkill]) await expect(fs.lstat(target)).rejects.toMatchObject({ code: 'ENOENT' })
     expect(await fs.readFile(path.join(source, 'SKILL.md'), 'utf8')).toContain('Reviews code')
     expect((await openState(centralRoot)).entries).not.toHaveProperty(linkId)
@@ -457,10 +463,10 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
     const plan = await runPlanSync(settings)
     expect(plan.items.filter(i => i.kind === 'plugin' && i.harnessId === 'test-opencode')
       .map(i => [i.assetId, i.action]).sort()).toEqual([
-      ['cursor-native', 'skip'], ['manual', 'skip'], ['native', 'create'], ['owned', 'remove'], ['standalone', 'create']
+      ['native', 'create'], ['owned', 'remove'], ['standalone', 'create']
     ])
     expect(plan.items.filter(i => i.kind === 'plugin' && i.harnessId === 'cursor').map(i => [i.assetId, i.action])).toEqual([
-      ['cursor-native', 'create'], ['manual', 'skip'], ['native', 'skip'], ['owned', 'skip'], ['standalone', 'skip']
+      ['cursor-native', 'create']
     ])
     expect(plan.items.filter(i => i.kind === 'skill' && i.action === 'remove').map(i => i.id)).toEqual([staleId])
     expect(plan.items.find(i => i.harnessId === 'test-opencode' && i.assetId === 'new-native')?.action).toBe('create')
@@ -512,7 +518,12 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
     expect(ambiguousPlan.items.find(i => i.id === legacyId)).toMatchObject({
       action: 'skip', reason: 'Cannot determine which "tool-installer" entry the adapter added.'
     })
-    expect((await runApplySync(settings, ambiguousPlan.planId)).errors).toEqual([])
+    expect(await runApplySync(settings, ambiguousPlan.planId)).toMatchObject({
+      errors: [], warnings: [
+        expect.stringContaining('Cannot determine which'),
+        'Test OpenCode — edited — Keeping an unmanaged or locally modified skill.'
+      ]
+    })
     expect(await fs.readFile(config, 'utf8')).toBe(ambiguous)
 
     // A package file read during an incomplete write is not proof of incompatibility.

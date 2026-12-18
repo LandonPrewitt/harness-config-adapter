@@ -1,14 +1,15 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type {
-  AppSettings, CanonicalMcpEntry, HarnessStatus, ScanResult, SyncPlanItem
+  AppSettings, CanonicalMcpEntry, HarnessCompatibilityNote, HarnessStatus, PluginHarnessConfigState,
+  ScanResult, SyncItemAction, SyncPlanItem
 } from '../../shared/ipc'
 import { ensureCentralRoot, listCentralSkills } from '../../main/sources/localAssets'
 import { listRepositories } from '../../main/sources/gitSources'
 import { listCentralPlugins, listPluginRepos } from '../../main/sources/pluginsStore'
 import { deletionPaths } from '../../main/sources/discoveredDeletion'
 import { detectHarnesses } from '../harnesses/detect'
-import { toNative } from '../harnesses/mcp'
+import { McpCompatibilityError, toNative } from '../harnesses/mcp'
 import { inspectOpenCodeSource } from '../harnesses/opencodePlugin'
 import { parseSemver } from '../harnesses/versions'
 import { fingerprint, inspectSkill } from '../linking'
@@ -30,6 +31,11 @@ export interface Work {
   fingerprint: string
   signature: string
 }
+
+const pluginWorkStatus = {
+  create: 'needs-setup', update: 'outdated', unchanged: 'configured', conflict: 'conflict',
+  remove: 'cleanup', skip: 'skipped'
+} as const satisfies Record<SyncItemAction, Exclude<PluginHarnessConfigState['status'], 'unsupported'>>
 
 async function skillsAt(root: string) {
   const skills = await listCentralSkills(root)
@@ -195,12 +201,23 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
       error.code === 'ENOENT' ? path.resolve(h.skillsPath) : undefined)
   ))
 
+  const compatibilityNotes = harnesses.map(() => ({
+    plugin: new Map<string, HarnessCompatibilityNote>(),
+    mcp: new Map<string, HarnessCompatibilityNote>()
+  }))
   const perHarnessEntries = await Promise.all(
     harnesses.map(async (h, harnessIndex): Promise<Array<[string, Work]>> => {
       const config = h.mcpConfigPath && h.mcpFormat !== 'none'
         ? await readConfig(h).catch(() => null) : undefined
       if (config) h.existingMcpCount = Object.keys(config.servers).length
       if (!h.enabled) return []
+
+      // An incompatibility can still leave managed files that need cleanup.
+      function noteIncompatibility(kind: 'plugin' | 'mcp', assetId: string, reason: string) {
+        compatibilityNotes[harnessIndex][kind].set(assetId, {
+          harnessId: h.id, harnessName: h.name, status: 'unsupported', reason
+        })
+      }
 
       function prepare(
         kind: SyncPlanItem['kind'],
@@ -433,11 +450,15 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
                     const version = parseSemver(h.versionInfo?.installedVersion ?? '')
                     if (version && version.major !== 2) {
                       unsupported.add(plugin.pluginPath)
-                      return [row.record('skip', 'Automatic plugin linking requires OpenCode V2.')]
+                      noteIncompatibility('plugin', plugin.id, 'Automatic plugin linking requires OpenCode V2.')
+                      return []
                     }
                     try {
                       const source = await inspectOpenCodeSource(plugin.pluginPath)
-                      if (!source) unsupported.add(plugin.pluginPath)
+                      if (!source) {
+                        unsupported.add(plugin.pluginPath)
+                        noteIncompatibility('plugin', plugin.id, unsupportedOpenCodePlugin)
+                      }
                       const legacy = await planLegacyOpenCodeRemoval(plugin.id, source
                         ? 'Sync again after removing the old registration to link the native plugin.'
                         : unsupportedOpenCodePlugin)
@@ -448,7 +469,8 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
                         if (oldCopy?.action === 'remove') {
                           return [row.record('remove', `${unsupportedOpenCodePlugin} Remove the adapter’s old plugin files.`, oldCopy.fingerprint)]
                         }
-                        return [row.record('skip', unsupportedOpenCodePlugin)]
+                        if (oldCopy) return [row.record('skip', oldCopy.reason, oldCopy.fingerprint)]
+                        return []
                       }
                       const link = isCentralPlugins
                         ? row.record('unchanged', 'Already in the central plugins directory.', source)
@@ -471,7 +493,11 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
                       h.pluginFormat!,
                       row.managed
                     )
-                    if (result.action === 'skip') unsupported.add(plugin.pluginPath)
+                    if (result.action === 'unsupported') {
+                      unsupported.add(plugin.pluginPath)
+                      noteIncompatibility('plugin', plugin.id, result.reason)
+                      return []
+                    }
                     return [row.record(result.action, result.reason, result.fingerprint)]
                   } catch {
                     return [row.record('skip', 'Cannot safely inspect the plugin or its target.')]
@@ -509,7 +535,10 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
             return planBundledSkillCleanup([...activePluginGroups.flat(), ...disabledPluginGroups.flat()], h.pluginFormat === 'opencode')
           }
 
-          for (const plugin of plugins) unsupported.add(plugin.pluginPath)
+          for (const plugin of plugins) {
+            unsupported.add(plugin.pluginPath)
+            noteIncompatibility('plugin', plugin.id, 'Harness does not support plugins.')
+          }
           return planBundledSkillCleanup([], true)
         })(),
 
@@ -556,7 +585,11 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
             else if (!entry.enabled) mcpEntries.push(row.record('remove', 'Remove disabled managed server.', fp))
             else mcpEntries.push(row.record('update', 'Update managed server.', fp))
           } catch (error) {
-            mcpEntries.push(row.record('skip', error instanceof Error ? error.message : 'Unsupported server.'))
+            if (error instanceof McpCompatibilityError) {
+              noteIncompatibility('mcp', entry.id, error.message)
+            } else {
+              mcpEntries.push(row.record('skip', error instanceof Error ? error.message : 'Cannot safely adapt the MCP server.'))
+            }
           }
         }
       }
@@ -580,28 +613,26 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
   }
   const items = Array.from(work.values(), w => w.item)
   const pluginsWithState = plugins.map((plugin) => {
-    const harnessStates = items
+    const harnessStates: PluginHarnessConfigState[] = items
       .filter((i) => i.kind === 'plugin' && i.assetId === plugin.id)
       .map((i) => ({
         harnessId: i.harnessId,
         harnessName: i.harnessName,
-        status:
-          i.action === 'unchanged'
-            ? ('configured' as const)
-            : i.action === 'create'
-              ? ('needs-setup' as const)
-              : i.action === 'update'
-                ? ('outdated' as const)
-                : i.action === 'conflict'
-                  ? ('conflict' as const)
-                  : ('unsupported' as const),
+        status: pluginWorkStatus[i.action],
         reason: i.reason
       }))
+    for (const { plugin: notes } of compatibilityNotes) {
+      const note = notes.get(plugin.id)
+      if (note) harnessStates.push(note)
+    }
     return { ...plugin, harnessStates }
   })
+  const mcpCompatibility = compatibilityNotes.flatMap(({ mcp }) =>
+    Array.from(mcp, ([assetId, note]) => ({ assetId, ...note }))
+  )
   const scan: ScanResult = {
     centralRoot: root, platform: process.platform, harnesses, skills, plugins: pluginsWithState, mcps: registry.entries, repos,
-    conflicts: items.filter(i => i.action === 'conflict'), scannedAt: new Date().toISOString()
+    mcpCompatibility, conflicts: items.filter(i => i.action === 'conflict'), scannedAt: new Date().toISOString()
   }
   return { state, work, scan, items }
 }

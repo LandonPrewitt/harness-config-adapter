@@ -9,7 +9,7 @@ import { entry, fingerprint, inspectSkill, linkSkill, move, resolveSkill } from 
 import { digest } from '../state/store'
 
 export interface PluginInspection {
-  action: 'create' | 'update' | 'unchanged' | 'conflict' | 'skip'
+  action: 'create' | 'update' | 'unchanged' | 'conflict' | 'unsupported'
   reason: string
   fingerprint: string
 }
@@ -150,9 +150,9 @@ export async function buildAdaptedPlugin(
   pluginId: string,
   targetFormat: PluginFormatKind,
   outDir: string
-): Promise<{ skipped?: string }> {
+): Promise<{ incompatible?: string }> {
   if (targetFormat === 'none') {
-    return { skipped: 'Harness does not support plugins.' }
+    return { incompatible: 'Harness does not support plugins.' }
   }
 
   const realSource = await fs.realpath(sourceDir)
@@ -162,7 +162,7 @@ export async function buildAdaptedPlugin(
   }
 
   if (targetFormat === 'opencode') {
-    return { skipped: 'OpenCode plugin registration requires an OpenCode config path.' }
+    throw new Error('OpenCode plugin registration requires an OpenCode config path.')
   }
 
   let manifestError: unknown
@@ -172,7 +172,7 @@ export async function buildAdaptedPlugin(
   if (targetFormat === 'generic' || targetFormat === 'cursor' || (targetFormat === 'codex' && native)) {
     if (!native) {
       if (manifestError) throw manifestError
-      return { skipped: 'No native plugin manifest for this harness was found.' }
+      return { incompatible: 'No native plugin manifest for this harness was found.' }
     }
     await copyDirFiltered(realSource, outDir, targetFormat === 'generic')
     return {}
@@ -187,7 +187,7 @@ export async function buildAdaptedPlugin(
         (targetFormat === 'antigravity' && await isDirectory(path.join(realSource, 'rules')))))
   if (!native && (!manifests.length || !declaresPortableContent)) {
     if (manifestError) throw manifestError
-    return { skipped: 'No native manifest or supported declarative plugin content for this harness was found.' }
+    return { incompatible: 'No native manifest or supported declarative plugin content for this harness was found.' }
   }
   await fs.mkdir(outDir, { recursive: true })
   const manifest = (native ?? manifests[0])?.manifest
@@ -343,8 +343,8 @@ export async function inspectPlugin(
   try {
     const stagedDir = path.join(tempBase, pluginId)
     const built = await buildAdaptedPlugin(sourceDir, pluginId, targetFormat, stagedDir)
-    if (built.skipped) {
-      return { action: 'skip', reason: built.skipped, fingerprint: current }
+    if (built.incompatible) {
+      return { action: 'unsupported', reason: built.incompatible, fingerprint: current }
     }
     const desired = await fingerprint(stagedDir)
     if (current === 'missing') {
@@ -386,9 +386,9 @@ export async function commitPlugin(
   await fs.mkdir(path.dirname(targetPath), { recursive: true })
   const stagedDir = path.join(path.dirname(targetPath), '.plugin-stage-' + randomUUID())
   const built = await buildAdaptedPlugin(sourceDir, pluginId, targetFormat, stagedDir)
-  if (built.skipped) {
+  if (built.incompatible) {
     await fs.rm(stagedDir, { recursive: true, force: true }).catch(() => undefined)
-    throw new Error(built.skipped)
+    throw new Error(built.incompatible)
   }
 
   const existing = await entry(targetPath)

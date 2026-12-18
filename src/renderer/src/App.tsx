@@ -1511,6 +1511,7 @@ export default function App(): React.JSX.Element | null {
         {tab === 'mcps' && (
           <McpsView
             mcps={scan.mcps}
+            compatibility={scan.mcpCompatibility}
             syncingIds={getSectionSyncingIds(syncingToggleKeys, 'mcp')}
             discoveredMcps={discoveredMcps}
             groupsConfig={settings.assetGroups?.mcps ?? EMPTY_SECTION_GROUPS}

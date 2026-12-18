@@ -335,11 +335,7 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
           {/* Items list */}
           <div className="p-6 overflow-y-auto space-y-3 flex-1">
             <FadeSlide key={filter} direction="up" distance={4} duration={0.11}>
-                {activePlan.items.length === 0 ? (
-                  <div className="text-center py-10 text-sm text-slate-400">
-                    Nothing to sync yet.
-                  </div>
-                ) : filter !== 'all' ? (
+                {filter !== 'all' && activePlan.items.length > 0 ? (
                   filteredItems.length === 0 ? (
                     <div className="text-center py-10 text-xs text-slate-400">
                       No matching items.
@@ -355,10 +351,12 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
                         <div className="text-sm font-medium text-emerald-100">
                           Everything is up to date
                         </div>
-                        <p className="text-xs text-emerald-200/75">
-                          {unchangedItems.length} item{unchangedItems.length === 1 ? '' : 's'} in
-                          sync
-                        </p>
+                        {unchangedItems.length > 0 && (
+                          <p className="text-xs text-emerald-200/75">
+                            {unchangedItems.length} item{unchangedItems.length === 1 ? '' : 's'} in
+                            sync
+                          </p>
+                        )}
                       </div>
                     ) : (
                       <div className="space-y-2">{nonUnchangedItems.map(renderItem)}</div>
