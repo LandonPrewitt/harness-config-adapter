@@ -1,6 +1,7 @@
 import { LocationLink } from './ui/LocationLink'
 import React, { useRef, useState } from 'react'
 import { motion } from 'motion/react'
+import { redactGitRemoteCredentials } from '@shared/gitUrl'
 import {
   AlertTriangleIcon,
   CheckIcon,
@@ -280,6 +281,9 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
     statusFilter,
     (plugin) => plugin.enabled
   )
+  const remoteByRepoSlug = new Map(
+    pluginRepos.map((repo) => [repo.slug, redactGitRemoteCredentials(repo.remoteUrl)])
+  )
   const statusCounts = {
     all: allCentralPlugins.length,
     enabled: centralPlugins.length,
@@ -478,6 +482,15 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                     (h) => h.status === 'needs-setup' || h.status === 'outdated'
                   )
                   const isExpanded = Boolean(expandedPlugins[plugin.id])
+                  const remote = plugin.origin === 'repo' && plugin.repoSlug
+                    ? remoteByRepoSlug.get(plugin.repoSlug)
+                    : undefined
+                  const source = remote && (
+                    <div className="flex min-w-0 items-center gap-1 font-mono text-[11px] text-slate-400">
+                      <RepoUrlLink url={remote} className="min-w-0 break-all" />
+                      <CopyUrlButton url={remote} size="xs" iconSize={13} className="shrink-0" />
+                    </div>
+                  )
                   if (density === 'compact') {
                     return (
                       <div
@@ -492,13 +505,17 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                           className="px-3.5 py-2 flex items-center justify-between gap-3 hover:bg-slate-900/40 transition-colors cursor-pointer"
                         >
                           <div className="flex items-center gap-2 min-w-0 flex-1">
-                            <motion.span
+                            <motion.button
+                              type="button"
+                              aria-label={`Toggle ${plugin.displayName} details`}
+                              aria-expanded={isExpanded}
+                              onClick={() => togglePluginExpanded(plugin.id)}
                               animate={{ rotate: isExpanded ? 90 : 0 }}
                               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                              className="text-slate-400 shrink-0 inline-flex"
+                              className="inline-flex shrink-0 cursor-pointer rounded text-slate-400 focus-visible:outline-indigo-400"
                             >
                               <ChevronRightIcon size={14} />
-                            </motion.span>
+                            </motion.button>
                             <PuzzleIcon size={14} className="text-indigo-400 shrink-0" />
                             <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
                               {plugin.displayName}
@@ -612,6 +629,9 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                           </div>
                         </div>
                         <Collapsible open={isExpanded}>
+                          {source && (
+                            <div inert={!isExpanded} className="px-3.5 py-2">{source}</div>
+                          )}
                           {renderBundledContentsPanel(plugin)}
                         </Collapsible>
                       </div>
@@ -775,6 +795,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                             </div>
                           )}
 
+                        {source}
                         {density === 'expanded' && (
                           <div className="text-[11px] font-mono text-slate-500 break-all">
                             <LocationLink path={plugin.pluginPath} wrap />
@@ -869,6 +890,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
             ) : (
               <div className="space-y-3">
                 {pluginRepos.map((repo) => {
+                  const remote = remoteByRepoSlug.get(repo.slug)
                   const isCollapsed = !expandedRepos[repo.slug]
                   const enabledInRepo = repo.plugins.filter((p) => p.enabled).length
                   const stage = repoStage[repo.slug] ?? 'idle'
@@ -934,14 +956,16 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                                 {enabledInRepo}/{repo.plugins.length}
                               </span>
                             </div>
-                            <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
-                              <RepoUrlLink url={repo.remoteUrl} className="truncate" />
-                            </div>
+                            {remote && (
+                              <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
+                                <RepoUrlLink url={remote} className="truncate" />
+                              </div>
+                            )}
                           </div>
                         </div>
 
                         <div className="flex items-center gap-1.5">
-                          <CopyUrlButton url={repo.remoteUrl} size="sm" iconSize={15} />
+                          {remote && <CopyUrlButton url={remote} size="sm" iconSize={15} />}
                           <IconButton
                             size="sm"
                             variant={hasUpdates ? 'primary' : upToDate ? 'success' : 'subtle'}

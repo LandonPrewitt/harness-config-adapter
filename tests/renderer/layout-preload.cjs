@@ -6,6 +6,25 @@ let finishSave
 let uploaded = false
 let discoveredAssets = []
 const syncRequests = []
+const openedUrls = []
+const pluginRepos = [
+  ['source', 'https://fixture-user:fixture-secret@example.org/team/plugin.git'],
+  ['ssh', 'git@example.org:team/ssh.git'],
+  ['local-origin', '/fixture/repositories/plugin'],
+  ['no-remote', '']
+].map(([slug, remoteUrl]) => ({ slug, remoteUrl, branch: 'main', plugins: [] }))
+const plugins = [
+  ['Source plugin', 'repo', 'source'],
+  ['SSH plugin', 'repo', 'ssh'],
+  ['Local origin plugin', 'repo', 'local-origin'],
+  ['Missing repo plugin', 'repo', 'missing-repo'],
+  ['No remote plugin', 'repo', 'no-remote'],
+  ['Manual plugin', 'local', 'source']
+].map(([displayName, origin, repoSlug]) => ({
+  id: repoSlug + '-' + origin,
+  displayName, origin, repoSlug,
+  format: 'opencode', pluginPath: `/fixture/plugins/${repoSlug}`
+}))
 const getSettings = async () => ({
   onboardingCompleted: true, centralRoot: 'C:/fixture/' + longName, portableEnableState
 })
@@ -13,6 +32,9 @@ contextBridge.exposeInMainWorld('api', {
   platform: 'win32',
   getSettings,
   getViewDensity: async () => 'normal',
+  setViewDensity: async () => {},
+  openExternalUrl: async url => { openedUrls.push(url) },
+  getOpenedUrls: () => openedUrls,
   setPortableEnableState: enabled => new Promise((resolve, reject) => {
     finishSave = ok => {
       if (!ok) return reject(new Error('Could not save options.'))
@@ -21,7 +43,7 @@ contextBridge.exposeInMainWorld('api', {
     }
   }),
   finishPortableEnableStateSave: ok => finishSave(ok),
-  scan: async () => ({ harnesses: [], skills: [], repos: [], mcps: [], conflicts: [], discoveredAssets }),
+  scan: async () => ({ harnesses: [], skills: [], repos: [], mcps: [], conflicts: [], discoveredAssets, plugins, pluginRepos }),
   setDiscoveredKinds: kinds => {
     discoveredAssets = kinds.map((kind, index) => ({
       id: `${kind}-${index}`,

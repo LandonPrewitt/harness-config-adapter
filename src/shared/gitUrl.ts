@@ -1,3 +1,22 @@
+/** Keeps the clone address while removing embedded credentials before display or copying. */
+export function redactGitRemoteCredentials(rawUrl: string): string {
+  const trimmed = rawUrl.trim()
+  const scheme = /^(git\+)?(?:https?:|[a-z][a-z\d+.-]*:\/\/)/i.exec(trimmed)
+  if (!scheme) return trimmed
+
+  const gitPrefix = scheme[1] ?? ''
+  try {
+    const url = new URL(trimmed.slice(gitPrefix.length))
+    // A username alone is part of the SSH address; it isn't a password or HTTP token.
+    if (!url.password && (url.protocol === 'ssh:' || !url.username)) return trimmed
+    url.username = ''
+    url.password = ''
+    return gitPrefix + url.href
+  } catch {
+    return ''
+  }
+}
+
 /**
  * Normalizes a Git remote URL (HTTPS, HTTP, git+https, or SSH) into a safe
  * browser-openable http(s) URL. Returns null if the input cannot be resolved

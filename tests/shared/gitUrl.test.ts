@@ -1,5 +1,29 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeGitRepoWebUrl, repositoryInputError, sameRepository } from '../../src/shared/gitUrl'
+import { normalizeGitRepoWebUrl, redactGitRemoteCredentials, repositoryInputError, sameRepository } from '../../src/shared/gitUrl'
+
+describe('redactGitRemoteCredentials', () => {
+  it('removes user information while keeping the clone address', () => {
+    expect(redactGitRemoteCredentials('git+https://user:token@example.org:8443/team/repo.git')).toBe(
+      'git+https://example.org:8443/team/repo.git'
+    )
+    expect(redactGitRemoteCredentials('https://token@example.org/team/repo.git')).toBe(
+      'https://example.org/team/repo.git'
+    )
+    expect(redactGitRemoteCredentials('ssh://git:token@example.org:2222/team/repo.git')).toBe(
+      'ssh://example.org:2222/team/repo.git'
+    )
+  })
+
+  it.each([
+    'https://example.org/team/repo.git',
+    'ssh://git@example.org:2222/team/repo.git',
+    'git@example.org:team/repo.git',
+    'file:///local/repo.git',
+    'C:\\repos\\plugin'
+  ])('keeps %s intact', (origin) => {
+    expect(redactGitRemoteCredentials(origin)).toBe(origin)
+  })
+})
 
 describe('normalizeGitRepoWebUrl', () => {
   it('normalizes https and http Git URLs and strips trailing .git', () => {

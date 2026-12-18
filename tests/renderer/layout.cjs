@@ -64,6 +64,44 @@ async function testDiscoveredNavigation(evaluate, waitFor) {
   }
 }
 
+async function testCentralPluginOrigins(evaluate, waitFor) {
+  await evaluate(`[...document.querySelectorAll('button')].find(button => button.querySelector('span.truncate')?.textContent === 'Plugins').click()`)
+  await waitFor(`document.querySelector('main h1')?.textContent === 'Plugins'`)
+
+  const origin = 'https://example.org/team/plugin.git'
+  const link = `document.querySelector('main a[href="https://example.org/team/plugin"]')`
+  const copy = `button[aria-label="Copy Git URL"]`
+  const card = name => `document.querySelector('main button[aria-label="Toggle ${name}"]').closest('.rounded-xl')`
+  assert.equal(await evaluate(`${link}?.textContent`), origin)
+  assert.equal(await evaluate(`document.querySelector('main a[href="https://example.org/team/ssh"]').textContent`), 'git@example.org:team/ssh.git')
+  assert.equal(await evaluate(`${card('Local origin plugin')}.querySelector('${copy}') !== null`), true)
+  assert.equal(await evaluate(`${card('Local origin plugin')}.textContent.includes('/fixture/repositories/plugin')`), true)
+  for (const name of ['Manual plugin', 'Missing repo plugin', 'No remote plugin']) {
+    assert.equal(await evaluate(`${card(name)}.querySelector('a, ${copy}')`), null, name)
+  }
+
+  await evaluate(`document.querySelector('button[aria-label="Expanded view"]').click()`)
+  await waitFor(`document.querySelector('button[aria-label="Expanded view"]').ariaPressed === 'true'`)
+  assert.equal(await evaluate(`${link}?.textContent`), origin)
+  assert.equal(await evaluate(`${card('Source plugin')}.textContent.includes('/fixture/plugins/source')`), true)
+  assert.doesNotMatch(await evaluate(`document.querySelector('main').innerHTML`), /fixture-user|fixture-secret/)
+
+  await evaluate(`document.querySelector('button[aria-label="Compact view"]').click()`)
+  await waitFor(`document.querySelector('button[aria-label="Compact view"]').ariaPressed === 'true'`)
+  assert.equal(await evaluate(`!!${link}?.closest('[inert]')`), true)
+  await evaluate(`document.querySelector('button[aria-label="Toggle Source plugin details"]').click()`)
+  await waitFor(`${link} && !${link}.closest('[inert]')`)
+  await evaluate(`${link}.click()`)
+  assert.deepEqual(await evaluate(`window.api.getOpenedUrls()`), [origin])
+
+  await evaluate(`Object.defineProperty(navigator, 'clipboard', {
+    configurable: true, value: { writeText: async text => { window.copiedUrl = text } }
+  })`)
+  await evaluate(`${link}.closest('div').querySelector('${copy}').click()`)
+  await waitFor(`window.copiedUrl === '${origin}'`)
+  await evaluate(`delete navigator.clipboard`)
+}
+
 async function testLayout() {
   const win = new BrowserWindow({
     show: false,
@@ -73,7 +111,9 @@ async function testLayout() {
       backgroundThrottling: false
     }
   })
-  const evaluate = script => win.webContents.executeJavaScript(script)
+  const evaluate = script => win.webContents.executeJavaScript(script).catch(error => {
+    throw new Error(`Could not evaluate: ${script}`, { cause: error })
+  })
   async function waitFor(condition) {
     for (let i = 0; i < 100; i++) {
       if (await evaluate(condition)) return
@@ -166,6 +206,7 @@ async function testLayout() {
   }
   win.setContentSize(980, 340)
   await testDiscoveredNavigation(evaluate, waitFor)
+  await testCentralPluginOrigins(evaluate, waitFor)
 }
 
 app.whenReady().then(testLayout).then(() => app.exit(0), error => {
