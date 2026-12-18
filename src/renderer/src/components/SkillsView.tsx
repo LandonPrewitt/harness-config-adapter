@@ -1,4 +1,5 @@
 import { LocationLink } from './ui/LocationLink'
+import { ConfigOriginBadge } from './ui/ConfigOriginBadge'
 import React, { useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import type {
@@ -748,21 +749,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                           <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
                             {skill.displayName}
                           </span>
-                          <span
-                            className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${
-                              !skill.enabled
-                                ? 'bg-slate-800 text-slate-400'
-                                : skill.origin === 'repo'
-                                  ? 'bg-sky-500/15 text-sky-300 border border-sky-500/25'
-                                  : 'bg-slate-800 text-slate-300'
-                            }`}
-                          >
-                            {!skill.enabled
-                              ? 'disabled'
-                              : skill.origin === 'repo'
-                                ? skill.repoSlug
-                                : 'local'}
-                          </span>
+                          <ConfigOriginBadge asset={skill} compact />
                           {extraFileCount > 0 && (
                             <Tooltip
                               content={`${extraFileCount} supporting file${extraFileCount === 1 ? '' : 's'}`}
@@ -919,21 +906,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                           <span className="text-sm font-semibold text-white truncate">
                             {skill.displayName}
                           </span>
-                          <span
-                            className={`text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0 ${
-                              !skill.enabled
-                                ? 'bg-slate-800 text-slate-400'
-                                : skill.origin === 'repo'
-                                  ? 'bg-sky-500/15 text-sky-300 border border-sky-500/25'
-                                  : 'bg-slate-800 text-slate-300'
-                            }`}
-                          >
-                            {!skill.enabled
-                              ? 'disabled'
-                              : skill.origin === 'repo'
-                                ? `repo: ${skill.repoSlug}`
-                                : 'local'}
-                          </span>
+                          <ConfigOriginBadge asset={skill} />
                           {extraFileCount > 0 && (
                             <Tooltip
                               content={`${extraFileCount} supporting file${extraFileCount === 1 ? '' : 's'}`}

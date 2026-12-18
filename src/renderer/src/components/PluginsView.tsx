@@ -1,4 +1,5 @@
 import { LocationLink } from './ui/LocationLink'
+import { ConfigOriginBadge } from './ui/ConfigOriginBadge'
 import { CompatibilityNotes } from './CompatibilityNotes'
 import React, { useRef, useState } from 'react'
 import { motion } from 'motion/react'
@@ -529,21 +530,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                             >
                               {plugin.format}
                             </span>
-                            <span
-                              className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${
-                                !plugin.enabled
-                                  ? 'bg-slate-800 text-slate-400'
-                                  : plugin.origin === 'repo'
-                                    ? 'bg-sky-500/15 text-sky-300 border border-sky-500/25'
-                                    : 'bg-slate-800 text-slate-300'
-                              }`}
-                            >
-                              {!plugin.enabled
-                                ? 'disabled'
-                                : plugin.origin === 'repo'
-                                  ? plugin.repoSlug
-                                  : 'local'}
-                            </span>
+                            <ConfigOriginBadge asset={plugin} compact />
                             <div className="hidden md:flex items-center gap-1 shrink-0">
                               {renderComponentBadges(plugin)}
                             </div>
@@ -675,21 +662,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                             >
                               {plugin.format}
                             </span>
-                            <span
-                              className={`text-[10px] font-medium px-2 py-0.5 rounded-full shrink-0 ${
-                                !plugin.enabled
-                                  ? 'bg-slate-800 text-slate-400'
-                                  : plugin.origin === 'repo'
-                                    ? 'bg-sky-500/15 text-sky-300 border border-sky-500/25'
-                                    : 'bg-slate-800 text-slate-300'
-                              }`}
-                            >
-                              {!plugin.enabled
-                                ? 'disabled'
-                                : plugin.origin === 'repo'
-                                  ? `repo: ${plugin.repoSlug}`
-                                  : 'local'}
-                            </span>
+                            <ConfigOriginBadge asset={plugin} />
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
                             <InlineSyncIndicator syncing={syncingIds?.has(plugin.id)} />
