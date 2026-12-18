@@ -1073,7 +1073,7 @@ export default function App(): React.JSX.Element {
 
         <FadeSlide key={tab} direction="up" distance={4} duration={0.11}>
             {tab === 'overview' && (
-              <div className="space-y-6 max-w-5xl">
+              <div className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <h1 className="text-2xl font-semibold text-white">Overview</h1>
                   <SyncCtaButton

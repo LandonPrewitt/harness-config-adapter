@@ -92,7 +92,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const [ledgerOpen, setLedgerOpen] = useState(false)
   return (
-    <div className="space-y-5 max-w-2xl">
+    <div className="space-y-5">
       <h1 className="text-xl font-semibold text-white">Settings</h1>
 
       {/* App Updates */}
