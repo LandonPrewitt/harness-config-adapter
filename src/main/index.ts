@@ -1,5 +1,5 @@
 import { exclusive, portableSync, syncRunning } from './sources/portableSync'
-import { isManagedCheckout, portableCheckoutMigration, portableRepository } from './sources/portableCheckout'
+import { isManagedCheckout, portableRepository } from './sources/portableCheckout'
 import { exportConfig, publishConfig } from './sources/publishConfig'
 import { locateInFileManager } from './fileManager'
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
@@ -37,7 +37,6 @@ import {
 import {
   cloneConfigRepo,
   getConfigRepoStatus,
-  portableRemote,
   pullConfigRepo,
   restoreFromManifest,
   switchConfigRepo
@@ -490,16 +489,6 @@ function registerIpcHandlers(): void {
 
   // Portable config manifest & Git repo sync
   ipcMain.handle('configRepo:portableSync', (_event, request) => portableSync(loadSettings, request))
-  ipcMain.handle('configRepo:portableCheckoutMigration', (_event, token?: unknown) => exclusive(async () => {
-    try {
-      if (token !== undefined && typeof token !== 'string') return { token: '', message: 'Review the move before confirming.' }
-      const { centralRoot } = await loadSettings()
-      const preview = await portableCheckoutMigration(centralRoot, token)
-      return { ...preview, origin: preview.origin ? portableRemote(preview.origin) : undefined }
-    } catch {
-      return { token: '', message: 'Could not move the checkout. Check directory access and retry.' }
-    }
-  }, { token: '', message: syncRunning }))
   const runConfigRepoAction = async (action: 'push' | 'pull') => {
     const legacy = await exclusive(async () => {
       const settings = await loadSettings()
@@ -573,13 +562,13 @@ function registerIpcHandlers(): void {
 
   // Installing a repository replaces the configuration directory, so it never overlaps a sync.
   const installRepo =
-    (install: typeof cloneConfigRepo) =>
+    (install: typeof switchConfigRepo) =>
     (_e: Electron.IpcMainInvokeEvent, repoUrl: string) =>
       exclusive(
         async () => {
           try {
             const settings = await loadSettings()
-            return await install(settings.centralRoot, repoUrl, settings.portableEnableState, true)
+            return await install(settings.centralRoot, repoUrl, settings.portableEnableState)
           } catch (err: unknown) {
             return {
               ok: false,
@@ -589,7 +578,7 @@ function registerIpcHandlers(): void {
         },
         { ok: false, message: syncRunning }
       )
-  ipcMain.handle('configRepo:clone', installRepo(cloneConfigRepo))
+  ipcMain.handle('configRepo:clone', installRepo((root, url, enableState) => cloneConfigRepo(root, url, enableState, true)))
   ipcMain.handle('configRepo:switch', installRepo(switchConfigRepo))
 
   ipcMain.handle('configRepo:pull', async () => {

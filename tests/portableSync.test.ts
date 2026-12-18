@@ -7,7 +7,7 @@ import { runGitCommand } from '../src/main/sources/gitUpdate'
 import { portableSync } from '../src/main/sources/portableSync'
 import { readCanonicalMcps, saveCanonicalMcp, setSkillEnabled } from '../src/main/sources/localAssets'
 import { cloneConfigRepo, getConfigRepoStatus, switchConfigRepo } from '../src/main/sources/configManifest'
-import { portableCheckoutMigration, portableCheckoutPath } from '../src/main/sources/portableCheckout'
+import { portableCheckoutPath } from '../src/main/sources/portableCheckout'
 
 let tmp: string, a: string, b: string, origin: string
 const git = (root: string, ...args: string[]) => runGitCommand(args, root)
@@ -51,14 +51,15 @@ const mcp = (enabled: boolean, command = 'server') => JSON.stringify({
   version: 1, servers: { test: { transport: 'stdio', command, enabled } }
 })
 
-async function moveCheckout(root: string) {
-  const preview = await portableCheckoutMigration(root)
-  expect(preview.token, preview.message).toBeTruthy()
-  expect(await portableCheckoutMigration(root, preview.token)).toMatchObject({ moved: true })
-  return preview
+async function importManagedCheckout(root: string) {
+  const imported = await cloneConfigRepo(root, origin, true, true)
+  expect(imported.ok, imported.message).toBe(true)
+  const checkout = portableCheckoutPath(await fs.realpath(root))
+  await identity(checkout)
+  return checkout
 }
 
-it('moves two existing checkouts without syncing, then preserves local edits and enable states across syncs', async () => {
+it('preserves local edits and enable states when two managed checkouts sync', async () => {
   const source = path.join(tmp, 'dev')
   await git(tmp, 'init', source)
   await identity(source)
@@ -70,46 +71,22 @@ it('moves two existing checkouts without syncing, then preserves local edits and
   await fs.mkdir(path.join(a, 'skills'))
   await fs.symlink(path.join(a, '.sources/dev'), path.join(a, 'skills/dev'), 'junction')
   await write(a, 'mcps.json', mcp(false))
-  await seed()
+  expect((await act(a, 'push')).status).toBe('current')
+  a = path.join(tmp, 'a-managed')
+  const aCheckout = await importManagedCheckout(a)
+  const bCheckout = await importManagedCheckout(b)
+  await fs.unlink(path.join(b, 'skills/dev'))
   expect((await act(b, 'restore')).status).toBe('current')
   await write(a, 'agents/remote.md', 'remote advance')
   expect((await act(a, 'push')).status).toBe('current')
-  const remoteBefore = await git(origin, 'rev-parse', 'main')
-  await write(b, 'agents/local.md', 'local commit')
-  await git(b, 'add', 'agents/local.md')
-  expect(await portableCheckoutMigration(b)).toMatchObject({ token: '', message: expect.stringMatching(/stage/) })
-  await git(b, 'commit', '-m', 'test: local commit')
-  const bHead = await git(b, 'rev-parse', 'HEAD')
-  const aborted = await portableCheckoutMigration(b)
-  expect(aborted).toMatchObject({ origin, branch: 'main', checkout: expect.stringContaining('b.portable-config') })
-  expect(await git(b, 'rev-parse', 'HEAD')).toBe(bHead)
-  await write(b, '.git/MERGE_HEAD', bHead)
-  expect(await portableCheckoutMigration(b, aborted.token)).toMatchObject({ token: '', message: expect.stringMatching(/pending Git/) })
-  await fs.unlink(path.join(b, '.git/MERGE_HEAD'))
-  await fs.mkdir(aborted.checkout!)
-  expect(await portableCheckoutMigration(b, aborted.token)).toMatchObject({ token: '', message: expect.stringMatching(/already exists/) })
-  await fs.rmdir(aborted.checkout!)
-  const linked = path.join(tmp, 'linked')
-  await git(b, 'worktree', 'add', '--detach', linked)
-  expect(await portableCheckoutMigration(b)).toMatchObject({ token: '', message: expect.stringMatching(/standalone/) })
-  expect(await portableCheckoutMigration(linked)).toMatchObject({ token: '', message: expect.stringMatching(/standalone/) })
-  await git(b, 'worktree', 'remove', linked)
-  await git(b, 'branch', 'kept')
-  expect(await portableCheckoutMigration(b, aborted.token)).toMatchObject({ message: expect.stringMatching(/changed/) })
   await write(b, 'agents/local.md', 'still pending')
   await write(b, 'mcps.json', mcp(true))
   await setSkillEnabled(b, 'dev', false)
-  const { checkout: aCheckout } = await moveCheckout(a)
-  const { checkout: bCheckout, backup } = await moveCheckout(b)
   const clean = async () => {
-    expect(await git(aCheckout!, 'status', '--porcelain', '--untracked-files=all', '--ignored')).toBe('')
-    expect(await git(bCheckout!, 'status', '--porcelain', '--untracked-files=all', '--ignored')).toBe('')
+    expect(await git(aCheckout, 'status', '--porcelain', '--untracked-files=all', '--ignored')).toBe('')
+    expect(await git(bCheckout, 'status', '--porcelain', '--untracked-files=all', '--ignored')).toBe('')
   }
   await clean()
-  expect(await git(origin, 'rev-parse', 'main')).toBe(remoteBefore)
-  expect(await git(bCheckout!, 'rev-parse', 'HEAD')).toBe(bHead)
-  expect(await git(bCheckout!, 'rev-parse', 'kept')).toBe(bHead)
-  expect(await git(tmp, '--git-dir=' + backup, 'rev-parse', 'kept')).toBe(bHead)
   await expect(fs.lstat(path.join(b, '.git'))).rejects.toMatchObject({ code: 'ENOENT' })
   expect(await getConfigRepoStatus(b)).toMatchObject({ checkout: bCheckout, branch: 'main', remoteUrl: origin })
   expect(await read(b, 'agents/local.md')).toBe('still pending')
@@ -141,18 +118,18 @@ it.skipIf(process.platform === 'win32')('rolls back a managed ref update failure
   const before = Buffer.from([0xe9, 0x0a])
   const after = Buffer.from([0xf1, 0x0a])
   await fs.writeFile(path.join(a, encoded), before)
-  await seed()
-  const { checkout } = await moveCheckout(b)
-  const head = await git(checkout!, 'rev-parse', 'HEAD')
+  expect((await act(a, 'push')).status).toBe('current')
+  const checkout = await importManagedCheckout(b)
+  const head = await git(checkout, 'rev-parse', 'HEAD')
   await write(a, 'agents/test.md', 'remote edit')
   await fs.writeFile(path.join(a, encoded), after)
   expect((await act(a, 'push')).status).toBe('current')
-  const hook = path.join(checkout!, '.git/hooks/reference-transaction')
+  const hook = path.join(checkout, '.git/hooks/reference-transaction')
   await fs.writeFile(hook, '#!/bin/sh\nif [ "$1" = prepared ] && grep -q "refs/heads/main$"; then exit 1; fi\n', { mode: 0o755 })
   const failed = await act(b, 'pull')
   expect(failed.status, failed.message).toBe('error')
-  expect(await git(checkout!, 'rev-parse', 'HEAD')).toBe(head)
-  expect(await git(checkout!, 'status', '--porcelain')).toBe('')
+  expect(await git(checkout, 'rev-parse', 'HEAD')).toBe(head)
+  expect(await git(checkout, 'status', '--porcelain')).toBe('')
   expect(await read(b, 'agents/test.md')).toBe('base')
   expect(await fs.readFile(path.join(b, encoded))).toEqual(before)
   await fs.unlink(hook)
@@ -160,10 +137,10 @@ it.skipIf(process.platform === 'win32')('rolls back a managed ref update failure
   expect(retried.status, retried.message).toBe('current')
   expect(await read(b, 'agents/test.md')).toBe('remote edit')
   expect(await fs.readFile(path.join(b, encoded))).toEqual(after)
-  expect(await git(checkout!, 'status', '--porcelain')).toBe('')
+  expect(await git(checkout, 'status', '--porcelain')).toBe('')
 }, 60000)
 
-it('imports and switches directly to managed checkouts', async () => {
+it('imports and switches managed checkouts while backing up the old live configuration and Git checkout', async () => {
   await write(a, 'mcps.json', mcp(false))
   await disableAgent(a)
   expect((await act(a, 'push')).status).toBe('current')
@@ -175,11 +152,16 @@ it('imports and switches directly to managed checkouts', async () => {
   expect((await check(b, undefined, false)).status).toBe('current')
   const other = path.join(tmp, 'other.git')
   await git(tmp, 'clone', '--bare', origin, other)
-  expect((await switchConfigRepo(b, other, false, true)).ok).toBe(true)
+  await write(b, 'agents/test.md', 'pending local edit')
+  expect((await switchConfigRepo(b, other, false)).ok).toBe(true)
   expect(await getConfigRepoStatus(b)).toMatchObject({ checkout, remoteUrl: other })
   expect(await git(checkout, 'status', '--porcelain')).toBe('')
   expect(await read(b, 'agents/test.md')).toBe('base')
   await expect(fs.lstat(path.join(b, '.git'))).rejects.toMatchObject({ code: 'ENOENT' })
+  const backups = path.join(b, '.backups')
+  const [liveBackup, checkoutBackup] = (await fs.readdir(backups)).sort()
+  expect(await read(path.join(backups, liveBackup), 'agents/test.md')).toBe('pending local edit')
+  expect(await git(path.join(backups, checkoutBackup, 'checkout'), 'remote', 'get-url', 'origin')).toBe(origin)
 }, 60000)
 async function disableAgent(root: string) {
   await fs.mkdir(path.join(root, '.disabled', 'agents'), { recursive: true })

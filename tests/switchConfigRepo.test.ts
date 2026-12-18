@@ -76,6 +76,16 @@ describe('switchConfigRepo', () => {
     expect(await exists(path.join(root, '.backups'))).toBe(false)
   }, 30000)
 
+  it('keeps linked worktrees attached to their original repository', async () => {
+    const linked = path.join(tmp, 'linked')
+    await git(root, 'worktree', 'add', '--detach', linked)
+    await expect(switchConfigRepo(root, newOrigin)).rejects.toThrow(/cannot be backed up safely/)
+    await expect(switchConfigRepo(linked, newOrigin)).rejects.toThrow(/cannot be backed up safely/)
+    expect(await git(linked, 'config', '--get', 'remote.origin.url')).toBe(oldOrigin)
+    expect(await fs.readFile(path.join(root, 'agents', 'local.md'), 'utf8')).toBe('unsynced edit')
+    expect(await exists(path.join(root, '.backups'))).toBe(false)
+  }, 30000)
+
   it('rejects empty input, the current repository, and an unconnected directory', async () => {
     await expect(switchConfigRepo(root, '   ')).rejects.toThrow(/Enter a Git clone address/)
     await expect(switchConfigRepo(root, oldOrigin + '/')).rejects.toThrow(/already connected/)

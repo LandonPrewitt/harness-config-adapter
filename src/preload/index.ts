@@ -107,7 +107,6 @@ const api: AdapterApi = {
 
   getConfigRepoStatus: () => ipcRenderer.invoke('configRepo:status'),
   portableSync: (request) => ipcRenderer.invoke('configRepo:portableSync', request),
-  portableCheckoutMigration: (token) => ipcRenderer.invoke('configRepo:portableCheckoutMigration', token),
   publishConfig: () => ipcRenderer.invoke('configRepo:publish'),
   syncConfigManifest: () => ipcRenderer.invoke('configRepo:syncManifest'),
   restoreConfigSources: () => ipcRenderer.invoke('configRepo:restore'),

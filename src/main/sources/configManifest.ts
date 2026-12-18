@@ -46,7 +46,6 @@ export interface ConfigRepoStatus {
   remoteUrl: string | null
   branch: string | null
   checkout?: string
-  canMoveCheckout?: boolean
   hasManifest: boolean
   totalSkillRepos: number
   totalPluginRepos: number
@@ -320,7 +319,7 @@ export function managedGitignore(existingRaw: string | null, manifest: ConfigSou
 }
 
 // Never copy embedded access tokens into the manifest or the Settings panel.
-export function portableRemote(raw: string): string {
+function portableRemote(raw: string): string {
   if (!/^(git\+)?https?:\/\//i.test(raw)) return raw
   const url = new URL(raw)
   if (!url.username && !url.password && !url.search && !url.hash) return raw
@@ -480,7 +479,7 @@ export async function getConfigRepoStatus(centralRoot: string, enableState = tru
     remoteUrl = portableRemote(rawRemote) || null
     branch = rawBranch || null
   }
-  const location = separated ? { checkout } : { canMoveCheckout: !!remoteUrl }
+  const location = separated ? { checkout } : {}
 
   const manifest = await readConfigManifest(centralRoot)
   if (!manifest) {
@@ -1002,16 +1001,12 @@ export async function cloneConfigRepo(
 export async function switchConfigRepo(
   centralRoot: string,
   repoUrl: string,
-  enableState = true,
-  separate = false
+  enableState = true
 ): Promise<ConfigRepoSyncResult> {
   const trimmedUrl = repoUrl.trim()
   const repository = await portableRepository(centralRoot)
   if (!repository.connected) {
     throw new Error('No configuration repository is connected. Import one instead.')
-  }
-  if (separate && !repository.separated) {
-    throw new Error('Move the Portable Config checkout before switching repositories.')
   }
   const currentUrl = await runGitCommand(
     ['config', '--get', 'remote.origin.url'],
@@ -1020,6 +1015,14 @@ export async function switchConfigRepo(
   const invalid = repositoryInputError(trimmedUrl, currentUrl)
   if (invalid) throw new Error(invalid)
 
+  if (!repository.separated) {
+    // The backup must keep its own Git metadata without breaking any other worktree.
+    const metadata = await fs.lstat(path.join(repository.root, '.git'))
+    const worktrees = await runGitCommand(['worktree', 'list', '--porcelain'], repository.root)
+    if (!metadata.isDirectory() || worktrees.split('\n').filter(line => line.startsWith('worktree ')).length !== 1) {
+      throw new Error('This Git worktree cannot be backed up safely. Choose a different configuration directory to import the repository.')
+    }
+  }
   const restore = await installClonedRepo(centralRoot, trimmedUrl, true, enableState, repository.separated)
   return {
     ok: restore.errors.length === 0,
