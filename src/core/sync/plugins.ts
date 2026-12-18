@@ -3,6 +3,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import type { PluginFormatKind } from '../../shared/ipc'
+import { contextModeBundle } from '../harnesses/contextModeBundle'
 import { declarativePluginManifests } from '../harnesses/pluginManifests'
 import { inspectOpenCodeSource } from '../harnesses/opencodePlugin'
 import { entry, fingerprint, inspectSkill, linkSkill, move, resolveSkill } from '../linking'
@@ -163,6 +164,32 @@ export async function buildAdaptedPlugin(
 
   if (targetFormat === 'opencode') {
     throw new Error('OpenCode plugin registration requires an OpenCode config path.')
+  }
+
+  // The repository's top-level manifests refer to build-time files. Its release
+  // directory contains the complete runtime with host-specific hooks and servers.
+  const bundle = await contextModeBundle(realSource)
+  if (bundle && (targetFormat === 'antigravity' || targetFormat === 'cursor')) {
+    return { incompatible: 'Context Mode does not support this harness.' }
+  }
+  if (bundle && ['claude-code', 'codex', 'gemini-cli'].includes(targetFormat)) {
+    const native = (await declarativePluginManifests(bundle)).find(m => m.format === targetFormat)
+    if (!native || !await isFile(path.join(bundle, 'server.mjs')) || !await isFile(path.join(bundle, 'hook.mjs'))) {
+      return { incompatible: 'The Context Mode release is incomplete for this harness.' }
+    }
+    await fs.cp(bundle, outDir, { recursive: true, filter: async file =>
+      path.basename(file) !== '.git' && !(await fs.lstat(file)).isSymbolicLink() })
+    if (targetFormat === 'gemini-cli' && bundle !== realSource) {
+      // Gemini's checkout-level hooks refer to the nested release. We install it at the extension root.
+      const hooks = path.join(realSource, 'hooks', 'hooks.json')
+      if (await isFile(hooks) && await fs.realpath(hooks) === hooks) {
+        const content = await fs.readFile(hooks, 'utf8')
+        await fs.mkdir(path.join(outDir, 'hooks'), { recursive: true })
+        await fs.writeFile(path.join(outDir, 'hooks', 'hooks.json'),
+          content.replaceAll('plugins/claude-code/hook.mjs', 'hook.mjs'))
+      }
+    }
+    return {}
   }
 
   let manifestError: unknown

@@ -73,6 +73,7 @@ async function commit(scan: ScanResult, row: Work, managed?: string,
 ): Promise<{ fingerprint: string; warning?: string }> {
   const { item, block, entry, harness, fingerprint } = row
   const root = scan.centralRoot
+  if (row.applyIntegration) return row.applyIntegration()
   if (block) {
     if (resolution?.action === 'adopt') throw new Error('Edit individual instruction modules to adopt local text.')
     return commitBlock(root, item.targetPath, block, resolution?.backup)

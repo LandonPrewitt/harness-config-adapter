@@ -1722,6 +1722,7 @@ export default function App(): React.JSX.Element | null {
                   setSyncPlan(plan)
                   return
                 }
+                const skipped = pluginItems.find(i => i.action === 'skip')
                 const actionable = plan.summary.toCreate + plan.summary.toUpdate
                 if (actionable > 0) {
                   setLiveSyncState('syncing')
@@ -1730,10 +1731,17 @@ export default function App(): React.JSX.Element | null {
                   setLiveSyncState(
                     res.conflicts.length > 0 || res.errors.length > 0 ? 'attention' : 'synced'
                   )
-                  notify('success', `Configured "${pluginId}" across your active harnesses.`)
+                  if (res.errors.length) {
+                    notify('error', res.errors[0].message)
+                    return
+                  }
+                  if (!skipped) notify('success', `Configured "${pluginId}" for supported harnesses.`)
                 } else {
                   await refresh()
-                  notify('success', `"${pluginId}" is already configured across active harnesses.`)
+                  if (!skipped) notify('success', `"${pluginId}" is already configured for supported harnesses.`)
+                }
+                if (skipped) {
+                  notify('error', skipped.harnessName + ' \u2014 ' + skipped.reason)
                 }
               } catch (err: unknown) {
                 notify('error', err instanceof Error ? err.message : 'Failed to configure plugin')

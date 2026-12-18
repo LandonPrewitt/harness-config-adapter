@@ -1,3 +1,4 @@
+import { contextIntegration, integrationTarget } from './contextIntegration'
 import { contextModeBundle } from '../harnesses/contextModeBundle'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -23,6 +24,7 @@ import { inspectOpenCodePluginLink, inspectPlugin, unsupportedOpenCodePlugin } f
 import { inspectCentralAgentLink, inspectDisabledAgentRemoval } from './agents'
 
 export interface Work {
+  applyIntegration?: () => Promise<{ fingerprint: string }>
   item: SyncPlanItem
   harness: HarnessStatus
   entry?: CanonicalMcpEntry
@@ -544,11 +546,38 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
             return planBundledSkillCleanup([...activePluginGroups.flat(), ...disabledPluginGroups.flat()], h.pluginFormat === 'opencode')
           }
 
+          const target = integrationTarget(h)
+          const rows: Array<[string, Work]> = []
+          const planIntegration = async (id: string, source?: string) => {
+            if (!target) return false
+            const row = prepare('plugin', id, target, source)
+            try {
+              const bundle = source && await contextModeBundle(source)
+              if (source && !bundle) return false
+              if (h.id !== 'pi' && registry.entries.some(entry => entry.id === 'context-mode')) {
+                if (source) rows.push(row.record('skip', 'Context Mode is managed separately in MCP Servers.'))
+                return true
+              }
+              const plan = await contextIntegration(h, target, bundle, row.managed)
+              if (!plan) return false
+              const registration = row.record(plan.action, plan.reason, plan.fingerprint)
+              registration[1].applyIntegration = plan.apply
+              rows.push(registration)
+              if (source && h.id !== 'pi' && plan.action !== 'skip') {
+                rows.push(...await planBundledSkills(source, registration[0]))
+              }
+            } catch {
+              rows.push(row.record('skip', 'Cannot safely configure Context Mode. Check the release and host settings.'))
+            }
+            return true
+          }
           for (const plugin of plugins) {
+            if (await planIntegration(plugin.id, plugin.pluginPath)) continue
             unsupported.add(plugin.pluginPath)
             noteIncompatibility('plugin', plugin.id, 'Harness does not support plugins.')
           }
-          return planBundledSkillCleanup([], true)
+          if (target) for (const name of disabledPluginList) await planIntegration(name)
+          return planBundledSkillCleanup(rows, true)
         })(),
 
         // 5. Instructions
