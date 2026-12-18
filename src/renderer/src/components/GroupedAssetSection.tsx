@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import {
@@ -32,11 +32,7 @@ import {
   type GroupOption,
   type GroupTreeNode
 } from '../utils/assetGroups'
-import {
-  buildCollapsedAllGroupsMap,
-  buildExpandedAllGroupsMap,
-  hasAnyExpandedGroup
-} from '../utils/collapseState'
+import { hasAnyExpandedGroup } from '../utils/collapseState'
 
 export interface GroupedSectionCollapseHandle {
   collapseAll: () => void
@@ -112,25 +108,15 @@ function createMultiDragBadge(count: number): HTMLElement {
   return badge
 }
 
-function readCollapsedState(section: AssetGroupSection): Record<string, boolean> {
-  try {
-    const raw = window.localStorage.getItem(`hca:collapsed-groups:${section}`)
-    if (!raw) return {}
-    const parsed = JSON.parse(raw) as unknown
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, boolean>
-    }
-    return {}
-  } catch {
-    return {}
-  }
-}
+// Folder expansion outlives the mounted views but is reset with the renderer.
+const noExpandedGroups: ReadonlySet<string> = new Set()
+const expandedGroupsBySection = new Map<AssetGroupSection, ReadonlySet<string>>()
+const expandedGroupListeners = new Set<() => void>()
 
-function writeCollapsedState(section: AssetGroupSection, state: Record<string, boolean>): void {
-  try {
-    window.localStorage.setItem(`hca:collapsed-groups:${section}`, JSON.stringify(state))
-  } catch {
-    // Ignore storage quota or private mode errors
+function subscribeToExpandedGroups(listener: () => void): () => void {
+  expandedGroupListeners.add(listener)
+  return () => {
+    expandedGroupListeners.delete(listener)
   }
 }
 
@@ -332,8 +318,17 @@ export function GroupedAssetSection<T>({
   onGroupsCollapseStateChange,
   hideEmptyGroups = false
 }: GroupedAssetSectionProps<T>): React.JSX.Element {
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
-    readCollapsedState(section)
+  const getExpandedGroups = useCallback(
+    () => expandedGroupsBySection.get(section) ?? noExpandedGroups,
+    [section]
+  )
+  const expandedGroups = useSyncExternalStore(subscribeToExpandedGroups, getExpandedGroups)
+  const setExpandedGroups = useCallback(
+    (next: ReadonlySet<string>) => {
+      expandedGroupsBySection.set(section, next)
+      expandedGroupListeners.forEach((listener) => listener())
+    },
+    [section]
   )
   const [creatingParentId, setCreatingParentId] = useState<string | null | undefined>(undefined)
   const [draftGroupName, setDraftGroupName] = useState('')
@@ -349,7 +344,6 @@ export function GroupedAssetSection<T>({
   const pointerYRef = useRef<number | null>(null)
 
   useEffect(() => {
-    setCollapsed(readCollapsedState(section))
     setSelectedIds(new Set())
     lastSelectedIdRef.current = null
   }, [section])
@@ -452,38 +446,28 @@ export function GroupedAssetSection<T>({
 
   const toggleCollapse = useCallback(
     (groupId: string) => {
-      setCollapsed((prev) => {
-        const next = { ...prev, [groupId]: !prev[groupId] }
-        writeCollapsedState(section, next)
-        return next
-      })
+      const next = new Set(getExpandedGroups())
+      if (!next.delete(groupId)) next.add(groupId)
+      setExpandedGroups(next)
     },
-    [section]
+    [getExpandedGroups, setExpandedGroups]
   )
 
   const expandGroup = useCallback(
     (groupId: string) => {
-      setCollapsed((prev) => {
-        if (!prev[groupId]) return prev
-        const next = { ...prev, [groupId]: false }
-        writeCollapsedState(section, next)
-        return next
-      })
+      const current = getExpandedGroups()
+      if (!current.has(groupId)) setExpandedGroups(new Set([...current, groupId]))
     },
-    [section]
+    [getExpandedGroups, setExpandedGroups]
   )
 
   const collapseAllGroups = useCallback(() => {
-    const next = buildCollapsedAllGroupsMap(config.groups)
-    writeCollapsedState(section, next)
-    setCollapsed(next)
-  }, [config.groups, section])
+    setExpandedGroups(noExpandedGroups)
+  }, [setExpandedGroups])
 
   const expandAllGroups = useCallback(() => {
-    const next = buildExpandedAllGroupsMap()
-    writeCollapsedState(section, next)
-    setCollapsed(next)
-  }, [section])
+    setExpandedGroups(new Set(config.groups.map((group) => group.id)))
+  }, [config.groups, setExpandedGroups])
 
   useEffect(() => {
     if (collapseControlRef) {
@@ -500,8 +484,8 @@ export function GroupedAssetSection<T>({
 
   const tree = useMemo(() => buildGroupTree(config), [config])
   const anyGroupExpanded = useMemo(
-    () => hasAnyExpandedGroup(tree, collapsed),
-    [tree, collapsed]
+    () => hasAnyExpandedGroup(tree, expandedGroups),
+    [tree, expandedGroups]
   )
 
   useEffect(() => {
@@ -537,7 +521,7 @@ export function GroupedAssetSection<T>({
     const ordered: string[] = []
     const walk = (nodes: GroupTreeNode[]): void => {
       for (const node of nodes) {
-        if (collapsed[node.group.id]) continue
+        if (!expandedGroups.has(node.group.id)) continue
         walk(node.children)
         const direct = itemsByGroup.get(node.group.id) ?? []
         for (const item of direct) {
@@ -550,7 +534,7 @@ export function GroupedAssetSection<T>({
       ordered.push(getItemId(item))
     }
     return ordered
-  }, [tree, collapsed, itemsByGroup, ungroupedItems, getItemId])
+  }, [tree, expandedGroups, itemsByGroup, ungroupedItems, getItemId])
 
   const handleItemClick = useCallback(
     (itemId: string, e: React.MouseEvent): void => {
@@ -871,7 +855,7 @@ export function GroupedAssetSection<T>({
 
   const renderGroupNode = (node: GroupTreeNode): React.ReactNode => {
     const { group } = node
-    const isCollapsed = Boolean(collapsed[group.id])
+    const isCollapsed = !expandedGroups.has(group.id)
     const directItems = itemsByGroup.get(group.id) ?? []
     const totalCount = countSubtreeAssets(node, itemsByGroup)
     if (hideEmptyGroups && totalCount === 0 && !subtreeContainsCreatingTarget(node)) {
@@ -926,6 +910,7 @@ export function GroupedAssetSection<T>({
                 toggleCollapse(group.id)
               }}
               tooltip={isCollapsed ? 'Expand' : 'Collapse'}
+              aria-expanded={!isCollapsed}
               size="xs"
               className="p-0.5 shrink-0"
             >
@@ -1046,7 +1031,10 @@ export function GroupedAssetSection<T>({
 
         {/* Group Body */}
         <Collapsible open={!isCollapsed}>
-          <div className="border-l border-slate-800/80 ml-3 pl-3 mt-2 space-y-2.5">
+          <div
+            inert={isCollapsed}
+            className="border-l border-slate-800/80 ml-3 pl-3 mt-2 space-y-2.5"
+          >
             <AnimatePresence>
               {isCreatingChild && renderCreateForm(`New subgroup in "${group.name}"…`)}
             </AnimatePresence>

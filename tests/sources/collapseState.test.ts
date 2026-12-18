@@ -2,10 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { buildGroupTree, createGroup, deleteGroup } from '../../src/renderer/src/utils/assetGroups'
 import {
   buildCollapsedAllByKeyMap,
-  buildCollapsedAllGroupsMap,
   buildCollapsedAllInCollapsedMap,
   buildExpandedAllByKeyMap,
-  buildExpandedAllGroupsMap,
   buildExpandedAllInCollapsedMap,
   computeCollapseAllSummary,
   hasAnyCollapsible,
@@ -28,33 +26,13 @@ describe('collapseState utilities', () => {
     }
     const tree = buildGroupTree(config)
 
-    // Default state: all expanded
-    expect(hasAnyExpandedGroup(tree, {})).toBe(true)
+    expect(hasAnyExpandedGroup(tree, new Set())).toBe(false)
 
-    // Collapsing only one root leaves the other root expanded
-    expect(hasAnyExpandedGroup(tree, { 'root-a': true })).toBe(true)
+    // Expanded children are hidden while their ancestors are collapsed.
+    expect(hasAnyExpandedGroup(tree, new Set(['child-a1', 'grandchild-a1']))).toBe(false)
 
-    // Collapsing all roots means nothing is visibly expanded even if nested flags are unset
-    expect(hasAnyExpandedGroup(tree, { 'root-a': true, 'root-b': true })).toBe(false)
-
-    // Collapsing all groups marks root and every nested subgroup as collapsed
-    const allCollapsed = buildCollapsedAllGroupsMap(config.groups)
-    expect(allCollapsed).toEqual({
-      'root-a': true,
-      'child-a1': true,
-      'grandchild-a1': true,
-      'root-b': true
-    })
-    expect(hasAnyExpandedGroup(tree, allCollapsed)).toBe(false)
-
-    // Expanding a single root immediately reports an expanded group
-    const oneExpanded = { ...allCollapsed, 'root-a': false }
-    expect(hasAnyExpandedGroup(tree, oneExpanded)).toBe(true)
-
-    // Expanding all clears all collapsed flags (including nested subgroups)
-    const allExpanded = buildExpandedAllGroupsMap()
-    expect(allExpanded).toEqual({})
-    expect(hasAnyExpandedGroup(tree, allExpanded)).toBe(true)
+    expect(hasAnyExpandedGroup(tree, new Set(['root-a']))).toBe(true)
+    expect(hasAnyExpandedGroup(tree, new Set(config.groups.map((group) => group.id)))).toBe(true)
   })
 
   it('stays in sync when groups are created or deleted', () => {
@@ -65,20 +43,13 @@ describe('collapseState utilities', () => {
       ],
       assignments: {}
     }
-    const collapsed = buildCollapsedAllGroupsMap(base.groups)
-    expect(hasAnyExpandedGroup(buildGroupTree(base), collapsed)).toBe(false)
-
-    // Creating a new root group starts expanded
+    const expanded = new Set(base.groups.map((group) => group.id))
     const afterCreate = createGroup(base, 'Group 3', null)
-    expect(hasAnyExpandedGroup(buildGroupTree(afterCreate), collapsed)).toBe(true)
-
-    // Deleting the only expanded group returns to all-collapsed
-    const newGroup = afterCreate.groups.find((g) => g.name === 'Group 3')!
-    const afterDelete = deleteGroup(afterCreate, newGroup.id)
-    expect(hasAnyExpandedGroup(buildGroupTree(afterDelete), collapsed)).toBe(false)
+    const afterDelete = base.groups.reduce((config, group) => deleteGroup(config, group.id), afterCreate)
+    expect(hasAnyExpandedGroup(buildGroupTree(afterDelete), expanded)).toBe(false)
 
     // Empty group list has no expanded groups
-    expect(hasAnyExpandedGroup(buildGroupTree({ groups: [], assignments: {} }), {})).toBe(false)
+    expect(hasAnyExpandedGroup(buildGroupTree({ groups: [], assignments: {} }), expanded)).toBe(false)
   })
 
   it('handles expansion-by-key maps for individual item drawers (skills/plugins)', () => {
@@ -173,34 +144,6 @@ describe('collapseState utilities', () => {
   })
 
   it('supports independent Expand All and Collapse All from partially expanded states', () => {
-    const config: SectionGroupsConfig = {
-      groups: [
-        { id: 'root-a', name: 'Root A', parentId: null },
-        { id: 'child-a1', name: 'Child A1', parentId: 'root-a' },
-        { id: 'root-b', name: 'Root B', parentId: null }
-      ],
-      assignments: {}
-    }
-    const tree = buildGroupTree(config)
-
-    // Partially expanded groups: root-a open with child-a1 closed, root-b closed
-    const partiallyCollapsedGroups = { 'child-a1': true, 'root-b': true }
-    expect(hasAnyExpandedGroup(tree, partiallyCollapsedGroups)).toBe(true)
-
-    // Expand All expands every group including nested subgroups
-    const expandedGroups = buildExpandedAllGroupsMap()
-    expect(expandedGroups).toEqual({})
-    expect(hasAnyExpandedGroup(tree, expandedGroups)).toBe(true)
-
-    // Collapse All collapses every group including nested subgroups
-    const collapsedGroups = buildCollapsedAllGroupsMap(config.groups)
-    expect(collapsedGroups).toEqual({
-      'root-a': true,
-      'child-a1': true,
-      'root-b': true
-    })
-    expect(hasAnyExpandedGroup(tree, collapsedGroups)).toBe(false)
-
     // Partially expanded drawers: one open, two closed
     const itemIds = ['item-1', 'item-2', 'item-3']
     expect(hasAnyExpandedByKey(itemIds, { 'item-1': true })).toBe(true)

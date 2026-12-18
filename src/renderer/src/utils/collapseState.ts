@@ -1,4 +1,3 @@
-import type { AssetGroup } from '@shared/ipc'
 import type { GroupTreeNode } from './assetGroups'
 
 export interface CollapseAllPart {
@@ -18,30 +17,9 @@ export interface CollapseAllSummary {
  */
 export function hasAnyExpandedGroup(
   tree: readonly GroupTreeNode[],
-  collapsed: Record<string, boolean>
+  expanded: ReadonlySet<string>
 ): boolean {
-  return tree.some((root) => !collapsed[root.group.id])
-}
-
-/**
- * Returns a collapsed-state map marking every group (including nested subgroups)
- * as collapsed.
- */
-export function buildCollapsedAllGroupsMap(
-  groups: readonly AssetGroup[]
-): Record<string, boolean> {
-  const next: Record<string, boolean> = {}
-  for (const group of groups) {
-    next[group.id] = true
-  }
-  return next
-}
-
-/**
- * Returns a collapsed-state map with all groups expanded.
- */
-export function buildExpandedAllGroupsMap(): Record<string, boolean> {
-  return {}
+  return tree.some((root) => expanded.has(root.group.id))
 }
 
 /**

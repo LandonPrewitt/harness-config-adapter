@@ -208,11 +208,10 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
   >({})
   const [expandedRepos, setExpandedRepos] = useState<Record<string, boolean>>({})
 
-  const allSkillIds = allCentralSkills.map((s) => s.id)
   const repoSlugs = repos.map((r) => r.slug)
   const hasCollapsible =
     subTab === 'skills'
-      ? hasAnyCollapsible([groupsConfig.groups.length, allSkillIds.length])
+      ? hasAnyCollapsible([groupsConfig.groups.length])
       : subTab === 'repos'
         ? hasAnyCollapsible([repoSlugs.length])
         : false
@@ -220,7 +219,6 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
   const handleExpandAll = (): void => {
     if (subTab === 'skills') {
       collapseGroupsRef.current?.expandAll()
-      setExpandedSkills(buildExpandedAllByKeyMap(allSkillIds))
     } else if (subTab === 'repos') {
       setExpandedRepos(buildExpandedAllByKeyMap(repoSlugs))
     }
@@ -229,7 +227,6 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
   const handleCollapseAll = (): void => {
     if (subTab === 'skills') {
       collapseGroupsRef.current?.collapseAll()
-      setExpandedSkills(buildCollapsedAllByKeyMap())
     } else if (subTab === 'repos') {
       setExpandedRepos(buildCollapsedAllByKeyMap())
     }
