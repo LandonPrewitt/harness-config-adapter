@@ -1,0 +1,116 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import type { ConfigRepoStatus, PortableSyncState } from '../../src/shared/ipc'
+import { PortableConfig } from '../../src/renderer/src/components/PortableConfig'
+import { PortableReview } from '../../src/renderer/src/components/PortableReview'
+import type { PortableSync } from '../../src/renderer/src/usePortableSync'
+
+// The real dialog renders through a portal, which isn't available during server rendering.
+vi.mock('../../src/renderer/src/components/ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/renderer/src/components/ui')>()),
+  AnimatedModal: ({ open, children }) => (open ? children : null)
+}))
+
+function model(status: PortableSyncState['status']): PortableSync {
+  return {
+    state: {
+      status,
+      token: 'snapshot',
+      lastSync: 12345,
+      message: 'Details',
+      local: ['local.json'],
+      remote: ['remote.json'],
+      conflicts: []
+    },
+    feedback: undefined,
+    busy: null,
+    preview: false,
+    run: vi.fn(),
+    clearPreview: vi.fn()
+  }
+}
+
+function card(sync: PortableSync, repo: ConfigRepoStatus | null = null) {
+  return renderToStaticMarkup(
+    createElement(PortableConfig, {
+      sync,
+      repo,
+      root: '/config',
+      onPickDirectory: vi.fn(),
+      onPreview: vi.fn(),
+      planning: false
+    })
+  )
+}
+
+describe('Portable Config', () => {
+  it.each([
+    ['disconnected', 'Connect'],
+    ['current', 'Check for updates'],
+    ['push', 'Upload changes'],
+    ['pull', 'Get updates'],
+    ['review', 'Review changes'],
+    ['conflict', 'Resolve conflicts'],
+    ['restore', 'Restore sources'],
+    ['error', 'Retry']
+  ] as const)('offers the next action for %s', (status, label) => {
+    const markup = card(model(status))
+    expect(markup).toContain(label)
+    expect(markup).toContain('Last synced')
+    expect(markup).not.toContain('Preview harness changes')
+  })
+
+  it('offers a different directory when cloning here would fail', () => {
+    expect(card(model('disconnected'), { isGitRepo: true } as ConfigRepoStatus)).toContain(
+      'Choose directory'
+    )
+  })
+
+  it('shows the repository, copy control and optional harness preview', () => {
+    const markup = card({ ...model('current'), preview: true }, {
+      remoteUrl: 'git@github.com:example/config.git'
+    } as ConfigRepoStatus)
+    expect(markup).toContain('href="https://github.com/example/config"')
+    expect(markup).toContain('Copy Git URL')
+    expect(markup).toContain('Preview harness changes')
+  })
+
+  it('shows both sets of changes before offering to combine them', () => {
+    const sync = model('review')
+    const markup = renderToStaticMarkup(
+      createElement(PortableReview, {
+        sync,
+        state: sync.state,
+        root: '/config',
+        onClose: vi.fn(),
+        onConflict: vi.fn()
+      })
+    )
+    expect(markup).toContain('local.json')
+    expect(markup).toContain('remote.json')
+    expect(markup).toContain('Combine changes')
+  })
+
+  it('offers manual editing only for editable conflicts and requires a choice per file', () => {
+    const sync = model('conflict')
+    sync.state!.conflicts = [
+      { path: 'a', local: null, remote: 'updated', editable: true },
+      { path: 'b', local: 'opaque', remote: 'opaque', editable: false }
+    ]
+    const markup = renderToStaticMarkup(
+      createElement(PortableReview, {
+        sync,
+        state: sync.state,
+        root: '/config',
+        onClose: vi.fn(),
+        onConflict: vi.fn()
+      })
+    )
+    expect(markup).toContain('Deleted')
+    expect(markup).toContain('2 unresolved')
+    expect(markup.match(/Edit manually/g)).toHaveLength(1)
+    expect(markup).not.toContain('opaque')
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<button).)*Apply choices/s)
+  })
+})
