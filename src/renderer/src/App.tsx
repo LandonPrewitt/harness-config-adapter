@@ -1,5 +1,5 @@
 import { LocationLink } from './components/ui/LocationLink'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { AlertTriangle, Info } from 'lucide-react'
 import { FadeSlide, IconButton, Tooltip } from './components/ui'
@@ -31,6 +31,7 @@ import type {
   ConfigRepoSyncResult,
   ConflictResolutionAction,
   CustomHarnessDefinition,
+  DiscoveredAssetKind,
   ScanResult,
   SectionGroupsConfig,
   SyncApplyResult,
@@ -66,6 +67,13 @@ import {
 } from './utils/harnessVersionWarnings'
 
 type TabKey = 'overview' | 'harnesses' | 'skills' | 'instructions' | 'agents' | 'mcps' | 'plugins' | 'conflicts' | 'settings'
+const discoveredTabs = {
+  skill: 'skills',
+  instruction: 'instructions',
+  agent: 'agents',
+  mcp: 'mcps',
+  plugin: 'plugins'
+} as const satisfies Record<DiscoveredAssetKind, TabKey>
 type LiveSyncState = 'idle' | 'syncing' | 'synced' | 'attention' | 'error'
 
 interface SidebarNavItemProps {
@@ -176,7 +184,21 @@ const SyncCtaButton: React.FC<{
 }
 
 export default function App(): React.JSX.Element | null {
-  const [tab, setTab] = useState<TabKey>('overview')
+  const [{ tab, openDiscovered }, setNavigation] = useState<{ tab: TabKey; openDiscovered: boolean }>({
+    tab: 'overview',
+    openDiscovered: false
+  })
+  const setTab = (next: TabKey, openDiscovered = false): void => {
+    setNavigation({ tab: next, openDiscovered })
+  }
+  const mainRef = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const main = mainRef.current
+    if (!openDiscovered || !main) return
+    const section = main.querySelector('[data-discovered-section]')
+    if (section) section.scrollIntoView()
+    else main.scrollTop = 0
+  }, [tab, openDiscovered])
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [pendingHarnesses, setPendingHarnesses] = useState(new Map<string, boolean>())
   const harnessSaveQueue = useRef(Promise.resolve())
@@ -800,9 +822,12 @@ export default function App(): React.JSX.Element | null {
   const discoveredInstructions = discoveredAssets.filter((a) => a.kind === 'instruction')
   const discoveredAgents = discoveredAssets.filter((a) => a.kind === 'agent')
   const discoveredPlugins = discoveredAssets.filter((a) => a.kind === 'plugin')
-  const importableDiscoveredCount = discoveredAssets.filter(
+  const importableDiscovered = discoveredAssets.filter(
     (a) => a.canImport && !a.ignored && !a.isBuiltIn
-  ).length
+  )
+  const importableDiscoveredCount = importableDiscovered.length
+  const discoveredDestination =
+    importableDiscovered.find((a) => a.kind === 'skill') ?? importableDiscovered[0]
   const missingConfigSourceCount = countMissingConfigSources(configRepoStatus)
   const outOfSyncActiveHarnesses = getOutOfSyncActiveHarnesses(scan?.harnesses ?? [])
   const versionWarningFingerprint = getVersionWarningFingerprint(outOfSyncActiveHarnesses)
@@ -985,6 +1010,7 @@ export default function App(): React.JSX.Element | null {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {isMac && <div className="h-7 shrink-0 app-drag" />}
         <main
+          ref={mainRef}
           className={
             isMac ? 'flex-1 overflow-y-auto px-7 pb-7 pt-2' : 'flex-1 overflow-y-auto p-7'
           }
@@ -1200,7 +1226,7 @@ export default function App(): React.JSX.Element | null {
                 </div>
 
                 {/* Discovered Pre-Existing Assets Banner */}
-                {importableDiscoveredCount > 0 && (
+                {discoveredDestination && (
                   <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-3 flex items-center justify-between gap-4">
                     <div className="text-xs text-indigo-100">
                       <span className="font-semibold">
@@ -1212,14 +1238,7 @@ export default function App(): React.JSX.Element | null {
                     <IconButton
                       tooltip="View & transfer discovered items"
                       variant="primary"
-                      onClick={() =>
-                        setTab(
-                          discoveredMcps.length > 0 &&
-                            discoveredAssets.every((a) => a.kind === 'mcp')
-                            ? 'mcps'
-                            : 'skills'
-                        )
-                      }
+                      onClick={() => setTab(discoveredTabs[discoveredDestination.kind], true)}
                     >
                       <ArrowRightIcon size={15} />
                     </IconButton>
@@ -1317,6 +1336,7 @@ export default function App(): React.JSX.Element | null {
 
         {tab === 'skills' && (
           <SkillsView
+            openDiscovered={openDiscovered}
             skills={scan.skills}
             disabledSkills={disabledSkills}
             syncingIds={getSectionSyncingIds(syncingToggleKeys, 'skill')}
@@ -1508,6 +1528,7 @@ export default function App(): React.JSX.Element | null {
 
         {tab === 'plugins' && (
           <PluginsView
+            openDiscovered={openDiscovered}
             centralPlugins={centralPlugins}
             disabledPlugins={disabledPlugins}
             syncingIds={getSectionSyncingIds(syncingToggleKeys, 'plugin')}

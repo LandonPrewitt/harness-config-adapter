@@ -68,6 +68,7 @@ import {
 } from '../utils/collapseState'
 
 interface SkillsViewProps {
+  openDiscovered?: boolean
   skills: CentralSkillSummary[]
   disabledSkills: CentralSkillSummary[]
   syncingIds?: ReadonlySet<string>
@@ -110,6 +111,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
   syncingIds,
   skillsDirPath,
   repos,
+  openDiscovered,
   discoveredAssets,
   conflicts,
   onOpenConflicts,
@@ -163,7 +165,9 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
     list.push(conflict)
     conflictsBySkillId.set(key, list)
   }
-  const [subTab, setSubTab] = useState<'skills' | 'discovered' | 'repos'>('skills')
+  const [subTab, setSubTab] = useState<'skills' | 'discovered' | 'repos'>(
+    openDiscovered ? 'discovered' : 'skills'
+  )
   const [statusFilter, setStatusFilter] = useState<EnabledStatusFilter>('all')
   const filteredCentralSkills = filterByEnabledStatus(
     allCentralSkills,

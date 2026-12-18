@@ -4,6 +4,7 @@ const longName = 'a'.repeat(200)
 let portableEnableState = true
 let finishSave
 let uploaded = false
+let discoveredAssets = []
 const syncRequests = []
 const getSettings = async () => ({
   onboardingCompleted: true, centralRoot: 'C:/fixture/' + longName, portableEnableState
@@ -20,7 +21,22 @@ contextBridge.exposeInMainWorld('api', {
     }
   }),
   finishPortableEnableStateSave: ok => finishSave(ok),
-  scan: async () => ({ harnesses: [], skills: [], repos: [], mcps: [], conflicts: [] }),
+  scan: async () => ({ harnesses: [], skills: [], repos: [], mcps: [], conflicts: [], discoveredAssets }),
+  setDiscoveredKinds: kinds => {
+    discoveredAssets = kinds.map((kind, index) => ({
+      id: `${kind}-${index}`,
+      harnessId: 'claude-code',
+      harnessName: 'Claude Code',
+      kind,
+      assetId: `${kind}-${index}`,
+      displayName: `Local ${kind} ${index}`,
+      description: '',
+      sourcePath: `C:/fixture/${kind}-${index}`,
+      alreadyInCentral: false,
+      isSymlink: false,
+      canImport: true
+    }))
+  },
   getUpdateState: async () => ({ currentVersion: '1.0.0', status: 'idle' }),
   onUpdateStateChanged: () => {},
   getConfigRepoStatus: async () => ({

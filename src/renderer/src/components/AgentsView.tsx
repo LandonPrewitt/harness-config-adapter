@@ -382,7 +382,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <SparklesIcon size={16} className="text-indigo-400" />
-                <h2 className="text-sm font-semibold text-white">
+                <h2 className="scroll-mt-4 text-sm font-semibold text-white" data-discovered-section>
                   Found in Harnesses ({visibleDiscovered.length})
                 </h2>
               </div>

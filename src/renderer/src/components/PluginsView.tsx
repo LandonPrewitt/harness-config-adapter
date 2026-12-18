@@ -58,6 +58,7 @@ import {
 } from '../utils/collapseState'
 
 interface PluginsViewProps {
+  openDiscovered?: boolean
   centralPlugins: CentralPluginSummary[]
   disabledPlugins: CentralPluginSummary[]
   syncingIds?: ReadonlySet<string>
@@ -215,6 +216,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
   disabledPlugins,
   syncingIds,
   pluginRepos,
+  openDiscovered,
   discoveredPlugins,
   conflicts,
   onOpenConflicts,
@@ -234,7 +236,9 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
   onSetIgnored,
   onSetIgnoredBatch
 }) => {
-  const [subTab, setSubTab] = useState<'central' | 'repos' | 'discovered'>('central')
+  const [subTab, setSubTab] = useState<'central' | 'repos' | 'discovered'>(
+    openDiscovered ? 'discovered' : 'central'
+  )
   const [statusFilter, setStatusFilter] = useState<EnabledStatusFilter>('all')
   const createGroupRef = useRef<(() => void) | null>(null)
   const collapseGroupsRef = useRef<GroupedSectionCollapseHandle | null>(null)

@@ -3,6 +3,67 @@ const assert = require('node:assert/strict')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
 
+async function testDiscoveredNavigation(evaluate, waitFor) {
+  const heading = `document.querySelector('main h1')`
+  const mainText = `document.querySelector('main').textContent`
+  const banner = `document.querySelector('button[aria-label="View & transfer discovered items"]')`
+  const clickButton = (text, selector = 'button') => evaluate(`
+    [...document.querySelectorAll(${JSON.stringify(selector)})].find(
+      button => (button.querySelector('span.truncate')?.textContent ?? button.textContent).trim() === ${JSON.stringify(text)}
+    ).click()
+  `)
+  const openOverview = async () => {
+    await clickButton('Overview')
+    await waitFor(`${heading}?.textContent === 'Overview'`)
+  }
+  const setDiscoveredKinds = async kinds => {
+    await evaluate(`window.api.setDiscoveredKinds(${JSON.stringify(kinds)})`)
+    await evaluate(`document.querySelector('button[aria-label="Refresh from disk"]').click()`)
+    await waitFor(`${mainText}.includes('${kinds.length} pre-existing item')`)
+  }
+
+  await openOverview()
+  await setDiscoveredKinds(['mcp', 'skill'])
+  await clickButton('Skills')
+  await waitFor(`${heading}?.textContent === 'Skills' && !${mainText}.includes('Local skill 1')`)
+  await clickButton('Git Repos (0)', 'main button')
+  await waitFor(`${mainText}.includes('No cloned repositories')`)
+  await openOverview()
+  await evaluate(`${banner}.click()`)
+  await waitFor(`${heading}?.textContent === 'Skills' && ${mainText}.includes('Local skill 1')`)
+  await openOverview()
+  await clickButton('Skills')
+  await waitFor(`${heading}?.textContent === 'Skills' && !${mainText}.includes('Local skill 1')`)
+
+  await openOverview()
+  await setDiscoveredKinds(['plugin'])
+  await evaluate(`${banner}.click()`)
+  await waitFor(`${heading}?.textContent === 'Plugins' && ${mainText}.includes('Local plugin 0')`)
+
+  const inlineSections = [
+    ['mcp', 'MCP Servers', 4],
+    ['agent', 'Agents', 5],
+    ['instruction', 'Global Instructions', 6]
+  ]
+  for (const [kind, page, count] of inlineSections) {
+    await openOverview()
+    await setDiscoveredKinds(Array(count).fill(kind))
+    await evaluate(`${banner}.click()`)
+    await waitFor(`${heading}?.textContent === '${page}' && ${mainText}.includes('Found in Harnesses (${count})')`)
+    const position = await evaluate(`(() => {
+      const main = document.querySelector('main')
+      const found = [...main.querySelectorAll('h2')].find(el => el.textContent === 'Found in Harnesses (${count})')
+      const viewport = main.getBoundingClientRect()
+      const section = found.getBoundingClientRect()
+      return { scrollTop: main.scrollTop, top: section.top - viewport.top, bottom: viewport.bottom - section.bottom }
+    })()`)
+    assert.ok(
+      position.scrollTop > 0 && position.top >= 0 && position.bottom >= 0,
+      `${page} did not scroll to the Discovered section: ${JSON.stringify(position)}`
+    )
+  }
+}
+
 async function testLayout() {
   const win = new BrowserWindow({
     show: false,
@@ -103,6 +164,8 @@ async function testLayout() {
       assert.deepEqual(result, { overflow: 0, leftGap: 0, rightGap: 0 })
     }
   }
+  win.setContentSize(980, 340)
+  await testDiscoveredNavigation(evaluate, waitFor)
 }
 
 app.whenReady().then(testLayout).then(() => app.exit(0), error => {
