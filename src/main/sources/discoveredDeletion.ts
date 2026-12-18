@@ -12,6 +12,7 @@ const pluginManifests: Partial<Record<NonNullable<HarnessStatus['pluginFormat']>
   codex: '.codex-plugin/plugin.json',
   antigravity: '.antigravity-plugin/plugin.json',
   'gemini-cli': 'gemini-extension.json',
+  cursor: '.cursor-plugin/plugin.json',
   generic: 'plugin.json'
 }
 

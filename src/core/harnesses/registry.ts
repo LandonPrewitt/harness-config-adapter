@@ -104,18 +104,19 @@ export const BUILT_IN_HARNESSES: BuiltInHarnessSpec[] = [
     usesNativeAgentsDir: true,
     mcpFormat: 'opencode-mcp-json',
     pluginFormat: 'opencode',
-    resolvePaths: (home) => ({
-      detectDirs: [path.join(home, '.config', 'opencode')],
-      skillsPath: path.join(home, '.config', 'opencode', 'skills'),
-      instructionsPath: path.join(home, '.config', 'opencode', 'AGENTS.md'),
-      agentsPath: path.join(home, '.config', 'opencode', 'agents'),
-      pluginsPath: path.join(home, '.config', 'opencode', 'plugins'),
-      mcpConfigPath: path.join(home, '.config', 'opencode', 'opencode.json'),
-      mcpConfigCandidates: [
-        path.join(home, '.config', 'opencode', 'opencode.jsonc'),
-        path.join(home, '.config', 'opencode', 'opencode.json')
-      ]
-    })
+    resolvePaths: (home) => {
+      const xdgConfigHome = process.env.XDG_CONFIG_HOME ?? ''
+      const directory = path.join(path.isAbsolute(xdgConfigHome) ? xdgConfigHome : path.join(home, '.config'), 'opencode')
+      return {
+        detectDirs: [directory],
+        skillsPath: path.join(directory, 'skills'),
+        instructionsPath: path.join(directory, 'AGENTS.md'),
+        agentsPath: path.join(directory, 'agents'),
+        pluginsPath: path.join(directory, 'plugins'),
+        mcpConfigPath: path.join(directory, 'opencode.json'),
+        mcpConfigCandidates: [path.join(directory, 'opencode.jsonc'), path.join(directory, 'opencode.json')]
+      }
+    }
   },
   {
     id: 'pi',
@@ -196,7 +197,7 @@ export const BUILT_IN_HARNESSES: BuiltInHarnessSpec[] = [
     category: 'ide',
     usesNativeAgentsDir: true,
     mcpFormat: 'mcpServers-json',
-    pluginFormat: 'generic',
+    pluginFormat: 'cursor',
     resolvePaths: (home) => ({
       detectDirs: [path.join(home, '.cursor')],
       skillsPath: path.join(home, '.cursor', 'skills'),

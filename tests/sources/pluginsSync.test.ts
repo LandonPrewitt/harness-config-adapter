@@ -3,6 +3,7 @@ import { promisify } from 'node:util'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { parse as parseJsonc } from 'jsonc-parser'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   BUILT_IN_HARNESSES,
@@ -11,6 +12,7 @@ import {
   runResolveConflict,
   runScan
 } from '../../src/core'
+import { digest } from '../../src/core/state/store'
 import { discoverExternalAssets } from '../../src/main/sources/discoveredAssets'
 import { ensureCentralRoot } from '../../src/main/sources/localAssets'
 import {
@@ -202,12 +204,14 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
     const opencodeItem = pluginItems.find((i) => i.harnessId === 'test-opencode')
     expect(opencodeItem?.action).toBe('skip')
     expect(opencodeItem?.reason).toBe(
-      'OpenCode uses JS/TS code plugins; declarative bundles cannot be adapted automatically.'
+      'No supported OpenCode V2 server plugin entrypoint was found.'
     )
 
     const apply1 = await runApplySync(settings, plan1.planId)
     expect(apply1.errors).toEqual([])
-    expect(apply1.applied).toBe(3)
+    expect(apply1.applied).toBe(4)
+    const opencodeSkill = path.join(tmp, 'opencode', 'skills', 'review-skill')
+    expect(await fs.readFile(path.join(opencodeSkill, 'SKILL.md'), 'utf8')).toContain('Reviews code')
 
     // Verify Antigravity adapted output
     const agyRoot = path.join(agyPlugins, 'super-helper')
@@ -305,11 +309,127 @@ describe('central plugins discovery, adaptation, sync, and disable removal', () 
 
     const applyDisable = await runApplySync(settings, planDisable.planId)
     expect(applyDisable.errors).toEqual([])
-    expect(applyDisable.applied).toBe(3)
+    expect(applyDisable.applied).toBe(4)
 
-    for (const target of [agyRoot, claudeRoot, geminiRoot]) {
+    for (const target of [agyRoot, claudeRoot, geminiRoot, opencodeSkill]) {
       const exists = await fs.lstat(target).then(() => true, () => false)
       expect(exists).toBe(false)
     }
+  })
+
+  it('links native OpenCode sources and removes only an owned legacy npm entry on reviewed sync', async () => {
+    const tmp = await makeTempDir()
+    const centralRoot = path.join(tmp, 'central')
+    const repo = path.join(tmp, 'repo')
+    async function write(relative: string, value: string) {
+      const file = path.join(repo, relative)
+      await fs.mkdir(path.dirname(file), { recursive: true })
+      await fs.writeFile(file, value)
+    }
+    for (const [directory, name] of [['owned', 'tool-installer'], ['manual', 'manual-installer']]) {
+      await write(`${directory}/.claude-plugin/plugin.json`, '{"name":"claude-tool"}')
+      await write(`${directory}/.codex-plugin/plugin.json`, '{"name":"codex-tool"}')
+      await write(`${directory}/package.json`, JSON.stringify({
+        name, main: './index.js', bin: './index.js', keywords: ['opencode'], dependencies: { '@opencode/plugin': '*' }
+      }))
+      await write(`${directory}/index.js`, '// export default Plugin.define({ id: "fake", setup() {} })\nexport const install = true')
+      await write(`${directory}/src/plugins/opencode/plugin.js`, 'export default async function legacy() { return {} }')
+    }
+    await write('generic-code/package.json', '{"name":"generic-code","main":"index.js","keywords":["opencode"]}')
+    await write('generic-code/index.js', 'export default function install() {}')
+    await write('stub/package.json', '{"name":"stub","exports":{".":"./index.js"}}')
+    await write('stub/index.js', 'import { Plugin } from "@opencode/plugin"; const other = Plugin.define({ id: "stub", setup() {} }); export default other.setup')
+    await write('loose-code/index.js', 'export default function run() {}')
+    await write('standalone/index.ts', `import { Plugin } from '@opencode/plugin/effect';
+      import { Effect } from 'effect';
+      export default Plugin.define({ id: 'standalone', effect: () => Effect.void })`)
+    const pkg = '{"name":"not-a-registry-install","type":"module","exports":{"./server":"./src/server.js"}}'
+    await write('native/package.json', pkg)
+    await write('native/src/server.js', `import { Plugin as Server } from '@opencode/plugin';
+      import { initialize } from './helper.js';
+      export default Server.define({ id: 'native', async setup() { initialize() } })`)
+    await write('native/src/helper.js', 'export function initialize() {}')
+    await runGit(['init', '-b', 'main'], repo)
+    await runGit(['config', 'user.email', 'test@example.com'], repo)
+    await runGit(['config', 'user.name', 'Test User'], repo)
+    await runGit(['add', '.'], repo)
+    await runGit(['commit', '-m', 'Initial plugin fixtures'], repo)
+
+    const cloned = await clonePluginRepo(centralRoot, repo, 'fixture')
+    expect(cloned.plugins.map(({ pluginName, format, hasCodePlugin }) => [pluginName, format, hasCodePlugin])).toEqual([
+      ['manual', 'claude-code', false], ['native', 'opencode', true],
+      ['owned', 'claude-code', false], ['standalone', 'opencode', true]
+    ])
+    for (const plugin of cloned.plugins) {
+      await setRepoPluginEnabled(centralRoot, cloned.slug, plugin.relativePath, plugin.pluginName, true)
+    }
+
+    const opencode = path.join(tmp, 'opencode')
+    const config = path.join(opencode, 'opencode.jsonc')
+    const pluginsPath = path.join(opencode, 'plugins')
+    await fs.mkdir(opencode)
+    await fs.writeFile(config, `{
+      // model comment
+      "model": "custom/model",
+      "plugin": ["legacy-user-plugin", "tool-installer", /* keep note */ "manual-installer", ["configured", {}]],
+      "plugins": ["tool-installer", {"package":"modern-user-plugin","options":{"on":true}}],
+    }\n`)
+    const legacyId = digest(['test-opencode', 'plugin', 'owned', config])
+    const stateFile = path.join(centralRoot, '.adapter-state.json')
+    await fs.writeFile(stateFile, JSON.stringify({ version: 1, entries: { [legacyId]: { managed: 'opencode-pkg:tool-installer' } } }))
+    const settings: AppSettings = {
+      centralRoot, isCustomCentralRoot: true, onboardingCompleted: true,
+      enabledHarnesses: Object.fromEntries(BUILT_IN_HARNESSES.map(h => [h.id, false])),
+      customHarnesses: [
+        { id: 'test-opencode', name: 'Test OpenCode', skillsPath: path.join(opencode, 'skills'),
+          pluginsPath, pluginFormat: 'opencode', mcpConfigPath: config, mcpFormat: 'opencode-mcp-json' },
+        { id: 'test-cursor', name: 'Test Cursor', skillsPath: path.join(tmp, 'cursor', 'skills'),
+          pluginsPath: path.join(tmp, 'cursor', 'plugins'), pluginFormat: 'cursor' }
+      ]
+    }
+    const plan = await runPlanSync(settings)
+    expect(plan.items.filter(i => i.kind === 'plugin' && i.harnessId === 'test-opencode')
+      .map(i => [i.assetId, i.action]).sort()).toEqual([
+      ['manual', 'skip'], ['native', 'create'], ['owned', 'remove'], ['standalone', 'create']
+    ])
+    expect(plan.items.filter(i => i.kind === 'plugin' && i.harnessId === 'test-cursor').map(i => i.action)).toEqual([
+      'skip', 'skip', 'skip', 'skip'
+    ])
+    expect(parseJsonc(await fs.readFile(config, 'utf8')).plugin).toContain('tool-installer')
+    expect((await runApplySync(settings, plan.planId)).errors).toEqual([])
+
+    const raw = await fs.readFile(config, 'utf8')
+    expect(raw).toContain('// model comment')
+    expect(raw).toContain('/* keep note */')
+    expect(parseJsonc(raw)).toEqual({ model: 'custom/model',
+      plugin: ['legacy-user-plugin', 'manual-installer', ['configured', {}]],
+      plugins: ['tool-installer', { package: 'modern-user-plugin', options: { on: true } }]
+    })
+    expect(JSON.parse(await fs.readFile(stateFile, 'utf8')).entries[legacyId]).toBeUndefined()
+    expect((await fs.readdir(pluginsPath)).sort()).toEqual(['native', 'standalone'])
+    expect((await fs.lstat(path.join(pluginsPath, 'native'))).isSymbolicLink()).toBe(true)
+    expect(await fs.realpath(path.join(pluginsPath, 'native'))).toBe(await fs.realpath(path.join(cloned.repoPath, 'native')))
+    expect(await fs.readFile(path.join(pluginsPath, 'native', 'package.json'), 'utf8')).toBe(pkg)
+    expect(await fs.readFile(path.join(pluginsPath, 'native', 'src', 'helper.js'), 'utf8')).toContain('initialize')
+    expect((await runPlanSync(settings)).items.find(i => i.assetId === 'native' && i.harnessId === 'test-opencode')?.action).toBe('unchanged')
+
+    await setCentralPluginEnabled(centralRoot, 'native', false)
+    const disable = await runPlanSync(settings)
+    expect(disable.items.find(i => i.assetId === 'native' && i.harnessId === 'test-opencode')?.action).toBe('remove')
+    expect((await runApplySync(settings, disable.planId)).errors).toEqual([])
+    expect(await fs.readdir(pluginsPath)).toEqual(['standalone'])
+    expect(await fs.readFile(config, 'utf8')).toBe(raw)
+
+    const ambiguous = '{"plugin":["tool-installer", "tool-installer"]}'
+    await fs.writeFile(config, ambiguous)
+    const state = JSON.parse(await fs.readFile(stateFile, 'utf8'))
+    state.entries[legacyId] = { managed: 'opencode-pkg:tool-installer' }
+    await fs.writeFile(stateFile, JSON.stringify(state))
+    const ambiguousPlan = await runPlanSync(settings)
+    expect(ambiguousPlan.items.find(i => i.id === legacyId)).toMatchObject({
+      action: 'skip', reason: 'Cannot determine which "tool-installer" entry the adapter added.'
+    })
+    expect((await runApplySync(settings, ambiguousPlan.planId)).errors).toEqual([])
+    expect(await fs.readFile(config, 'utf8')).toBe(ambiguous)
   })
 })

@@ -2,9 +2,11 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { applyEdits, modify, parse as parseJsonc } from 'jsonc-parser'
 import type { PluginFormatKind } from '../../shared/ipc'
-import { entry, fingerprint, move } from '../linking'
+import { declarativePluginManifests } from '../harnesses/pluginManifests'
+import { inspectOpenCodeSource } from '../harnesses/opencodePlugin'
+import { entry, fingerprint, inspectSkill, linkSkill, move, resolveSkill } from '../linking'
+import { digest } from '../state/store'
 
 export interface PluginInspection {
   action: 'create' | 'update' | 'unchanged' | 'conflict' | 'skip'
@@ -17,8 +19,26 @@ export interface PluginCommitResult {
   warning?: string
 }
 
-const CODE_EXTS = new Set(['.ts', '.js', '.mjs', '.cjs'])
-const CONFIG_FILE_PATTERN = /\.(?:config|test|spec)\.(?:ts|js|mjs|cjs)$/i
+export const unsupportedOpenCodePlugin = 'No supported OpenCode V2 server plugin entrypoint was found.'
+
+export async function inspectOpenCodePluginLink(source: string, target: string, managed: string | undefined, sourceFingerprint: string) {
+  const check = await inspectSkill(source, target, managed)
+  const reason = {
+    create: 'Link the native OpenCode plugin to its central source.',
+    update: 'Refresh the managed OpenCode plugin link.',
+    unchanged: 'Already linked to this OpenCode plugin.',
+    conflict: 'The harness has an unmanaged or locally modified plugin.'
+  }[check.action]
+  return { ...check, reason, fingerprint: digest([check.fingerprint, sourceFingerprint]) }
+}
+
+export async function commitOpenCodePluginLink(source: string, target: string, managed?: string,
+  resolution?: { backup: string; action: 'adopt' | 'backup-and-replace' }
+): Promise<PluginCommitResult> {
+  if (!await inspectOpenCodeSource(source)) throw new Error(unsupportedOpenCodePlugin)
+  if (resolution?.action === 'adopt') throw new Error('Use Backup & Replace or Keep Local for plugin conflicts.')
+  return resolution ? resolveSkill(source, target, resolution.backup, resolution.action) : linkSkill(source, target, managed)
+}
 
 async function isFile(p: string): Promise<boolean> {
   try {
@@ -75,142 +95,9 @@ async function copyDirFiltered(src: string, dest: string, skipDevDirs = false): 
   })
 }
 
-export async function getOpenCodePackageName(sourceDir: string): Promise<string | null> {
-  try {
-    const realSource = await fs.realpath(sourceDir)
-    const pkg = await readJsonObject(path.join(realSource, 'package.json'))
-    if (pkg && typeof pkg.name === 'string' && pkg.name.trim() && pkg.private !== true) {
-      return pkg.name.trim()
-    }
-  } catch {
-    // Ignore
-  }
-  return null
-}
-
-async function readOpenCodePluginsList(configPath: string): Promise<string[]> {
-  const raw = await fs.readFile(configPath, 'utf8').catch(() => '')
-  if (!raw.trim()) return []
-  const parsed = parseJsonc(raw) as Record<string, unknown> | null
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return []
-  const list = parsed.plugin
-  return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : []
-}
-
-async function writeOpenCodePluginsList(configPath: string, nextList: string[]): Promise<void> {
-  await fs.mkdir(path.dirname(configPath), { recursive: true })
-  const raw = await fs.readFile(configPath, 'utf8').catch(() => '{}\n')
-  const baseText = raw.trim() ? raw : '{}\n'
-  const edits = modify(baseText, ['plugin'], nextList.length > 0 ? nextList : undefined, {
-    formattingOptions: { tabSize: 2, insertSpaces: true }
-  })
-  const updated = applyEdits(baseText, edits)
-  await fs.writeFile(configPath, updated.endsWith('\n') ? updated : updated + '\n', 'utf8')
-}
-
-export async function inspectOpenCodeConfigPlugin(
-  pkgName: string,
-  configPath: string,
-  managed?: string
-): Promise<PluginInspection> {
-  const desiredFp = `opencode-pkg:${pkgName}`
-  const list = await readOpenCodePluginsList(configPath)
-  const present = list.includes(pkgName)
-  if (present) {
-    if (managed === desiredFp) {
-      return { action: 'unchanged', reason: `Registered "${pkgName}" in OpenCode config.`, fingerprint: desiredFp }
-    }
-    return { action: 'unchanged', reason: `"${pkgName}" is already registered in OpenCode config.`, fingerprint: desiredFp }
-  }
-  return {
-    action: 'create',
-    reason: `Register npm plugin "${pkgName}" in ${path.basename(configPath)}.`,
-    fingerprint: 'missing'
-  }
-}
-
-export async function commitOpenCodeConfigPlugin(
-  pkgName: string,
-  configPath: string
-): Promise<PluginCommitResult> {
-  const list = await readOpenCodePluginsList(configPath)
-  if (!list.includes(pkgName)) {
-    await writeOpenCodePluginsList(configPath, [...list, pkgName])
-  }
-  return { fingerprint: `opencode-pkg:${pkgName}` }
-}
-
-export async function inspectOpenCodeConfigPluginRemoval(
-  configPath: string,
-  managed: string
-): Promise<{ action: 'remove' | 'skip'; reason: string; fingerprint: string } | undefined> {
-  if (!managed.startsWith('opencode-pkg:')) return undefined
-  const pkgName = managed.slice('opencode-pkg:'.length)
-  const list = await readOpenCodePluginsList(configPath)
-  if (!list.includes(pkgName)) return undefined
-  return {
-    action: 'remove',
-    reason: `Plugin is disabled centrally — remove "${pkgName}" from ${path.basename(configPath)}.`,
-    fingerprint: managed
-  }
-}
-
-export async function removeOpenCodeConfigPlugin(configPath: string, managed: string): Promise<void> {
-  if (!managed.startsWith('opencode-pkg:')) return
-  const pkgName = managed.slice('opencode-pkg:'.length)
-  const list = await readOpenCodePluginsList(configPath)
-  const filtered = list.filter((p) => p !== pkgName)
-  if (filtered.length !== list.length) {
-    await writeOpenCodePluginsList(configPath, filtered)
-  }
-}
-
 async function writeDeterministicJson(filePath: string, data: Record<string, unknown>): Promise<void> {
   await fs.mkdir(path.dirname(filePath), { recursive: true })
   await fs.writeFile(filePath, JSON.stringify(data, null, 2) + '\n', 'utf8')
-}
-
-async function isCodePluginDir(realSource: string): Promise<boolean> {
-  if (await isFile(path.join(realSource, 'package.json'))) return true
-  const entries = await fs.readdir(realSource, { withFileTypes: true }).catch(() => [])
-  return entries.some(
-    (e) =>
-      e.isFile() &&
-      !e.name.startsWith('.') &&
-      CODE_EXTS.has(path.extname(e.name).toLowerCase()) &&
-      !CONFIG_FILE_PATTERN.test(e.name)
-  )
-}
-
-interface ExtractedMetadata {
-  name: string
-  description: string
-  version?: string
-  raw: Record<string, unknown> | null
-}
-
-async function extractMetadata(realSource: string, pluginId: string): Promise<ExtractedMetadata> {
-  const candidates = [
-    path.join(realSource, '.claude-plugin', 'plugin.json'),
-    path.join(realSource, '.antigravity-plugin', 'plugin.json'),
-    path.join(realSource, '.gemini-plugin', 'plugin.json'),
-    path.join(realSource, 'plugin.json'),
-    path.join(realSource, 'gemini-extension.json'),
-    path.join(realSource, 'package.json')
-  ]
-  for (const candidate of candidates) {
-    const data = await readJsonObject(candidate)
-    if (data) {
-      return {
-        name: (typeof data.name === 'string' && data.name.trim()) || pluginId,
-        description: (typeof data.description === 'string' && data.description.trim()) || '',
-        version:
-          typeof data.version === 'string' && data.version.trim() ? data.version.trim() : undefined,
-        raw: data
-      }
-    }
-  }
-  return { name: pluginId, description: '', raw: null }
 }
 
 async function extractMcpServers(realSource: string): Promise<Record<string, unknown> | null> {
@@ -275,61 +162,46 @@ export async function buildAdaptedPlugin(
   }
 
   if (targetFormat === 'opencode') {
-    const isCode = await isCodePluginDir(realSource)
-    if (!isCode) {
-      return {
-        skipped: 'OpenCode uses JS/TS code plugins; declarative bundles cannot be adapted automatically.'
-      }
-    }
-    // Copy only top-level JS/TS plugin files (npm packages are registered in opencode.json instead)
-    const entries = await fs.readdir(realSource, { withFileTypes: true }).catch(() => [])
-    const codeFiles = entries.filter(
-      (e) =>
-        e.isFile() &&
-        !e.name.startsWith('.') &&
-        CODE_EXTS.has(path.extname(e.name).toLowerCase()) &&
-        !CONFIG_FILE_PATTERN.test(e.name)
-    )
-    if (codeFiles.length === 0) {
-      await copyDirFiltered(realSource, outDir, true)
-      return {}
-    }
-    await fs.mkdir(outDir, { recursive: true })
-    for (const file of codeFiles) {
-      await fs.copyFile(path.join(realSource, file.name), path.join(outDir, file.name))
-    }
+    return { skipped: 'OpenCode plugin registration requires an OpenCode config path.' }
+  }
+
+  const manifests = await declarativePluginManifests(realSource)
+  const native = manifests.find(manifest => manifest.format === targetFormat ||
+    (targetFormat === 'generic' && manifest.relative === 'plugin.json'))
+  if (targetFormat === 'generic' || targetFormat === 'cursor' || (targetFormat === 'codex' && native)) {
+    if (!native) return { skipped: 'No native plugin manifest for this harness was found.' }
+    await copyDirFiltered(realSource, outDir, targetFormat === 'generic')
     return {}
   }
 
-  if (targetFormat === 'generic') {
-    await copyDirFiltered(realSource, outDir, true)
-    return {}
-  }
-
-  await fs.mkdir(outDir, { recursive: true })
-  const meta = await extractMetadata(realSource, pluginId)
   const mcpServers = await extractMcpServers(realSource)
   const hooksFile = await extractHooksFile(realSource)
+  const declaresPortableContent = mcpServers || hooksFile || await isDirectory(path.join(realSource, 'skills')) ||
+    (targetFormat !== 'antigravity' && await isDirectory(path.join(realSource, 'agents'))) ||
+    ((targetFormat === 'antigravity' || targetFormat === 'gemini-cli') &&
+      (await extractRulesText(realSource) !== null ||
+        (targetFormat === 'antigravity' && await isDirectory(path.join(realSource, 'rules')))))
+  if (!native && (!manifests.length || !declaresPortableContent)) {
+    return { skipped: 'No native manifest or supported declarative plugin content for this harness was found.' }
+  }
+  await fs.mkdir(outDir, { recursive: true })
+  const manifest = (native ?? manifests[0])?.manifest
+  const meta = {
+    name: (typeof manifest?.name === 'string' && manifest.name.trim()) || pluginId,
+    description: (typeof manifest?.description === 'string' && manifest.description.trim()) || '',
+    version: typeof manifest?.version === 'string' ? manifest.version.trim() : undefined
+  }
 
   if (targetFormat === 'codex') {
-    // Prefer native .codex-plugin/ if the repo already ships one
-    if (await isDirectory(path.join(realSource, '.codex-plugin'))) {
-      await copyDirFiltered(path.join(realSource, '.codex-plugin'), path.join(outDir, '.codex-plugin'))
-    } else {
-      const manifest: Record<string, unknown> = {
-        name: meta.name,
-        description: meta.description
-      }
-      if (meta.version) manifest.version = meta.version
-      await writeDeterministicJson(path.join(outDir, '.codex-plugin', 'plugin.json'), manifest)
-      if (mcpServers) {
-        await writeDeterministicJson(path.join(outDir, '.codex-plugin', 'mcp.json'), { mcpServers })
-      }
-      if (hooksFile) {
-        const hooksContent = await fs.readFile(hooksFile, 'utf8')
-        await fs.mkdir(path.join(outDir, '.codex-plugin'), { recursive: true })
-        await fs.writeFile(path.join(outDir, '.codex-plugin', 'hooks.json'), hooksContent, 'utf8')
-      }
+    const manifest: Record<string, unknown> = { name: meta.name, description: meta.description }
+    if (meta.version) manifest.version = meta.version
+    await writeDeterministicJson(path.join(outDir, '.codex-plugin', 'plugin.json'), manifest)
+    if (mcpServers) {
+      await writeDeterministicJson(path.join(outDir, '.codex-plugin', 'mcp.json'), { mcpServers })
+    }
+    if (hooksFile) {
+      const hooksContent = await fs.readFile(hooksFile, 'utf8')
+      await fs.writeFile(path.join(outDir, '.codex-plugin', 'hooks.json'), hooksContent, 'utf8')
     }
     if (await isDirectory(path.join(realSource, 'skills'))) {
       await copyDirFiltered(path.join(realSource, 'skills'), path.join(outDir, 'skills'))

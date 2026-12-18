@@ -4,17 +4,14 @@ import type {
   AppSettings, ConflictResolutionAction, ScanOptions, ScanResult, SyncApplyResult, SyncPlanPreview
 } from '../../shared/ipc'
 import { linkSkill, resolveSkill } from '../linking'
+import { inspectOpenCodeSource } from '../harnesses/opencodePlugin'
 import { removeDisabled, removeManagedEntry } from '../linking/disabled'
 import { digest } from '../state/store'
 import { inspect, type Work } from './inspect'
 import { commitBlock } from './instructions'
 import { commitMcp } from './mcp'
-import {
-  commitOpenCodeConfigPlugin,
-  commitPlugin,
-  getOpenCodePackageName,
-  removeOpenCodeConfigPlugin
-} from './plugins'
+import { removeLegacyOpenCodeRegistration } from './opencodeConfig'
+import { commitOpenCodePluginLink, commitPlugin } from './plugins'
 
 // The desktop app has one active preview. Never accept a path or plan body from IPC.
 let preview: { id: string; settings: string; signatures: Map<string, string> } | undefined
@@ -82,17 +79,21 @@ async function commit(root: string, row: Work, managed?: string,
   }
   if (item.kind === 'plugin') {
     if (item.action === 'remove' && managed) {
-      if (managed.startsWith('opencode-pkg:')) {
-        await removeOpenCodeConfigPlugin(item.targetPath, managed)
+      if (harness.pluginFormat === 'opencode' && item.targetPath === harness.mcpConfigPath &&
+          managed.startsWith('opencode-pkg:')) {
+        await removeLegacyOpenCodeRegistration(item.targetPath, managed)
+        return { fingerprint: 'missing' }
+      }
+      if (harness.pluginFormat === 'opencode' && item.sourcePath) {
+        if (await inspectOpenCodeSource(item.sourcePath)) throw new Error('Plugin source changed. Preview again.')
+        await removeManagedEntry(item.targetPath, managed, true)
         return { fingerprint: 'missing' }
       }
       await removeDisabled(root, item.assetId, item.targetPath, managed, 'plugins', true)
       return { fingerprint: 'missing' }
     }
-    if (harness.pluginFormat === 'opencode' && harness.mcpConfigPath && item.targetPath === harness.mcpConfigPath) {
-      const pkgName = await getOpenCodePackageName(item.sourcePath!)
-      if (!pkgName) throw new Error('OpenCode plugin package.json is missing a valid package name.')
-      return commitOpenCodeConfigPlugin(pkgName, item.targetPath)
+    if (harness.pluginFormat === 'opencode') {
+      return commitOpenCodePluginLink(item.sourcePath!, item.targetPath, managed, resolution)
     }
     return commitPlugin(
       item.sourcePath!,

@@ -8,17 +8,15 @@ import { listRepositories } from '../../main/sources/gitSources'
 import { listCentralPlugins, listPluginRepos } from '../../main/sources/pluginsStore'
 import { detectHarnesses } from '../harnesses/detect'
 import { toNative } from '../harnesses/mcp'
+import { inspectOpenCodeSource } from '../harnesses/opencodePlugin'
+import { parseSemver } from '../harnesses/versions'
 import { inspectSkill } from '../linking'
 import { disabledIds, inspectRemoval } from '../linking/disabled'
 import { compileInstructions, inspectBlock, type BlockEdit } from './instructions'
 import { digest, openState } from '../state/store'
 import { current, readConfig, readRegistry } from './mcp'
-import {
-  getOpenCodePackageName,
-  inspectOpenCodeConfigPlugin,
-  inspectOpenCodeConfigPluginRemoval,
-  inspectPlugin
-} from './plugins'
+import { inspectLegacyOpenCodeRegistration } from './opencodeConfig'
+import { inspectOpenCodePluginLink, inspectPlugin, unsupportedOpenCodePlugin } from './plugins'
 
 export interface Work {
   item: SyncPlanItem
@@ -203,6 +201,33 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
       const targetDir = await fs.realpath(h.skillsPath).catch(() => path.resolve(h.skillsPath))
       const isCentralSkills = !path.relative(centralSkills, targetDir)
 
+      async function planBundledSkills(pluginPath: string): Promise<Array<[string, Work]>> {
+        if (isCentralSkills) return []
+        const bundled = (bundledSkillsByPlugin.get(pluginPath) ?? [])
+          .filter(skill => !centralSkillNameSet.has(skill.id.toLowerCase()))
+        return Promise.all(bundled.map(async (skill) => {
+          const target = path.join(h.skillsPath, skill.id)
+          const row = prepare('skill', skill.id, target, skill.skillPath)
+          try {
+            const result = await inspectSkill(skill.skillPath, target, row.managed, Boolean(h.copySkills), sourceFingerprintCache)
+            return row.record(result.action, result.reason, result.fingerprint)
+          } catch {
+            return row.record('skip', 'Cannot safely inspect bundled plugin skill.')
+          }
+        }))
+      }
+
+      async function planLegacyOpenCodeRemoval(id: string, reason: string): Promise<[string, Work] | undefined> {
+        if (h.pluginFormat !== 'opencode' || !h.mcpConfigPath) return undefined
+        const row = prepare('plugin', id, h.mcpConfigPath)
+        try {
+          const change = await inspectLegacyOpenCodeRegistration(h.mcpConfigPath, row.managed)
+          if (change) return row.record('remove', `${reason} Remove the adapter’s old "${change.packageName}" registration.`, change.fingerprint)
+        } catch (error) {
+          return row.record('skip', error instanceof Error ? error.message : 'Cannot safely inspect the legacy OpenCode registration.')
+        }
+      }
+
       const planDisabledPluginBundledSkillRemovals = async (
         disabledPluginName: string
       ): Promise<Array<[string, Work]>> => {
@@ -360,49 +385,35 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
             const [activePluginGroups, disabledPluginGroups] = await Promise.all([
               Promise.all(
                 plugins.map(async (plugin): Promise<Array<[string, Work]>> => {
-                  if (h.pluginFormat === 'opencode' && h.mcpConfigPath) {
-                    const pkgName = await getOpenCodePackageName(plugin.pluginPath)
-                    if (pkgName) {
-                      const row = prepare('plugin', plugin.id, h.mcpConfigPath, plugin.pluginPath)
-                      const pluginRecordPromise = inspectOpenCodeConfigPlugin(pkgName, h.mcpConfigPath, row.managed)
-                        .then((result) => row.record(result.action, result.reason, result.fingerprint))
-                        .catch(() => row.record('skip', 'Cannot safely inspect OpenCode plugin registration.'))
-
-                      // OpenCode's npm plugin loader does not auto-load bundled skills/ as slash-command skills,
-                      // so link/copy the plugin's bundled skills directly into OpenCode's skills directory.
-                      const bundled = isCentralSkills
-                        ? []
-                        : (bundledSkillsByPlugin.get(plugin.pluginPath) ?? []).filter(
-                            (bSkill) => !centralSkillNameSet.has(bSkill.id.toLowerCase())
-                          )
-                      const bundledRecordsPromise = Promise.all(
-                        bundled.map(async (bSkill): Promise<[string, Work]> => {
-                          const skillTarget = path.join(h.skillsPath, bSkill.id)
-                          const skillRow = prepare('skill', bSkill.id, skillTarget, bSkill.skillPath)
-                          try {
-                            const res = await inspectSkill(
-                              bSkill.skillPath,
-                              skillTarget,
-                              skillRow.managed,
-                              Boolean(h.copySkills),
-                              sourceFingerprintCache
-                            )
-                            return skillRow.record(res.action, res.reason, res.fingerprint)
-                          } catch {
-                            return skillRow.record('skip', 'Cannot safely inspect bundled plugin skill.')
-                          }
-                        })
-                      )
-                      const [pluginRecord, bundledRecords] = await Promise.all([
-                        pluginRecordPromise,
-                        bundledRecordsPromise
-                      ])
-                      return [pluginRecord, ...bundledRecords]
-                    }
-                  }
-
                   const target = path.join(h.pluginsPath!, plugin.id)
                   const row = prepare('plugin', plugin.id, target, plugin.pluginPath)
+                  if (h.pluginFormat === 'opencode') {
+                    const bundled = await planBundledSkills(plugin.pluginPath)
+                    const version = parseSemver(h.versionInfo?.installedVersion ?? '')
+                    if (version && version.major !== 2) {
+                      return [row.record('skip', 'Automatic plugin linking requires OpenCode V2.'), ...bundled]
+                    }
+                    try {
+                      const source = await inspectOpenCodeSource(plugin.pluginPath)
+                      const legacy = await planLegacyOpenCodeRemoval(plugin.id, source
+                        ? 'Sync again after removing the old registration to link the native plugin.'
+                        : unsupportedOpenCodePlugin)
+                      if (legacy) return [legacy, ...bundled]
+                      if (!source) {
+                        const oldCopy = !isCentralPlugins && row.managed
+                          ? await inspectRemoval(target, row.managed, true) : undefined
+                        if (oldCopy?.action === 'remove') {
+                          return [row.record('remove', `${unsupportedOpenCodePlugin} Remove the adapter’s old plugin files.`, oldCopy.fingerprint), ...bundled]
+                        }
+                        return [row.record('skip', unsupportedOpenCodePlugin), ...bundled]
+                      }
+                      if (isCentralPlugins) return [row.record('unchanged', 'Already in the central plugins directory.'), ...bundled]
+                      const link = await inspectOpenCodePluginLink(plugin.pluginPath, target, row.managed, source)
+                      return [row.record(link.action, link.reason, link.fingerprint), ...bundled]
+                    } catch {
+                      return [row.record('skip', 'Cannot safely inspect the OpenCode plugin or its target.'), ...bundled]
+                    }
+                  }
                   if (isCentralPlugins) {
                     return [row.record('unchanged', 'Already in the central plugins directory.')]
                   }
@@ -420,28 +431,18 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
                   }
                 })
               ),
-              isCentralPlugins
+              isCentralPlugins && h.pluginFormat !== 'opencode'
                 ? Promise.resolve<Array<Array<[string, Work]>>>([])
                 : Promise.all(
                     disabledPluginList.map(async (name): Promise<Array<[string, Work]>> => {
-                      if (h.pluginFormat === 'opencode' && h.mcpConfigPath) {
-                        const cfgRow = prepare('plugin', name, h.mcpConfigPath)
-                        if (cfgRow.managed?.startsWith('opencode-pkg:')) {
-                          const [cfgRecord, bundledRemovals] = await Promise.all([
-                            inspectOpenCodeConfigPluginRemoval(h.mcpConfigPath, cfgRow.managed)
-                              .then((removal) =>
-                                removal ? cfgRow.record(removal.action, removal.reason, removal.fingerprint) : null
-                              )
-                              .catch(() => cfgRow.record('skip', 'Cannot verify OpenCode plugin registration.')),
-                            planDisabledPluginBundledSkillRemovals(name)
-                          ])
-                          return cfgRecord ? [cfgRecord, ...bundledRemovals] : bundledRemovals
-                        }
-                      }
+                      const records = h.pluginFormat === 'opencode' ? await planDisabledPluginBundledSkillRemovals(name) : []
+                      const legacy = await planLegacyOpenCodeRemoval(name, 'Plugin is disabled centrally.')
+                      if (legacy) records.push(legacy)
+                      if (isCentralPlugins) return records
 
                       const target = path.join(h.pluginsPath!, name)
                       const row = prepare('plugin', name, target)
-                      if (!row.managed) return []
+                      if (!row.managed) return records
                       try {
                         const removal = await inspectRemoval(target, row.managed, true)
                         if (removal) {
@@ -449,12 +450,12 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
                             removal.action === 'remove'
                               ? 'Plugin is disabled centrally.'
                               : 'Keeping an unmanaged or locally modified plugin.'
-                          return [row.record(removal.action, reason, removal.fingerprint)]
+                          records.push(row.record(removal.action, reason, removal.fingerprint))
                         }
-                        return []
                       } catch {
-                        return [row.record('skip', 'Cannot verify ownership of disabled plugin.')]
+                        records.push(row.record('skip', 'Cannot verify ownership of disabled plugin.'))
                       }
+                      return records
                     })
                   )
             ])
@@ -465,29 +466,7 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
             // Harnesses without a native plugin loader still receive any bundled skills from enabled plugins.
             const [bundledGroups, disabledGroups] = await Promise.all([
               Promise.all(
-                plugins.map(async (plugin): Promise<Array<[string, Work]>> => {
-                  const bundled = (bundledSkillsByPlugin.get(plugin.pluginPath) ?? []).filter(
-                    (bSkill) => !centralSkillNameSet.has(bSkill.id.toLowerCase())
-                  )
-                  return Promise.all(
-                    bundled.map(async (bSkill): Promise<[string, Work]> => {
-                      const skillTarget = path.join(h.skillsPath, bSkill.id)
-                      const skillRow = prepare('skill', bSkill.id, skillTarget, bSkill.skillPath)
-                      try {
-                        const res = await inspectSkill(
-                          bSkill.skillPath,
-                          skillTarget,
-                          skillRow.managed,
-                          Boolean(h.copySkills),
-                          sourceFingerprintCache
-                        )
-                        return skillRow.record(res.action, res.reason, res.fingerprint)
-                      } catch {
-                        return skillRow.record('skip', 'Cannot safely inspect bundled plugin skill.')
-                      }
-                    })
-                  )
-                })
+                plugins.map(plugin => planBundledSkills(plugin.pluginPath))
               ),
               Promise.all(disabledPluginList.map((name) => planDisabledPluginBundledSkillRemovals(name)))
             ])

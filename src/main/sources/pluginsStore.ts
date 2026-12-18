@@ -2,6 +2,8 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { inspectOpenCodeSource } from '../../core/harnesses/opencodePlugin'
+import { declarativePluginManifests } from '../../core/harnesses/pluginManifests'
 import { safeSyncConfigManifest } from './configManifest'
 import { deriveRepoSlug, parseSkillFrontmatter, type RepoUpdateCheckResult } from './gitSources'
 import { checkShallowRepoUpdates, gitEnv, pullShallowRepo } from './gitUpdate'
@@ -9,7 +11,7 @@ import { ensureCentralRoot } from './localAssets'
 
 const execFileAsync = promisify(execFile)
 
-export type PluginFormat = 'claude-code' | 'antigravity' | 'gemini-cli' | 'codex' | 'opencode' | 'generic'
+export type PluginFormat = 'claude-code' | 'antigravity' | 'gemini-cli' | 'codex' | 'opencode' | 'cursor' | 'generic'
 
 export interface PluginBundledItem {
   name: string
@@ -116,14 +118,6 @@ async function isFile(p: string): Promise<boolean> {
   }
 }
 
-async function isDirectory(p: string): Promise<boolean> {
-  try {
-    return (await fs.stat(p)).isDirectory()
-  } catch {
-    return false
-  }
-}
-
 async function readJsonFile(p: string): Promise<Record<string, unknown> | null> {
   try {
     const raw = await fs.readFile(p, 'utf8')
@@ -181,71 +175,6 @@ async function updatePluginRepoUnlinkIntent(
   if (unlinked) data.plugins[pluginName] = new Date().toISOString()
   else delete data.plugins[pluginName]
   await fs.writeFile(filePath, JSON.stringify(data, null, 2) + '\n', 'utf8')
-}
-
-async function hasOpenCodePackageEntry(dirPath: string): Promise<boolean> {
-  const pkg = await readJsonFile(path.join(dirPath, 'package.json'))
-  if (!pkg) return false
-  if ('opencode' in pkg) return true
-  const keywords = Array.isArray(pkg.keywords) ? pkg.keywords : []
-  if (keywords.some((k) => typeof k === 'string' && k.toLowerCase().includes('opencode'))) {
-    return true
-  }
-  for (const depField of ['dependencies', 'devDependencies', 'peerDependencies']) {
-    const deps = pkg[depField]
-    if (deps && typeof deps === 'object' && !Array.isArray(deps)) {
-      if (Object.keys(deps).some((k) => k.toLowerCase().includes('opencode'))) {
-        return true
-      }
-    }
-  }
-  const main = typeof pkg.main === 'string' ? pkg.main : typeof pkg.module === 'string' ? pkg.module : ''
-  if (main && CODE_PLUGIN_EXTS.has(path.extname(main).toLowerCase())) {
-    return true
-  }
-  return false
-}
-
-async function hasRootCodeFiles(dirPath: string): Promise<boolean> {
-  const entries = await fs.readdir(dirPath, { withFileTypes: true }).catch(() => [])
-  return entries.some(
-    (entry) =>
-      entry.isFile() &&
-      !entry.name.startsWith('.') &&
-      CODE_PLUGIN_EXTS.has(path.extname(entry.name).toLowerCase()) &&
-      !CONFIG_FILE_PATTERN.test(entry.name)
-  )
-}
-
-async function detectExplicitManifest(dirPath: string): Promise<{
-  format: PluginFormat
-  manifestPath: string
-} | null> {
-  const claudeManifest = path.join(dirPath, '.claude-plugin', 'plugin.json')
-  if (await isFile(claudeManifest)) {
-    return { format: 'claude-code', manifestPath: claudeManifest }
-  }
-  const agyManifest = path.join(dirPath, '.antigravity-plugin', 'plugin.json')
-  if (await isFile(agyManifest)) {
-    return { format: 'antigravity', manifestPath: agyManifest }
-  }
-  const geminiPluginManifest = path.join(dirPath, '.gemini-plugin', 'plugin.json')
-  if (await isFile(geminiPluginManifest)) {
-    return { format: 'gemini-cli', manifestPath: geminiPluginManifest }
-  }
-  const geminiExtManifest = path.join(dirPath, 'gemini-extension.json')
-  if (await isFile(geminiExtManifest)) {
-    return { format: 'gemini-cli', manifestPath: geminiExtManifest }
-  }
-  const rootPluginManifest = path.join(dirPath, 'plugin.json')
-  if (await isFile(rootPluginManifest)) {
-    const hasAgyHint =
-      (await isFile(path.join(dirPath, 'mcp_config.json'))) ||
-      (await isDirectory(path.join(dirPath, 'rules'))) ||
-      (await isFile(path.join(dirPath, 'hooks.json')))
-    return { format: hasAgyHint ? 'antigravity' : 'generic', manifestPath: rootPluginManifest }
-  }
-  return null
 }
 
 async function listSkillsInPlugin(dirPath: string): Promise<PluginBundledItem[]> {
@@ -393,7 +322,7 @@ async function listCodeModulesInPlugin(dirPath: string): Promise<PluginBundledIt
   if (pkg && typeof pkg.name === 'string' && pkg.name.trim()) {
     items.push({
       name: pkg.name.trim(),
-      detail: typeof pkg.version === 'string' ? `npm package v${pkg.version}` : 'npm package'
+      detail: typeof pkg.version === 'string' ? `package.json · v${pkg.version}` : 'package.json'
     })
   }
   const entries = await fs.readdir(dirPath, { withFileTypes: true }).catch(() => [])
@@ -404,7 +333,7 @@ async function listCodeModulesInPlugin(dirPath: string): Promise<PluginBundledIt
       CODE_PLUGIN_EXTS.has(path.extname(e.name).toLowerCase()) &&
       !CONFIG_FILE_PATTERN.test(e.name)
     ) {
-      items.push({ name: e.name, detail: 'Plugin script' })
+      items.push({ name: e.name, detail: 'Source file' })
     }
   }
   return items
@@ -415,25 +344,13 @@ export async function inspectPluginDirectory(
   fallbackName: string
 ): Promise<PluginContentsInfo> {
   const realDir = await fs.realpath(dirPath).catch(() => path.resolve(dirPath))
-  const explicit = await detectExplicitManifest(realDir)
-  let format: PluginFormat = explicit?.format ?? 'generic'
-  let manifestData: Record<string, unknown> | null = explicit
-    ? await readJsonFile(explicit.manifestPath)
-    : null
-
-  const hasPkgOpenCode = await hasOpenCodePackageEntry(realDir)
-  const hasCodeFiles = await hasRootCodeFiles(realDir)
-  const hasPkgJson = await isFile(path.join(realDir, 'package.json'))
-  const hasCodePlugin = hasPkgOpenCode || hasCodeFiles || (hasPkgJson && !explicit)
-
-  if (!explicit) {
-    if (hasPkgOpenCode || hasCodeFiles) {
-      format = 'opencode'
-      manifestData = await readJsonFile(path.join(realDir, 'package.json'))
-    } else if (hasPkgJson) {
-      manifestData = await readJsonFile(path.join(realDir, 'package.json'))
-    }
-  }
+  const [manifests, openCode] = await Promise.all([
+    declarativePluginManifests(realDir),
+    inspectOpenCodeSource(realDir).catch(() => undefined)
+  ])
+  const explicit = manifests[0]
+  const format: PluginFormat = explicit?.format ?? (openCode ? 'opencode' : 'generic')
+  const manifestData = explicit?.manifest ?? (openCode ? await readJsonFile(path.join(realDir, 'package.json')) : null)
 
   const [skills, agents, rules, hooks, mcps, codeModules] = await Promise.all([
     listSkillsInPlugin(realDir),
@@ -463,7 +380,7 @@ export async function inspectPluginDirectory(
     hasRules: rules.length > 0,
     hasHooks: hooks.length > 0,
     hasMcp: mcps.length > 0,
-    hasCodePlugin,
+    hasCodePlugin: Boolean(openCode),
     skillCount: skills.length,
     agentCount: agents.length,
     contents: {
@@ -518,35 +435,22 @@ export async function discoverPluginsInRepo(
     })
   }
 
-  async function walk(dir: string, depth: number): Promise<boolean> {
-    if (depth > 5) return false
+  async function walk(dir: string, depth: number): Promise<void> {
+    if (depth > 5) return
 
-    // 1. Check for explicit plugin manifests first
-    const explicit = await detectExplicitManifest(dir)
-    if (explicit) {
+    // Recognize a package at its root before walking into its implementation directories.
+    if ((await declarativePluginManifests(dir)).length || await inspectOpenCodeSource(dir).catch(() => undefined)) {
       await registerPlugin(dir)
-      return true
+      return
     }
 
-    // 2. Recurse into subdirectories to discover nested plugins (monorepo support)
+    // Recurse into subdirectories to discover nested plugins (monorepo support).
     const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => [])
-    let foundNested = false
     for (const entry of entries) {
       if (entry.isDirectory() && !entry.name.startsWith('.') && !SKIP_DIRS.has(entry.name)) {
-        const childFound = await walk(path.join(dir, entry.name), depth + 1)
-        if (childFound) foundNested = true
+        await walk(path.join(dir, entry.name), depth + 1)
       }
     }
-
-    if (foundNested) return true
-
-    // 3. If no nested plugins were found, check if this directory itself is an OpenCode JS/TS plugin
-    if ((await hasOpenCodePackageEntry(dir)) || (depth <= 1 && (await hasRootCodeFiles(dir)))) {
-      await registerPlugin(dir)
-      return true
-    }
-
-    return false
   }
 
   await walk(repoPath, 0)
