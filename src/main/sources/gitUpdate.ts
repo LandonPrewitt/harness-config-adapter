@@ -15,14 +15,19 @@ export function gitEnv(
   return { ...env, PATH: [...existing, ...missing].join(':') }
 }
 
-export async function runGitCommand(args: string[], cwd?: string): Promise<string> {
-  const { stdout } = await execFileAsync('git', args, {
+export async function runGitCommand(args: string[], cwd?: string, input?: string): Promise<string> {
+  const command = execFileAsync('git', args, {
     cwd,
     env: gitEnv(),
     windowsHide: true,
     maxBuffer: 10 * 1024 * 1024
   })
-  return stdout.trim()
+  if (input !== undefined) {
+    // Git can exit before reading stdin. The command reports its own failure below.
+    command.child.stdin?.on('error', () => {}).end(input)
+  }
+  const { stdout } = await command
+  return stdout.endsWith('\0') ? stdout : stdout.trim()
 }
 
 async function fetchOriginBranch(repoPath: string): Promise<string> {

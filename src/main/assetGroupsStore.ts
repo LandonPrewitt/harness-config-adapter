@@ -3,7 +3,7 @@ import path from 'node:path'
 import type { AppSettings, AssetGroup } from '../shared/ipc'
 
 type Groups = NonNullable<AppSettings['assetGroups']>
-const filename = 'asset-groups.json'
+export const ASSET_GROUPS_FILENAME = 'asset-groups.json'
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -47,7 +47,7 @@ function portableGroups(raw: unknown): Groups | undefined {
 }
 
 export async function readAssetGroups(root: string): Promise<Groups | undefined> {
-  const file = path.join(root, filename)
+  const file = path.join(root, ASSET_GROUPS_FILENAME)
   try {
     if (!(await fs.lstat(file)).isFile()) return
     const data = JSON.parse(await fs.readFile(file, 'utf8'))
@@ -57,14 +57,19 @@ export async function readAssetGroups(root: string): Promise<Groups | undefined>
   }
 }
 
-export async function writeAssetGroups(settings: AppSettings): Promise<void> {
+export function serializeAssetGroups(settings: AppSettings): string | undefined {
   const assetGroups = portableGroups(settings.assetGroups)
-  if (!assetGroups) return
+  if (assetGroups) return JSON.stringify({ version: 1, assetGroups }, null, 2) + '\n'
+}
+
+export async function writeAssetGroups(settings: AppSettings): Promise<void> {
+  const content = serializeAssetGroups(settings)
+  if (!content) return
   const root = settings.centralRoot
   await fs.mkdir(root, { recursive: true })
-  const file = path.join(root, filename)
+  const file = path.join(root, ASSET_GROUPS_FILENAME)
   const temporary = file + '.' + crypto.randomUUID()
-  await fs.writeFile(temporary, JSON.stringify({ version: 1, assetGroups }, null, 2) + '\n', { flag: 'wx' })
+  await fs.writeFile(temporary, content, { flag: 'wx' })
   try {
     await fs.rename(temporary, file)
   } finally {

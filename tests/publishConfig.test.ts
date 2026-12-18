@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { getConfigRepoStatus } from '../src/main/sources/configManifest'
 import { runGitCommand } from '../src/main/sources/gitUpdate'
-import { publishConfig } from '../src/main/sources/publishConfig'
+import { exportConfig, publishConfig } from '../src/main/sources/publishConfig'
 
 let tmp: string
 let root: string
@@ -16,7 +16,7 @@ const agents = {
   ],
   assignments: { 'review.md': 'b' }
 }
-const publish = () => publishConfig({
+const settings = () => ({
   centralRoot: root,
   assetGroups: { agents },
   isCustomCentralRoot: true,
@@ -24,6 +24,7 @@ const publish = () => publishConfig({
   enabledHarnesses: {},
   customHarnesses: []
 })
+const publish = () => publishConfig(settings())
 const git = (...args: string[]) => runGitCommand(args, root)
 const origin = (...args: string[]) => runGitCommand(args, remote)
 
@@ -59,6 +60,46 @@ it('publishes nested assignments and portable changes only, including deletions'
   expect(await publish()).toMatchObject({ ok: true })
   expect(await origin('rev-list', '--count', 'test-config')).toBe('2')
   expect(await origin('ls-tree', '-r', '--name-only', 'test-config')).not.toContain('review.md')
+})
+
+it('publishes literal filenames alongside an ignored enabled skill and retries staged groups', async () => {
+  const source = path.join(root, '.sources', 'dev')
+  await git('init', source)
+  await runGitCommand(['remote', 'add', 'origin', remote], source)
+  await fs.writeFile(path.join(source, 'SKILL.md'), '# Dev')
+  await fs.mkdir(path.join(root, 'skills'))
+  await fs.symlink(source, path.join(root, 'skills', 'dev'), 'junction')
+  const file = 'skills/local [x].md'
+  await fs.writeFile(path.join(root, file), 'local')
+  const manifest = await exportConfig(settings())
+  expect(manifest.skillRepos[0].enabledSkills[0].skillName).toBe('dev')
+  expect(await fs.readFile(path.join(root, '.gitignore'), 'utf8')).toContain('skills/dev/')
+  expect(await publish()).toMatchObject({ ok: true })
+  expect((await origin('ls-tree', '-r', '--name-only', 'test-config', 'skills')).split('\n')).toEqual([file])
+
+  await git('rm', 'asset-groups.json')
+  await git('commit', '-m', 'test: simulate repository before group export')
+  await exportConfig(settings())
+  await git('add', 'asset-groups.json')
+  await fs.unlink(path.join(root, file))
+  expect(await publish()).toMatchObject({ ok: true })
+  expect(JSON.parse(await origin('show', 'test-config:asset-groups.json')).assetGroups.agents).toEqual(agents)
+  expect(await origin('ls-tree', '-r', '--name-only', 'test-config', 'skills')).toBe('')
+})
+
+it('preserves manually staged, partially staged and mixed group edits', async () => {
+  const file = path.join(root, 'asset-groups.json')
+  const refusal = { ok: false, message: expect.stringContaining('unstage') }
+  await fs.writeFile(file, '{}')
+  await git('add', 'asset-groups.json')
+  expect(await publish()).toMatchObject(refusal)
+  await exportConfig(settings())
+  expect(await publish()).toMatchObject(refusal)
+  expect(await git('show', ':asset-groups.json')).toBe('{}')
+  await fs.writeFile(path.join(root, 'notes'), 'private')
+  await git('add', 'asset-groups.json', 'notes')
+  expect(await publish()).toMatchObject(refusal)
+  expect(await git('diff', '--cached', '--name-only')).toBe('asset-groups.json\nnotes')
 })
 
 it('keeps staged work intact and refuses detached HEAD or missing origin', async () => {

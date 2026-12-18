@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { AppSettings, CanonicalMcpEntry } from '../../shared/ipc'
-import { writeAssetGroups } from '../assetGroupsStore'
+import { ASSET_GROUPS_FILENAME, serializeAssetGroups, writeAssetGroups } from '../assetGroupsStore'
 import { MANIFEST_FILENAME, syncConfigManifest } from './configManifest'
 import { runGitCommand } from './gitUpdate'
 
@@ -12,10 +12,11 @@ export async function exportConfig(settings: AppSettings) {
 
 const categories = ['skills', 'agents', 'instructions', 'plugins']
 const portablePaths = [
-  '.gitignore', MANIFEST_FILENAME, 'asset-groups.json', 'mcps.json',
+  '.gitignore', MANIFEST_FILENAME, ASSET_GROUPS_FILENAME, 'mcps.json',
   ...categories, ...categories.map((name) => `.disabled/${name}`)
 ]
 const privateFiles = [':(exclude,glob)**/.env*', ':(exclude,glob)**/*.pem', ':(exclude,glob)**/*.key']
+const stagedMessage = 'Commit or unstage existing changes before publishing.'
 
 function hasCredentials(server: CanonicalMcpEntry): boolean {
   const fields = Object.entries(server.env ?? {}).concat(Object.entries(server.headers ?? {}))
@@ -40,9 +41,19 @@ export async function publishConfig(settings: AppSettings) {
     const branch = await git('symbolic-ref', 'HEAD')
     if (!branch.startsWith('refs/heads/')) return { ok: false, message }
 
-    message = 'Commit or unstage existing changes before publishing.'
+    message = stagedMessage
     const staged = () => git('diff', '--cached', '--name-only', '--no-renames', '-z')
-    if (await staged()) return { ok: false, message }
+    const existing = await staged()
+    if (existing) {
+      // An interrupted publish may have staged just the generated group file.
+      const file = path.join(settings.centralRoot, ASSET_GROUPS_FILENAME)
+      if (existing !== ASSET_GROUPS_FILENAME + '\0' ||
+          await git('diff', '--name-only', '-z', '--', ASSET_GROUPS_FILENAME) ||
+          !(await fs.lstat(file)).isFile() ||
+          await fs.readFile(file, 'utf8') !== serializeAssetGroups(settings)) {
+        return { ok: false, message }
+      }
+    }
 
     message = 'Could not save portable configuration.'
     const manifest = await exportConfig(settings)
@@ -51,16 +62,16 @@ export async function publishConfig(settings: AppSettings) {
       ...manifest.skillRepos.flatMap((repo) => repo.enabledSkills.map((s) => 'skills/' + s.skillName)),
       ...manifest.pluginRepos.flatMap((repo) => repo.enabledPlugins.map((p) => 'plugins/' + p.pluginName))
     ]
-    const exclusions = [
-      ...privateFiles,
-      ...links.flatMap((link) => [':(exclude,literal)' + link, ':(exclude,literal).disabled/' + link])
-    ]
+    const linkedPaths = new Set(links.flatMap((link) => [link, '.disabled/' + link]))
 
     // Include tracked deletions while skipping missing and ignored paths on new machines.
     message = 'Could not stage portable configuration.'
-    const files = (await git('ls-files', '-z', '--cached', '--others', '--exclude-standard',
-      '--', ...portablePaths, ...exclusions)).split('\0')
-    const paths = portablePaths.filter((p) => files.some((f) => f === p || f.startsWith(p + '/')))
+    const paths = (await git('ls-files', '-z', '--cached', '--others', '--exclude-standard',
+      '--', ...portablePaths, ...privateFiles)).split('\0').filter((file) => {
+      if (!file || file.endsWith('/')) return false
+      const depth = file.startsWith('.disabled/') ? 3 : 2
+      return !linkedPaths.has(file.split('/', depth).join('/'))
+    })
     if (paths.includes('mcps.json') && (await git('ls-files', '--deleted', '--', 'mcps.json')) === '') {
       message = 'Check mcps.json for embedded credentials before publishing.'
       const raw = await fs.readFile(path.join(settings.centralRoot, 'mcps.json'), 'utf8')
@@ -70,11 +81,20 @@ export async function publishConfig(settings: AppSettings) {
       }
     }
     message = 'Could not stage portable configuration.'
-    if (paths.length) await git('add', '-A', '--', ...paths, ...exclusions)
+    // Keep ignored links out of both commands and avoid command-line length limits.
+    const withPaths = (...args: string[]) => runGitCommand(
+      ['--literal-pathspecs', ...args, '--pathspec-from-file=-', '--pathspec-file-nul'],
+      settings.centralRoot, paths.join('\0') + '\0'
+    )
+    if (paths.length) await withPaths('add', '-A')
     const changes = await staged()
     if (changes) {
+      const eligible = new Set(paths)
+      if (changes.split('\0').some((file) => file && !eligible.has(file))) {
+        return { ok: false, message: stagedMessage }
+      }
       message = 'Could not commit configuration. Check Git identity and staged files.'
-      await git('commit', '--only', '-m', 'chore: update portable configuration', '--', ...paths, ...exclusions)
+      await withPaths('commit', '--only', '-m', 'chore: update portable configuration')
     }
 
     // A previous push may have failed after committing, leaving a clean working tree.
