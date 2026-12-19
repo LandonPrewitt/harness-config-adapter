@@ -369,21 +369,6 @@ export function GroupedAssetSection<T>({
     lastSelectedIdRef.current = null
   }, [section])
 
-  // Prune any selected IDs that are no longer in the current item list
-  useEffect(() => {
-    const validIds = new Set(items.map((item) => getItemId(item)))
-    setSelectedIds((prev) => {
-      if (prev.size === 0) return prev
-      let changed = false
-      const next = new Set<string>()
-      for (const id of prev) {
-        if (validIds.has(id)) next.add(id)
-        else changed = true
-      }
-      return changed ? next : prev
-    })
-  }, [items, getItemId])
-
   // Escape clears multi-selection
   useEffect(() => {
     if (selectedIds.size === 0) return
@@ -587,6 +572,25 @@ export function GroupedAssetSection<T>({
     }
     return ordered
   }, [tree, expandedGroups, itemsByGroup, ungroupedItems, getItemId])
+
+  const visibleItemIdSet = useMemo(() => new Set(visibleItemIds), [visibleItemIds])
+
+  // Prune selected IDs and range anchor when items leave the visible list (deleted, filtered, or collapsed)
+  useEffect(() => {
+    if (lastSelectedIdRef.current !== null && !visibleItemIdSet.has(lastSelectedIdRef.current)) {
+      lastSelectedIdRef.current = null
+    }
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev
+      let changed = false
+      const next = new Set<string>()
+      for (const id of prev) {
+        if (visibleItemIdSet.has(id)) next.add(id)
+        else changed = true
+      }
+      return changed ? next : prev
+    })
+  }, [visibleItemIdSet])
 
   const handleItemClick = useCallback(
     (itemId: string, e: React.MouseEvent): void => {
@@ -822,7 +826,10 @@ export function GroupedAssetSection<T>({
           },
           onClick: (e) => handleItemClick(itemId, e),
           onDragStart: (e) => {
-            const ids = selectedIds.has(itemId) ? Array.from(selectedIds) : [itemId]
+            const visibleSelected = selectedIds.has(itemId)
+              ? Array.from(selectedIds).filter((id) => visibleItemIdSet.has(id))
+              : []
+            const ids = visibleSelected.length > 0 ? visibleSelected : [itemId]
             startDrag({ kind: 'assets', ids }, e)
           },
           onDragEnd: endDrag,

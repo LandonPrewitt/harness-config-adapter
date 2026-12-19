@@ -1,6 +1,7 @@
 const { contextBridge } = require('electron')
 
 let appearanceStyle = 'classic'
+let viewDensity = 'compact'
 
 const assetGroups = Object.fromEntries(
   ['skills', 'instructions', 'agents', 'mcps', 'plugins'].map(section => [section, {
@@ -18,7 +19,10 @@ const getSettings = async () => ({ onboardingCompleted: true, centralRoot: '/fix
 contextBridge.exposeInMainWorld('api', {
   platform: 'darwin',
   getSettings,
-  getViewDensity: async () => 'compact',
+  getViewDensity: async () => viewDensity,
+  setViewDensity: async (next) => {
+    viewDensity = next
+  },
   getAppearanceStyle: async () => appearanceStyle,
   setAppearanceStyle: async (next) => {
     appearanceStyle = next
@@ -33,8 +37,16 @@ contextBridge.exposeInMainWorld('api', {
   scan: async () => ({
     harnesses: [], repos: [], mcps: [], conflicts: [],
     plugins: [{
-      id: 'fixture-plugin', displayName: 'Fixture plugin', origin: 'local',
-      format: 'opencode', pluginPath: '/fixture/plugins/fixture-plugin'
+      id: 'fixture-plugin',
+      displayName: 'Fixture plugin',
+      description: 'Fixture plugin description',
+      origin: 'local',
+      format: 'opencode',
+      pluginPath: '/fixture/plugins/fixture-plugin',
+      contents: {
+        skills: [{ name: 'bundled-skill', detail: 'Bundled skill detail' }],
+        agents: [{ name: 'bundled-agent', detail: 'Bundled agent detail' }]
+      }
     }],
     skills: [
       {

@@ -82,19 +82,33 @@ export interface CollapsibleProps {
   className?: string
 }
 
+const COLLAPSIBLE_OPEN = { height: 'auto', opacity: 1 }
+const COLLAPSIBLE_CLOSED = { height: 0, opacity: 0 }
+
 export const Collapsible: React.FC<CollapsibleProps> = ({ open, children, className = '' }) => {
+  const [settledClosed, setSettledClosed] = useState(!open)
+
+  if (open && settledClosed) {
+    setSettledClosed(false)
+  }
+
+  const hideContent = !open && settledClosed
+
   return (
     <motion.div
       initial={false}
-      animate={{
-        height: open ? 'auto' : 0,
-        opacity: open ? 1 : 0
-      }}
+      animate={open ? COLLAPSIBLE_OPEN : COLLAPSIBLE_CLOSED}
       transition={{ duration: 0.24, ease: EASE_OUT }}
+      onAnimationComplete={(definition) => {
+        if (!open && definition === COLLAPSIBLE_CLOSED) {
+          setSettledClosed(true)
+        }
+      }}
       aria-hidden={!open}
       className={`overflow-hidden ${open ? '' : 'pointer-events-none'} ${className}`}
     >
-      {children}
+      {/* Hide settled closed children from layout so native drag snapshots never capture collapsed panels */}
+      <div className={hideContent ? 'hidden' : undefined}>{children}</div>
     </motion.div>
   )
 }

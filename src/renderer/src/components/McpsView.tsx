@@ -480,11 +480,10 @@ export const McpsView: React.FC<McpsViewProps> = ({
                       }`}
                     >
                       <motion.span
-                        layout
+                        initial={false}
+                        animate={{ x: server.enabled ? 18 : 4 }}
                         transition={{ type: 'spring', stiffness: 500, damping: 32 }}
-                        className={`inline-block h-3.5 w-3.5 rounded-full bg-white ${
-                          server.enabled ? 'translate-x-4.5' : 'translate-x-1'
-                        }`}
+                        className="inline-block h-3.5 w-3.5 rounded-full bg-white"
                       />
                     </button>
                   </Tooltip>
@@ -560,11 +559,10 @@ export const McpsView: React.FC<McpsViewProps> = ({
                     }`}
                   >
                     <motion.span
-                      layout
+                      initial={false}
+                      animate={{ x: server.enabled ? 18 : 4 }}
                       transition={{ type: 'spring', stiffness: 500, damping: 32 }}
-                      className={`inline-block h-3.5 w-3.5 rounded-full bg-white ${
-                        server.enabled ? 'translate-x-4.5' : 'translate-x-1'
-                      }`}
+                      className="inline-block h-3.5 w-3.5 rounded-full bg-white"
                     />
                   </button>
                 </Tooltip>

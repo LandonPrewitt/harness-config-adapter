@@ -630,15 +630,16 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                     </div>
                   )
 
+                  const handleRowClick = (e: React.MouseEvent<HTMLDivElement>): void => {
+                    dragProps.onClick?.(e)
+                    if (e.shiftKey || e.ctrlKey || e.metaKey) return
+                    if ((e.target as HTMLElement).closest('button, a, input')) return
+                    togglePluginExpanded(plugin.id)
+                  }
+
                   if (isTabular && gridTemplate) {
                     const configuredCount = workStates.filter((h) => h.status === 'configured').length
                     const conflictStates = workStates.filter((h) => h.status === 'conflict')
-                    const handleRowClick = (e: React.MouseEvent<HTMLDivElement>): void => {
-                      dragProps.onClick?.(e)
-                      if (e.shiftKey || e.ctrlKey || e.metaKey) return
-                      if ((e.target as HTMLElement).closest('button, a, input')) return
-                      togglePluginExpanded(plugin.id)
-                    }
 
                     const harnessSummary = !plugin.enabled
                       ? { label: '—', tone: 'text-slate-600 hover:text-slate-400' }
@@ -909,15 +910,10 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                   }
                   if (density === 'compact') {
                     return (
-                      <div
-                        {...dragProps}
-                        className={plugin.enabled ? '' : 'opacity-65 hover:opacity-95'}
-                      >
+                      <div className={plugin.enabled ? '' : 'opacity-65 hover:opacity-95'}>
                         <div
-                          onClick={(e) => {
-                            if ((e.target as HTMLElement).closest('button')) return
-                            togglePluginExpanded(plugin.id)
-                          }}
+                          {...dragProps}
+                          onClick={handleRowClick}
                           className="px-3.5 py-2 flex items-center justify-between gap-3 hover:bg-slate-900/40 transition-colors cursor-pointer"
                         >
                           <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -1015,11 +1011,10 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                                 }`}
                               >
                                 <motion.span
-                                  layout
+                                  initial={false}
+                                  animate={{ x: plugin.enabled ? 18 : 4 }}
                                   transition={{ type: 'spring', stiffness: 500, damping: 32 }}
-                                  className={`inline-block h-3.5 w-3.5 rounded-full bg-white ${
-                                    plugin.enabled ? 'translate-x-4.5' : 'translate-x-1'
-                                  }`}
+                                  className="inline-block h-3.5 w-3.5 rounded-full bg-white"
                                 />
                               </button>
                             </Tooltip>
@@ -1083,11 +1078,10 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                                 }`}
                               >
                                 <motion.span
-                                  layout
+                                  initial={false}
+                                  animate={{ x: plugin.enabled ? 18 : 4 }}
                                   transition={{ type: 'spring', stiffness: 500, damping: 32 }}
-                                  className={`inline-block h-3.5 w-3.5 rounded-full bg-white ${
-                                    plugin.enabled ? 'translate-x-4.5' : 'translate-x-1'
-                                  }`}
+                                  className="inline-block h-3.5 w-3.5 rounded-full bg-white"
                                 />
                               </button>
                             </Tooltip>

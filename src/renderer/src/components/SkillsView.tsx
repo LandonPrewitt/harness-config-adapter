@@ -1114,14 +1114,12 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                 }
                 if (density === 'compact') {
                   return (
-                    <div
-                      {...dragProps}
-                      onClick={handleRowClick}
-                      className={`transition-colors ${
-                        skill.enabled ? '' : 'opacity-60 hover:opacity-90'
-                      }`}
-                    >
-                      <div className="px-3.5 py-2 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-900/40">
+                    <div className={skill.enabled ? '' : 'opacity-60 hover:opacity-90'}>
+                      <div
+                        {...dragProps}
+                        onClick={handleRowClick}
+                        className="px-3.5 py-2 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-900/40 transition-colors"
+                      >
                         <div className="flex items-center gap-2 min-w-0 flex-1">
                           <motion.span
                             animate={{ rotate: isExpanded ? 90 : 0 }}

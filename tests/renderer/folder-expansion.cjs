@@ -216,6 +216,231 @@ async function testFolderExpansion() {
   await evaluate(`${button('Collapse all')}.click()`)
 
   await verifyDragHoverExpand('Tabular Grid')
+
+  // Move Draggable skill back to Ungrouped so fixture-skill stays in nested and draggable-skill is ungrouped
+  await startDrag(draggableSkill)
+  await waitFor(`Boolean(${ungroupedZone})`)
+  await dragEvent('dragover', ungroupedZone)
+  await dragEvent('drop', ungroupedZone)
+  await dragEvent('dragend', draggableSkill)
+  await waitFor(
+    `window.api.getSettings().then(s => s.assetGroups.skills.assignments['draggable-skill'] === undefined)`
+  )
+
+  const setAppearance = async style => {
+    await navigate('Settings')
+    await waitFor(`Boolean(${text('button span', style)})`)
+    await evaluate(`${text('button span', style)}.closest('button').click()`)
+    await waitFor(`${text('button span', style)}.closest('button').getAttribute('aria-pressed') === 'true'`)
+  }
+  const setDensity = async density => {
+    const densityBtn = button(`${density} view`)
+    await waitFor(`Boolean(${densityBtn})`)
+    await evaluate(`${densityBtn}.click()`)
+    await waitFor(`${densityBtn}.getAttribute('aria-pressed') === 'true'`)
+  }
+  const assertDraggableBounds = async context => {
+    const result = await evaluate(`(() => {
+      const draggables = [...document.querySelectorAll('main [draggable="true"]')]
+      let visibleCount = 0
+      const violations = []
+      for (const dragEl of draggables) {
+        const dragRect = dragEl.getBoundingClientRect()
+        if (dragRect.width === 0 && dragRect.height === 0) continue
+        visibleCount++
+        for (const desc of dragEl.querySelectorAll('*')) {
+          if (desc.getClientRects().length === 0) continue
+          const r = desc.getBoundingClientRect()
+          if (r.width === 0 && r.height === 0) continue
+          const tol = 1
+          if (
+            r.top < dragRect.top - tol ||
+            r.bottom > dragRect.bottom + tol ||
+            r.left < dragRect.left - tol ||
+            r.right > dragRect.right + tol
+          ) {
+            violations.push({
+              dragText: dragEl.textContent.trim().slice(0, 40),
+              dragRect: { top: dragRect.top, bottom: dragRect.bottom, left: dragRect.left, right: dragRect.right, height: dragRect.height },
+              descTag: desc.tagName,
+              descRect: { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }
+            })
+          }
+        }
+      }
+      return { visibleCount, violations }
+    })()`)
+    assert.ok(result.visibleCount > 0, `${context}: expected at least one visible draggable element`)
+    assert.deepEqual(result.violations, [], `${context}: draggable descendants protruded outside draggable bounds`)
+  }
+  const assertClosedCollapsiblesZeroHeight = async context => {
+    const violations = await evaluate(`(() => {
+      const out = []
+      const panels = [...document.querySelectorAll('main [aria-hidden="true"].overflow-hidden')]
+      for (const panel of panels) {
+        const panelHeight = panel.getBoundingClientRect().height
+        if (panelHeight > 0.5) {
+          out.push({ kind: 'panel', panelHeight, text: panel.textContent.trim().slice(0, 40) })
+        }
+        for (const desc of panel.querySelectorAll('*')) {
+          const r = desc.getBoundingClientRect()
+          if (desc.getClientRects().length > 0 || r.height > 0.5) {
+            out.push({ kind: 'descendant', tag: desc.tagName, height: r.height, rects: desc.getClientRects().length })
+          }
+        }
+      }
+      return { panelCount: panels.length, out }
+    })()`)
+    assert.ok(violations.panelCount > 0, `${context}: expected at least one closed Collapsible panel`)
+    assert.deepEqual(violations.out, [], `${context}: closed Collapsible had non-zero layout height or protruding descendants`)
+  }
+
+  // Verify draggable bounds & Collapsible lifecycle (initial closed mount -> open -> close)
+  // across Skills & Plugins in both Tabular Grid and Classic (Compact, Normal, Expanded)
+  for (const style of ['Tabular Grid', 'Classic']) {
+    await setAppearance(style)
+    for (const [sectionLabel, itemName, drawerText, drawerButtonText] of [
+      ['Skills', 'Draggable skill', 'Files (2)', null],
+      ['Plugins', 'Fixture plugin', 'bundled-skill', 'Contents']
+    ]) {
+      for (const density of ['Compact', 'Normal', 'Expanded']) {
+        await navigate(sectionLabel)
+        await waitFor(`document.querySelector('main h1')?.textContent === ${JSON.stringify(sectionLabel)}`)
+        await setDensity(density)
+        // Freshly mount the section view in this density so initial-closed Collapsible (initial={false}) is verified
+        await navigate('Overview')
+        await waitFor(`document.querySelector('main h1')?.textContent === 'Overview'`)
+        await navigate(sectionLabel)
+        await waitFor(`document.querySelector('main h1')?.textContent === ${JSON.stringify(sectionLabel)}`)
+
+        const context = `${style} / ${sectionLabel} / ${density}`
+        const itemRow = `${text('main span', itemName)}?.closest('[draggable="true"]')`
+        const drawerNode = text('main span', drawerText)
+        const drawerPanel = `${drawerNode}?.closest('.overflow-hidden[aria-hidden]')`
+
+        await waitFor(`Boolean(${itemRow}) && Boolean(${drawerPanel})`)
+
+        // 1. Initial closed mount: 0 height, zero protruding descendants, bounded draggables
+        assert.equal(await evaluate(`${drawerPanel}.getAttribute('aria-hidden')`), 'true', `${context}: expected initial closed`)
+        await assertClosedCollapsiblesZeroHeight(`${context} (initial closed)`)
+        await assertDraggableBounds(`${context} (initial closed)`)
+
+        // 2. Shift/Ctrl click in compact row modes selects without toggling expand
+        if (style === 'Tabular Grid' || density === 'Compact') {
+          await evaluate(`${itemRow}.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }))`)
+          await waitFor(`Boolean(${itemRow}.style.boxShadow)`)
+          assert.equal(
+            await evaluate(`${drawerPanel}.getAttribute('aria-hidden')`),
+            'true',
+            `${context}: Ctrl+Click should select without toggling expand`
+          )
+          await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+          await waitFor(`!${itemRow}.style.boxShadow`)
+        }
+
+        // 3. Toggle open: smooth open to >20px height & opacity 1, draggables stay bounded
+        const toggleTrigger =
+          style === 'Classic' && density !== 'Compact' && drawerButtonText
+            ? text('main button', drawerButtonText)
+            : itemRow
+        await evaluate(`${toggleTrigger}.click()`)
+        await waitFor(
+          `${drawerPanel}.getAttribute('aria-hidden') === 'false' && ${drawerPanel}.getBoundingClientRect().height > 20 && Number(getComputedStyle(${drawerPanel}).opacity) === 1`
+        )
+        await assertDraggableBounds(`${context} (expanded)`)
+
+        // In Tabular Grid & Classic Compact, drawer is outside draggable and clicking inside drawer does not collapse it
+        if (style === 'Tabular Grid' || density === 'Compact') {
+          assert.equal(
+            await evaluate(`${itemRow}.contains(${drawerPanel})`),
+            false,
+            `${context}: expanded drawer should not be inside draggable row`
+          )
+          await evaluate(`${drawerNode}.click()`)
+          await delay(80)
+          assert.equal(
+            await evaluate(`${drawerPanel}.getAttribute('aria-hidden')`),
+            'false',
+            `${context}: clicking inside expanded drawer should not toggle row collapse`
+          )
+        }
+
+        // 4. Toggle closed: settles back to 0 height with zero laid-out descendants & bounded draggables
+        await evaluate(`${toggleTrigger}.click()`)
+        await waitFor(
+          `${drawerPanel}.getAttribute('aria-hidden') === 'true' && ${drawerPanel}.getBoundingClientRect().height === 0 && ${drawerNode}.getClientRects().length === 0`
+        )
+        await assertClosedCollapsiblesZeroHeight(`${context} (after close)`)
+        await assertDraggableBounds(`${context} (after close)`)
+      }
+    }
+  }
+
+  // Verify collapsing a folder prunes multi-selected hidden items & clears range anchor
+  await setAppearance('Tabular Grid')
+  await navigate('Skills')
+  await waitFor(`Boolean(${tabularHeader})`)
+  await setDensity('Compact')
+  await evaluate(`${button('Collapse all')}.click()`)
+  await waitFor(`${closed('skills root')} && ${closed('skills nested')} && ${closed('skills other')}`)
+
+  // Expand skills root & skills nested so both Fixture skill and Draggable skill are visible
+  await evaluate(`${folder('skills root')}.click()`)
+  await waitFor(open('skills root'))
+  await evaluate(`${folder('skills nested')}.click()`)
+  await waitFor(`${open('skills nested')} && ${visible(skill)}`)
+
+  const fixtureRow = `${skill}?.closest('[draggable="true"]')`
+  const beforeMultiDrag = await evaluate(`window.api.getSettings().then(s => JSON.parse(JSON.stringify(s.assetGroups.skills)))`)
+  assert.equal(beforeMultiDrag.assignments['fixture-skill'], 'nested')
+  assert.equal(beforeMultiDrag.assignments['draggable-skill'], undefined)
+
+  // Multi-select Fixture skill (inside nested folder) + Draggable skill (ungrouped)
+  await evaluate(`${fixtureRow}.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }))`)
+  await evaluate(`${draggableSkill}.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }))`)
+  await waitFor(`Boolean(${fixtureRow}.style.boxShadow) && Boolean(${draggableSkill}.style.boxShadow)`)
+
+  // Collapse skills nested -> Fixture skill leaves visibleItemIds and must be pruned from selection
+  await evaluate(`${folder('skills nested')}.click()`)
+  await waitFor(closed('skills nested'))
+  await waitFor(`Boolean(${draggableSkill}.style.boxShadow)`)
+
+  // Drag Draggable skill to skills other -> ONLY draggable-skill should move
+  await startDrag(draggableSkill)
+  await dragEvent('dragover', folderHeader('skills other'))
+  await dragEvent('drop', folderHeader('skills other'))
+  await dragEvent('dragend', draggableSkill)
+  await waitFor(`window.api.getSettings().then(s => s.assetGroups.skills.assignments['draggable-skill'] === 'other')`)
+
+  const afterMultiDrag = await evaluate(`window.api.getSettings().then(s => JSON.parse(JSON.stringify(s.assetGroups.skills)))`)
+  assert.deepEqual(afterMultiDrag.groups, beforeMultiDrag.groups, 'Groups should be untouched by single-item drag')
+  assert.deepEqual(
+    afterMultiDrag.assignments,
+    { ...beforeMultiDrag.assignments, 'draggable-skill': 'other' },
+    'Only the single visible dragged skill should change assignment after collapsing a folder with selected items'
+  )
+
+  // Also verify lastSelectedIdRef range anchor is cleared when its folder collapses
+  await evaluate(`${folder('skills nested')}.click()`)
+  await waitFor(`${open('skills nested')} && ${visible(skill)}`)
+  await evaluate(`${fixtureRow}.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }))`)
+  await waitFor(`Boolean(${fixtureRow}.style.boxShadow)`)
+  await evaluate(`${folder('skills nested')}.click()`)
+  await waitFor(closed('skills nested'))
+  await evaluate(`${folder('skills nested')}.click()`)
+  await waitFor(`${open('skills nested')} && ${visible(skill)}`)
+  await evaluate(`${draggableSkill}.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }))`)
+  await waitFor(`Boolean(${draggableSkill}.style.boxShadow)`)
+  assert.equal(await evaluate(`Boolean(${fixtureRow}.style.boxShadow)`), false, 'Cleared anchor should not Shift-select previously hidden skill')
+
+  await startDrag(draggableSkill)
+  await waitFor(`Boolean(${ungroupedZone})`)
+  await dragEvent('dragover', ungroupedZone)
+  await dragEvent('drop', ungroupedZone)
+  await dragEvent('dragend', draggableSkill)
+  await waitFor(`window.api.getSettings().then(s => s.assetGroups.skills.assignments['draggable-skill'] === undefined)`)
+  const afterAnchorTest = await evaluate(`window.api.getSettings().then(s => s.assetGroups.skills.assignments)`)
+  assert.equal(afterAnchorTest['fixture-skill'], 'nested', 'Neighboring skill inside folder must remain untouched')
 }
 
 app.whenReady().then(testFolderExpansion).then(() => app.exit(0), error => {

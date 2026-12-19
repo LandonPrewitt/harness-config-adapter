@@ -89,13 +89,11 @@ export const TabularRow: React.FC<TabularRowProps> = ({
   children,
   expandedContent
 }) => (
-  <div
-    {...dragProps}
-    onClick={onClick ?? dragProps?.onClick}
-    className="border-b border-white/[0.045] last:border-b-0"
-  >
+  <div className="border-b border-white/[0.045] last:border-b-0">
     <div
-      style={{ gridTemplateColumns: gridTemplate }}
+      {...dragProps}
+      onClick={onClick ?? dragProps?.onClick}
+      style={{ ...dragProps?.style, gridTemplateColumns: gridTemplate }}
       className={`group/row grid items-center gap-2 px-3 transition-colors ${ROW_DENSITY_CLASS[density]} ${
         expanded ? 'bg-indigo-500/[0.07]' : 'hover:bg-white/[0.03]'
       } ${enabled ? '' : 'opacity-55 hover:opacity-85'} ${interactive ? 'cursor-pointer' : ''}`}
@@ -160,10 +158,11 @@ export const TabularActiveCell: React.FC<TabularActiveCellProps> = ({
         }`}
       >
         <motion.span
-          layout
+          initial={false}
+          animate={{ x: checked ? 14 : 2 }}
           transition={{ type: 'spring', stiffness: 500, damping: 32 }}
           className={`inline-block h-3 w-3 rounded-full shadow-sm ${
-            checked ? 'translate-x-3.5 bg-white' : 'translate-x-0.5 bg-slate-300'
+            checked ? 'bg-white' : 'bg-slate-300'
           }`}
         />
       </button>
