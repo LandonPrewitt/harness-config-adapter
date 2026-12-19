@@ -21,7 +21,13 @@ import { digest, openState } from '../state/store'
 import { current, readConfig, readRegistry } from './mcp'
 import { hasContextModeRegistration, inspectLegacyOpenCodeRegistration } from './opencodeConfig'
 import { inspectOpenCodePluginLink, inspectPlugin, unsupportedOpenCodePlugin, unusedPluginsPath } from './plugins'
-import { inspectCentralAgentLink, inspectDisabledAgentRemoval } from './agents'
+import { inspectCentralAgentLink, inspectCompiledAgent, inspectDisabledAgentRemoval } from './agents'
+import {
+  compileAgentForHarness,
+  parseAgentDocument,
+  type AgentCompileContext,
+  type AgentDefinition
+} from '../../shared/agentBuilder'
 
 export interface Work {
   applyIntegration?: () => Promise<{ fingerprint: string }>
@@ -29,6 +35,7 @@ export interface Work {
   harness: HarnessStatus
   entry?: CanonicalMcpEntry
   block?: BlockEdit
+  compiledAgentContent?: string
   bundledPluginRemoval?: string
   requiresPlugin?: string
   fingerprint: string
@@ -52,13 +59,41 @@ async function skillsAt(root: string) {
   return skills
 }
 
-async function agentsAt(root: string) {
+async function agentsAt(root: string): Promise<Array<{ id: string; filePath: string; definition?: AgentDefinition }>> {
   const dir = path.join(root, 'agents')
   const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => [])
-  return entries
+  const files = entries
     .filter(file => file.isFile() && !file.name.startsWith('.') && /\.md$/i.test(file.name))
-    .map(file => ({ id: file.name, filePath: path.join(dir, file.name) }))
-    .sort((a, b) => a.id.localeCompare(b.id))
+    .sort((a, b) => a.name.localeCompare(b.name))
+  return Promise.all(
+    files.map(async (file) => {
+      const filePath = path.join(dir, file.name)
+      const raw = await fs.readFile(filePath, 'utf8').catch(() => '')
+      const parsed = parseAgentDocument(raw, file.name)
+      return { id: file.name, filePath, ...(parsed.builder ? { definition: parsed } : {}) }
+    })
+  )
+}
+
+async function readCentralInstructionsMap(
+  root: string
+): Promise<Map<string, { content: string; enabled: boolean }>> {
+  const map = new Map<string, { content: string; enabled: boolean }>()
+  for (const [dir, enabled] of [
+    [path.join(root, '.disabled', 'instructions'), false] as const,
+    [path.join(root, 'instructions'), true] as const
+  ]) {
+    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => [])
+    await Promise.all(
+      entries
+        .filter(e => e.isFile() && !e.name.startsWith('.') && /\.md$/i.test(e.name))
+        .map(async (e) => {
+          const content = await fs.readFile(path.join(dir, e.name), 'utf8').catch(() => '')
+          map.set(e.name, { content, enabled })
+        })
+    )
+  }
+  return map
 }
 
 export interface InspectOptions {
@@ -125,12 +160,24 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
   const disabledAgentList = Array.from(disabledAgents)
   const disabledPluginList = Array.from(disabledPlugins)
 
-  const [pluginRepos, bundledEntries] = await Promise.all([
+  const [pluginRepos, bundledEntries, centralInstructionContents] = await Promise.all([
     disabledPluginList.length > 0 ? listPluginRepos(root) : Promise.resolve([]),
     Promise.all(
       plugins.map(async (plugin) => [plugin.pluginPath, await bundledPluginSkillsAt(plugin.pluginPath)] as const)
-    )
+    ),
+    agents.some(a => Boolean(a.definition?.builder))
+      ? readCentralInstructionsMap(root)
+      : Promise.resolve(new Map<string, { content: string; enabled: boolean }>())
   ])
+
+  const agentCompileContext: AgentCompileContext = {
+    mcps: registry.entries,
+    enabledSkillIds: new Set(skills.map(s => s.id)),
+    disabledSkillIds: disabled,
+    enabledPluginIds: new Set(plugins.map(p => p.id)),
+    disabledPluginIds: disabledPlugins,
+    instructions: centralInstructionContents
+  }
 
   const bundledSkillsByPlugin = new Map<string, Array<{ id: string; skillPath: string }>>(bundledEntries)
   const activeBundledSkillPaths = new Map<string, Set<string>>()
@@ -239,7 +286,8 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
             fingerprint = '',
             block?: BlockEdit,
             bundledPluginRemoval?: string,
-            requiresPlugin?: string
+            requiresPlugin?: string,
+            compiledAgentContent?: string
           ): [string, Work] {
             if (action === 'conflict' && owner?.ignored === fingerprint) {
               action = 'skip'
@@ -253,9 +301,9 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
             }
             const signature = digest([
               root, id, action, fingerprint, entry, h.mcpFormat, h.pluginFormat, owner, block, bundledPluginRemoval,
-              bundledPluginRemoval || requiresPlugin ? sourcePath : undefined, requiresPlugin
+              bundledPluginRemoval || requiresPlugin ? sourcePath : undefined, requiresPlugin, compiledAgentContent
             ])
-            return [id, { item, harness: h, entry, fingerprint, signature, block, bundledPluginRemoval, requiresPlugin }]
+            return [id, { item, harness: h, entry, fingerprint, signature, block, compiledAgentContent, bundledPluginRemoval, requiresPlugin }]
           }
         }
       }
@@ -385,6 +433,19 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
                   return row.record('unchanged', 'Already in the central agents directory.')
                 }
                 try {
+                  if (agent.definition?.builder) {
+                    const compiledAgent = compileAgentForHarness(agent.definition, h.id, agentCompileContext)
+                    const result = await inspectCompiledAgent(root, target, compiledAgent.content, row.managed)
+                    return row.record(
+                      result.action,
+                      result.reason,
+                      result.fingerprint,
+                      undefined,
+                      undefined,
+                      undefined,
+                      compiledAgent.content
+                    )
+                  }
                   const link = await inspectCentralAgentLink(root, target)
                   if (link) {
                     return link.pointsToActive

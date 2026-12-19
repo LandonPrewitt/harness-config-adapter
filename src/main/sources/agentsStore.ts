@@ -2,7 +2,12 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { ensureCentralRoot } from './localAssets'
 import { parseSkillFrontmatter } from './gitSources'
-import type { AgentFileSummary } from '../../shared/ipc'
+import {
+  normalizeBuilderConfig,
+  parseAgentDocument,
+  serializeAgentDocument
+} from '../../shared/agentBuilder'
+import type { AgentBuilderConfig, AgentFileSummary } from '../../shared/ipc'
 
 function normalizeAgentFilename(name: string): string {
   const stripped = name.trim().replace(/\.md$/i, '')
@@ -41,13 +46,15 @@ async function scanAgentsDir(dir: string, enabled: boolean): Promise<AgentFileSu
     const content = await fs.readFile(filePath, 'utf8').catch(() => '')
     const fallback = entry.name.replace(/\.md$/i, '')
     const { displayName, description } = parseSkillFrontmatter(content, fallback)
+    const parsed = parseAgentDocument(content, fallback)
     items.push({
       id: entry.name,
       filename: entry.name,
-      name: displayName,
-      description,
+      name: parsed.name || displayName,
+      description: parsed.description || description,
       enabled,
-      filePath
+      filePath,
+      ...(parsed.builder ? { builder: parsed.builder } : {})
     })
   }
 
@@ -65,7 +72,7 @@ export async function listAgents(centralRoot: string): Promise<AgentFileSummary[
 
 export async function createAgent(
   centralRoot: string,
-  input: { name: string; description: string; content: string }
+  input: { name: string; description: string; content: string; builder?: AgentBuilderConfig }
 ): Promise<AgentFileSummary> {
   await ensureCentralRoot(centralRoot)
   const filename = normalizeAgentFilename(input.name)
@@ -79,24 +86,23 @@ export async function createAgent(
   }
 
   const slug = filename.replace(/\.md$/i, '')
-  const markdown = [
-    '---',
-    `name: ${slug}`,
-    `description: ${input.description.trim() || 'Custom subagent configuration'}`,
-    '---',
-    '',
-    input.content.trim() || `# ${input.name.trim()}\n\nDefine this agent's role, tools, and instructions.`,
-    ''
-  ].join('\n')
+  const description = input.description.trim() || 'Custom subagent configuration'
+  const body =
+    input.content.trim() || `# ${input.name.trim()}\n\nDefine this agent's role, tools, and instructions.`
+  const normalizedBuilder = input.builder ? normalizeBuilderConfig(input.builder) : undefined
+  const markdown = normalizedBuilder
+    ? serializeAgentDocument({ name: slug, description, body, builder: normalizedBuilder })
+    : ['---', `name: ${slug}`, `description: ${description}`, '---', '', body, ''].join('\n')
 
   await fs.writeFile(activePath, markdown, 'utf8')
   return {
     id: filename,
     filename,
     name: slug,
-    description: input.description.trim() || 'Custom subagent configuration',
+    description,
     enabled: true,
-    filePath: activePath
+    filePath: activePath,
+    ...(normalizedBuilder ? { builder: normalizedBuilder } : {})
   }
 }
 

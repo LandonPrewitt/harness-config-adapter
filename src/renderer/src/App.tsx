@@ -20,6 +20,7 @@ import {
   PuzzleIcon,
   RefreshCwIcon,
   SettingsIcon,
+  WandIcon,
   XIcon
 } from './components/icons/AnimatedIcons'
 import type {
@@ -56,6 +57,7 @@ import { HarnessesView } from './components/HarnessesView'
 import { SkillsView } from './components/SkillsView'
 import { InstructionsView } from './components/InstructionsView'
 import { AgentsView } from './components/AgentsView'
+import { AgentBuilderView, type AgentBuilderLaunchIntent } from './components/AgentBuilderView'
 import { McpsView } from './components/McpsView'
 import { PluginsView } from './components/PluginsView'
 import { ConflictsView } from './components/ConflictsView'
@@ -68,7 +70,7 @@ import {
   getVersionWarningFingerprint
 } from './utils/harnessVersionWarnings'
 
-type TabKey = 'overview' | 'harnesses' | 'skills' | 'instructions' | 'agents' | 'mcps' | 'plugins' | 'conflicts' | 'settings'
+type TabKey = 'overview' | 'harnesses' | 'skills' | 'instructions' | 'agents' | 'agent-builder' | 'mcps' | 'plugins' | 'conflicts' | 'settings'
 const discoveredTabs = {
   skill: 'skills',
   instruction: 'instructions',
@@ -201,6 +203,15 @@ export default function App(): React.JSX.Element | null {
   })
   const setTab = (next: TabKey, openDiscovered = false): void => {
     setNavigation({ tab: next, openDiscovered })
+  }
+  const [builderLaunchIntent, setBuilderLaunchIntent] = useState<AgentBuilderLaunchIntent>(null)
+  const openAgentBuilderNew = (): void => {
+    setBuilderLaunchIntent({ mode: 'new', key: Date.now() })
+    setTab('agent-builder')
+  }
+  const openAgentBuilderEdit = (agentId: string): void => {
+    setBuilderLaunchIntent({ mode: 'edit', agentId, key: Date.now() })
+    setTab('agent-builder')
   }
   const mainRef = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
@@ -925,6 +936,11 @@ export default function App(): React.JSX.Element | null {
       badge: navCounts.agents
     },
     {
+      key: 'agent-builder',
+      label: 'Agent Builder',
+      icon: <WandIcon size={16} />
+    },
+    {
       key: 'mcps',
       label: 'MCP Servers',
       icon: <PlugIcon size={16} />,
@@ -1584,6 +1600,8 @@ export default function App(): React.JSX.Element | null {
               scheduleAutoSync()
               notify('success', `Created agent "${input.name}"`)
             }}
+            onNewInBuilder={openAgentBuilderNew}
+            onEditInBuilder={openAgentBuilderEdit}
             onRead={(id) => window.api.readAgent(id)}
             onSave={async (id, content) => {
               await window.api.saveAgent(id, content)
@@ -1603,6 +1621,45 @@ export default function App(): React.JSX.Element | null {
             onSetDiscoveredIgnored={handleSetDiscoveredIgnored}
             onSetDiscoveredIgnoredBatch={handleSetDiscoveredIgnoredBatch}
             onOpenPath={(p) => window.api.openPathInExplorer(p)}
+          />
+        )}
+
+        {tab === 'agent-builder' && (
+          <AgentBuilderView
+            agents={agents}
+            skills={scan.skills}
+            disabledSkills={disabledSkills}
+            plugins={scan.plugins ?? []}
+            disabledPlugins={scan.disabledPlugins ?? []}
+            mcps={scan.mcps}
+            instructions={scan.instructions ?? []}
+            harnesses={scan.harnesses}
+            appearanceStyle={appearanceStyle}
+            launchIntent={builderLaunchIntent}
+            onConsumeLaunchIntent={() => setBuilderLaunchIntent(null)}
+            onReadAgent={(id) => window.api.readAgent(id)}
+            onReadInstruction={(id) => window.api.readInstruction(id)}
+            onCreateAgent={async (input) => {
+              const created = await window.api.createAgent(input)
+              await refresh()
+              scheduleAutoSync()
+              notify('success', `Created agent "${created.name}"`)
+              return created
+            }}
+            onSaveAgent={async (id, content) => {
+              await window.api.saveAgent(id, content)
+              await refresh()
+              scheduleAutoSync()
+              notify('success', `Saved ${id}`)
+            }}
+            onToggleAgent={handleToggleAgentEnabled}
+            onEnableMcp={async (entry) => {
+              await handleToggleMcpEnabled(entry, true)
+            }}
+            onEnableSkill={(id) => handleToggleSkillEnabled(id, true)}
+            onEnablePlugin={(id) => handleTogglePluginEnabled(id, true)}
+            onEnableInstruction={(id) => handleToggleInstructionEnabled(id, true)}
+            onNavigateInstructions={() => setTab('instructions')}
           />
         )}
 

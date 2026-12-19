@@ -1,3 +1,4 @@
+import type { AgentBuilderConfig } from './agentBuilder'
 import type {
   ConfigRepoStatus,
   ConfigRepoSyncResult,
@@ -24,6 +25,7 @@ import type {
 } from '../main/sources/pluginsStore'
 
 export type {
+  AgentBuilderConfig,
   ConfigRepoStatus,
   ConfigRepoSyncResult,
   ConfigRestoreResult,
@@ -154,6 +156,7 @@ export interface AgentFileSummary {
   description: string
   enabled: boolean
   filePath: string
+  builder?: AgentBuilderConfig
 }
 
 export interface DiscoveredHarnessAsset {
@@ -322,7 +325,12 @@ export interface AdapterApi {
   saveInstruction: (instructionId: string, content: string) => Promise<void>
   setInstructionEnabled: (instructionId: string, enabled: boolean) => Promise<void>
   deleteInstruction: (instructionId: string) => Promise<void>
-  createAgent: (input: { name: string; description: string; content: string }) => Promise<AgentFileSummary>
+  createAgent: (input: {
+    name: string
+    description: string
+    content: string
+    builder?: AgentBuilderConfig
+  }) => Promise<AgentFileSummary>
   readAgent: (agentId: string) => Promise<string>
   saveAgent: (agentId: string, content: string) => Promise<void>
   setAgentEnabled: (agentId: string, enabled: boolean) => Promise<void>

@@ -14,7 +14,7 @@ import { commitMcp } from './mcp'
 import { removeLegacyOpenCodeRegistration } from './opencodeConfig'
 import { commitOpenCodePluginLink, commitPlugin, unusedPluginsPath } from './plugins'
 import { deletionPaths } from '../../main/sources/discoveredDeletion'
-import { inspectDisabledAgentRemoval } from './agents'
+import { commitCompiledAgent, inspectDisabledAgentRemoval } from './agents'
 
 // The desktop app has one active preview. Never accept a path or plan body from IPC.
 let preview: { id: string; settings: string; signatures: Map<string, string> } | undefined
@@ -146,6 +146,9 @@ async function commit(scan: ScanResult, row: Work, managed?: string,
       copyMode
     )
     return { fingerprint: 'missing' }
+  }
+  if (item.kind === 'agent' && row.compiledAgentContent !== undefined && item.action !== 'remove') {
+    return commitCompiledAgent(root, item.targetPath, row.compiledAgentContent, managed, resolution)
   }
   if (resolution) return resolveSkill(item.sourcePath!, item.targetPath, resolution.backup, resolution.action, copyMode)
   return linkSkill(item.sourcePath!, item.targetPath, managed, copyMode)

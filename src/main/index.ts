@@ -363,7 +363,7 @@ function registerIpcHandlers(): void {
   // Agent configurations
   ipcMain.handle(
     'agents:create',
-    async (_e, input: { name: string; description: string; content: string }) => {
+    async (_e, input: { name: string; description: string; content: string; builder?: import('../shared/ipc').AgentBuilderConfig }) => {
       const settings = await loadSettings()
       return createAgent(settings.centralRoot, input)
     }

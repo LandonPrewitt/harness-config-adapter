@@ -20,6 +20,7 @@ import {
   PlusIcon,
   SparklesIcon,
   TrashIcon,
+  WandIcon,
   XIcon
 } from './icons/AnimatedIcons'
 import {
@@ -57,7 +58,7 @@ import { hasAnyCollapsible } from '../utils/collapseState'
 const AGENTS_TABULAR_COLUMNS: readonly TabularColumn[] = [
   { key: 'name', label: 'Agent / Group', width: 'minmax(0, 1fr)' },
   { key: 'status', label: 'Status', width: '92px' },
-  { key: 'actions', label: 'Actions', width: '116px', align: 'right' },
+  { key: 'actions', label: 'Actions', width: '142px', align: 'right' },
   { key: 'active', label: 'Active', width: '64px', align: 'right' }
 ]
 
@@ -71,6 +72,8 @@ interface AgentsViewProps {
   onDensityChange: (next: ViewDensity) => void
   appearanceStyle?: AppearanceStyle
   onCreate: (input: { name: string; description: string; content: string }) => Promise<void>
+  onNewInBuilder?: () => void
+  onEditInBuilder?: (id: string) => void
   onRead: (id: string) => Promise<string>
   onSave: (id: string, content: string) => Promise<void>
   onToggle: (id: string, enabled: boolean) => Promise<void>
@@ -92,6 +95,8 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   onDensityChange,
   appearanceStyle = 'classic',
   onCreate,
+  onNewInBuilder,
+  onEditInBuilder,
   onRead,
   onSave,
   onToggle,
@@ -215,7 +220,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                 variant="primary"
                 size="sm"
                 tooltip="New agent"
-                onClick={() => setShowCreate(true)}
+                onClick={() => (onNewInBuilder ? onNewInBuilder() : setShowCreate(true))}
               >
                 <PlusIcon size={15} />
               </IconButton>
@@ -257,7 +262,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
               variant="primary"
               size="md"
               tooltip="New agent"
-              onClick={() => setShowCreate(true)}
+              onClick={() => (onNewInBuilder ? onNewInBuilder() : setShowCreate(true))}
             >
               <PlusIcon size={16} />
             </IconButton>
@@ -349,9 +354,18 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                     size="xs"
                     iconSize={13}
                   />
+                  {onEditInBuilder && (
+                    <IconButton
+                      size="xs"
+                      tooltip="Edit in Agent Builder"
+                      onClick={() => onEditInBuilder(item.id)}
+                    >
+                      <WandIcon size={13} className="text-indigo-400" />
+                    </IconButton>
+                  )}
                   <IconButton
                     size="xs"
-                    tooltip="Edit agent"
+                    tooltip="Edit raw Markdown"
                     onClick={() => void handleEdit(item.id)}
                   >
                     <PencilIcon size={13} />
@@ -405,9 +419,18 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   {moveControl}
+                  {onEditInBuilder && (
+                    <IconButton
+                      size="xs"
+                      tooltip="Edit in Agent Builder"
+                      onClick={() => onEditInBuilder(item.id)}
+                    >
+                      <WandIcon size={14} className="text-indigo-400" />
+                    </IconButton>
+                  )}
                   <IconButton
                     size="xs"
-                    tooltip="Edit agent"
+                    tooltip="Edit raw Markdown"
                     onClick={() => void handleEdit(item.id)}
                   >
                     <PencilIcon size={14} />
@@ -504,9 +527,18 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                 <span className="text-[11px] font-mono text-slate-500 truncate">{item.filename}</span>
                 <div className="flex items-center gap-1">
                   {moveControl}
+                  {onEditInBuilder && (
+                    <IconButton
+                      size="sm"
+                      tooltip="Edit in Agent Builder"
+                      onClick={() => onEditInBuilder(item.id)}
+                    >
+                      <WandIcon size={14} className="text-indigo-400" />
+                    </IconButton>
+                  )}
                   <IconButton
                     size="sm"
-                    tooltip="Edit agent"
+                    tooltip="Edit raw Markdown"
                     onClick={() => void handleEdit(item.id)}
                   >
                     <PencilIcon size={14} />
