@@ -2,7 +2,7 @@
 
 # Harness Config Adapter
 
-A sleek, cross-platform desktop app (macOS, Windows, Linux) for managing your global AI coding **skills** and **MCP server configurations** from one central directory (`~/.agents/` by default) and syncing them across all of your harnesses—Claude Code, OpenAI Codex CLI, Google Antigravity, Gemini CLI, OpenCode, Cursor, Windsurf, VS Code / GitHub Copilot, Zed, Cline, Roo Code, Goose, and more.
+A sleek, cross-platform desktop app (macOS, Windows, Linux) for managing your global AI coding **skills**, **instructions**, **agents** (including an **Agent Builder**), **MCP server configurations**, and **plugins** from one central directory (`~/.agents/` by default) and syncing them across all of your harnesses—Claude Code, OpenAI Codex CLI, Google Antigravity, Gemini CLI, OpenCode, Cursor, Windsurf, VS Code / GitHub Copilot, Zed, Cline, Roo Code, Goose, and more.
 
 ---
 
@@ -73,7 +73,12 @@ If either side changes while you review, check again before applying the new pla
 
 - **Central Source of Truth (`~/.agents/` or custom path):**
   - `skills/` — locally authored skills and links to enabled skills from cloned repos.
+  - `instructions/` — modular global instruction files synced across supported harnesses.
+  - `agents/` — global agent definitions (including Agent Builder configs) synced across supported harnesses.
+  - `plugins/` — locally authored plugins and links to enabled plugins from cloned plugin repos.
   - `.sources/` — shallow-cloned (`--depth 1`) open-source git repositories; click **Fetch & Pull** to update every linked harness automatically.
+  - `.plugin-sources/` — shallow-cloned (`--depth 1`) plugin git repositories.
+  - `.disabled/` — disabled skills, instructions, agents, and plugins kept out of active harness syncs (plus repo unlink state).
   - `asset-groups.json` stores folder names, nesting and asset assignments. Uploading includes existing local folders automatically. Cloning or pulling restores the folders. Older repositories without this file use local settings.
   - `mcps.json` — canonical MCP server registry translated safely into each harness's native config format (JSON, JSONC, TOML, YAML).
   - `.backups/` — automatic timestamped backups whenever you choose *Back up & Replace*.
@@ -92,6 +97,8 @@ npm test
 npm run build
 npm run dev
 ```
+
+Electron UI checks (each builds first): `npm run test:layout`, `npm run test:startup`, `npm run test:view-density`, `npm run test:compatibility`, `npm run test:agent-builder`. See [`AGENTS.md`](AGENTS.md) for isolated parallel-worktree testing instructions.
 
 > **Note (npm install scripts):** If your npm configuration blocks postinstall scripts for `electron`, run `npm install-scripts approve electron` before launching `npm run dev`.
 
@@ -114,7 +121,3 @@ npm run dev
      ```
   3. The `.github/workflows/release.yml` workflow builds, tests, packages both Windows (`.exe` + `latest.yml`) and macOS (`.dmg` + `.zip` + `latest-mac.yml`) artifacts, and publishes the release automatically.
   4. Signed and notarized macOS auto-updates require configuring Apple Developer secrets (`CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`) in GitHub Actions.
-
----
-
-## Project Docs
