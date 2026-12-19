@@ -66,6 +66,12 @@ const skills = [
     }))
   }
 ]
+if (process.argv.includes('--large-library')) {
+  for (let i = 1; i <= 1000; i++) {
+    skills.push({ ...skills[0], id: 'task-' + i, displayName: 'Task ' + i,
+      skillPath: '/fixture/skills/task-' + i, files: skills[0].files.slice(0, 1) })
+  }
+}
 const agents = [
   { id: 'agent-on.md', filename: 'agent-on.md', name: 'Enabled agent', description: 'Active agent', enabled: true, filePath: '/fixture/agents/agent-on.md' },
   { id: 'agent-off.md', filename: 'agent-off.md', name: 'Disabled agent', description: 'Inactive agent', enabled: false, filePath: '/fixture/.disabled/agents/agent-off.md' }

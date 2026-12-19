@@ -269,6 +269,7 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
         section="instructions"
         items={filteredInstructions}
         getItemId={(item) => item.id}
+        getSearchText={(item) => [item.title, item.filename].join(" ")}
         config={groupsConfig}
         density={density}
         appearanceStyle={appearanceStyle}

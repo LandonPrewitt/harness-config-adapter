@@ -602,6 +602,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                 section="plugins"
                 items={filteredCentralPlugins}
                 getItemId={(plugin) => plugin.id}
+                getSearchText={(item) => [item.displayName, item.description, item.repoSlug].join(" ")}
                 config={groupsConfig}
                 density={density}
                 appearanceStyle={appearanceStyle}

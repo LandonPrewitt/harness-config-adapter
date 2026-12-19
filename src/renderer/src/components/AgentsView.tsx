@@ -274,6 +274,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
         section="agents"
         items={filteredAgents}
         getItemId={(item) => item.id}
+        getSearchText={(item) => [item.name, item.description, item.filename].join(" ")}
         config={groupsConfig}
         density={density}
         appearanceStyle={appearanceStyle}

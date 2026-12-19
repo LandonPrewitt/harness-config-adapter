@@ -432,6 +432,7 @@ async function testLayout() {
     }
   }
   win.setContentSize(980, 340)
+  await waitFor('innerWidth === 980 && innerHeight === 340')
   await testDiscoveredNavigation(evaluate, waitFor)
   await testCentralPluginOrigins(evaluate, waitFor)
   win.setContentSize(1280, 800)

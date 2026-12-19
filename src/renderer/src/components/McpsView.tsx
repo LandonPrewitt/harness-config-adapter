@@ -285,6 +285,7 @@ export const McpsView: React.FC<McpsViewProps> = ({
         section="mcps"
         items={filteredMcps}
         getItemId={(server) => server.id}
+        getSearchText={(item) => [item.transport, item.command, item.url].join(" ")}
         config={groupsConfig}
         density={density}
         appearanceStyle={appearanceStyle}

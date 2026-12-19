@@ -54,6 +54,10 @@ Your existing files are **never silently overwritten**:
 
 ---
 
+## Find central items
+
+Search Skills, Instructions, Agents, MCP Servers, or Plugins by name or ID within the current status filter. Search includes items beyond the first 24 in each folder and opens matching folders temporarily. Press Escape in the search box or choose **Clear** to restore your folders. Choose **Show more** to load another 24 items.
+
 ## Sync configuration across machines
 
 Open **Settings → Portable Config** on each machine and connect the same configuration repository and branch. Use **Connect** to import into a new central directory, or choose a folder that already contains a clone.
@@ -98,7 +102,7 @@ npm run build
 npm run dev
 ```
 
-Electron UI checks (each builds first): `npm run test:layout`, `npm run test:startup`, `npm run test:view-density`, `npm run test:compatibility`, `npm run test:agent-builder`. See [`AGENTS.md`](AGENTS.md) for isolated parallel-worktree testing instructions.
+Electron UI checks (each builds first): `npm run test:layout`, `npm run test:startup`, `npm run test:view-density`, `npm run test:compatibility`, `npm run test:agent-builder`. After building, run `npx electron tests/renderer/library.cjs` to check search and time opening 1,001 skills. See [`AGENTS.md`](AGENTS.md) for isolated parallel-worktree testing instructions.
 
 > **Note (npm install scripts):** If your npm configuration blocks postinstall scripts for `electron`, run `npm install-scripts approve electron` before launching `npm run dev`.
 

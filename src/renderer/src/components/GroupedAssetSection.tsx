@@ -64,6 +64,7 @@ export interface GroupedItemRenderHelpers {
 export interface GroupedAssetSectionProps<T> {
   section: AssetGroupSection
   items: T[]
+  getSearchText: (item: T) => string
   getItemId: (item: T) => string
   config: SectionGroupsConfig
   density: ViewDensity
@@ -320,7 +321,56 @@ const MoveToGroupButton: React.FC<MoveToGroupButtonProps> = ({
   )
 }
 
-export function GroupedAssetSection<T>({
+const batchSize = 24
+
+export function GroupedAssetSection<T>(props: GroupedAssetSectionProps<T>): React.JSX.Element {
+  const [query, setQuery] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+  const term = query.trim().toLowerCase()
+  const items = term
+    ? props.items.filter(item =>
+        [props.getItemId(item), props.getSearchText(item)].join(' ').toLowerCase().includes(term)
+      )
+    : props.items
+  const clear = (): void => {
+    setQuery('')
+    input.current?.focus()
+  }
+
+  return (
+    <>
+      {(props.items.length > 0 || query) && (
+        <div className="flex items-center gap-3 text-xs text-slate-400">
+          <input
+            ref={input}
+            type="search"
+            aria-label="Search central items"
+            placeholder="Search central items?"
+            className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950/50 px-3 py-2 text-slate-100 focus:border-indigo-400"
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Escape' && query) {
+                event.preventDefault()
+                event.stopPropagation()
+                clear()
+              }
+            }}
+          />
+          <span role="status">{items.length} of {props.items.length}</span>
+          {query && <button type="button" className="text-indigo-300 hover:underline" onClick={clear}>Clear</button>}
+        </div>
+      )}
+      {term && !items.length && props.items.length > 0 && (
+        <p className="text-sm text-slate-400">No matches. Try another search or change the status filter.</p>
+      )}
+      <AssetRows {...props} items={items} searchTerm={term} hideEmptyGroups={!!term || props.hideEmptyGroups} />
+    </>
+  )
+}
+
+function AssetRows<T>({
+  searchTerm,
   section,
   items,
   getItemId,
@@ -336,18 +386,43 @@ export function GroupedAssetSection<T>({
   collapseControlRef,
   onGroupsCollapseStateChange,
   hideEmptyGroups = false
-}: GroupedAssetSectionProps<T>): React.JSX.Element {
+}: GroupedAssetSectionProps<T> & { searchTerm: string }): React.JSX.Element {
+  const [limits, setLimits] = useState(new Map<string | null, number>())
+  const [searchGroups, setSearchGroups] = useState<ReadonlySet<string> | null>(null)
+  const [previousTerm, setPreviousTerm] = useState(searchTerm)
+  if (previousTerm !== searchTerm) {
+    setPreviousTerm(searchTerm)
+    setLimits(new Map())
+    setSearchGroups(null)
+  }
+  const allGroups = useMemo(() => new Set(config.groups.map(group => group.id)), [config.groups])
+  const page = useCallback((rows: T[], group: string | null = null) =>
+    rows.slice(0, limits.get(group) ?? batchSize), [limits])
+  const showMore = (rows: T[], group: string | null = null): React.ReactNode => {
+    const limit = limits.get(group) ?? batchSize
+    if (rows.length <= limit) return null
+    return (
+      <button
+        type="button"
+        className="w-full rounded-lg py-2 text-xs font-medium text-indigo-300 hover:bg-indigo-500/10"
+        onClick={() => setLimits(prev => new Map(prev).set(group, limit + batchSize))}
+      >
+        Show more ({limit} of {rows.length} shown)
+      </button>
+    )
+  }
   const getExpandedGroups = useCallback(
-    () => expandedGroupsBySection.get(section) ?? noExpandedGroups,
-    [section]
+    () => searchTerm ? searchGroups ?? allGroups : expandedGroupsBySection.get(section) ?? noExpandedGroups,
+    [section, searchTerm, searchGroups, allGroups]
   )
   const expandedGroups = useSyncExternalStore(subscribeToExpandedGroups, getExpandedGroups)
   const setExpandedGroups = useCallback(
     (next: ReadonlySet<string>) => {
+      if (searchTerm) return setSearchGroups(next)
       expandedGroupsBySection.set(section, next)
       expandedGroupListeners.forEach((listener) => listener())
     },
-    [section]
+    [section, searchTerm]
   )
   const [creatingParentId, setCreatingParentId] = useState<string | null | undefined>(undefined)
   const [draftGroupName, setDraftGroupName] = useState('')
@@ -561,17 +636,17 @@ export function GroupedAssetSection<T>({
         if (!expandedGroups.has(node.group.id)) continue
         walk(node.children)
         const direct = itemsByGroup.get(node.group.id) ?? []
-        for (const item of direct) {
+        for (const item of page(direct, node.group.id)) {
           ordered.push(getItemId(item))
         }
       }
     }
     walk(tree)
-    for (const item of ungroupedItems) {
+    for (const item of page(ungroupedItems)) {
       ordered.push(getItemId(item))
     }
     return ordered
-  }, [tree, expandedGroups, itemsByGroup, ungroupedItems, getItemId])
+  }, [tree, expandedGroups, itemsByGroup, ungroupedItems, getItemId, page])
 
   const visibleItemIdSet = useMemo(() => new Set(visibleItemIds), [visibleItemIds])
 
@@ -1109,7 +1184,8 @@ export function GroupedAssetSection<T>({
 
             {visibleChildren.map((child) => renderGroupNode(child))}
 
-            {directItems.length > 0 && renderItemList(directItems)}
+            {directItems.length > 0 && renderItemList(page(directItems, group.id))}
+            {showMore(directItems, group.id)}
 
             {visibleChildren.length === 0 && directItems.length === 0 && !isCreatingChild && (
               <div className="rounded-lg border border-dashed border-slate-800/80 bg-[#0e121c]/40 px-3 py-2 text-[11px] text-slate-500">
@@ -1351,11 +1427,12 @@ export function GroupedAssetSection<T>({
 
             {visibleChildren.map((child) => renderTabularGroupNode(child, depth + 1))}
 
-            {directItems.map((item) => (
+            {page(directItems, group.id).map((item) => (
               <React.Fragment key={getItemId(item)}>
                 {renderWithHelpers(item, depth + 1)}
               </React.Fragment>
             ))}
+            {showMore(directItems, group.id)}
 
             {visibleChildren.length === 0 && directItems.length === 0 && !isCreatingChild && (
               <div
@@ -1445,7 +1522,7 @@ export function GroupedAssetSection<T>({
               </div>
             )}
             {flatItems.length > 0 ? (
-              flatItems.map((item) => (
+              page(flatItems).map((item) => (
                 <React.Fragment key={getItemId(item)}>{renderWithHelpers(item, 0)}</React.Fragment>
               ))
             ) : (
@@ -1453,6 +1530,7 @@ export function GroupedAssetSection<T>({
                 Drop to ungroup
               </div>
             )}
+            {showMore(flatItems)}
           </div>
         )}
       </div>
@@ -1461,7 +1539,7 @@ export function GroupedAssetSection<T>({
 
   // Zero clutter when no groups exist (and not currently creating one)
   if (!hasGroups && creatingParentId !== null) {
-    return <>{renderItemList(items)}</>
+    return <>{renderItemList(page(items))}{showMore(items)}</>
   }
 
   return (
@@ -1499,7 +1577,7 @@ export function GroupedAssetSection<T>({
             </div>
           )}
           {ungroupedItems.length > 0 ? (
-            renderItemList(ungroupedItems)
+            <>{renderItemList(page(ungroupedItems))}{showMore(ungroupedItems)}</>
           ) : (
             <div className="rounded-xl border border-dashed border-slate-800 bg-[#0e121c]/40 px-4 py-3 text-center text-xs text-slate-500">
               Drop to ungroup

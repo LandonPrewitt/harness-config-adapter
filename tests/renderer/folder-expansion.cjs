@@ -52,6 +52,13 @@ async function testFolderExpansion() {
   await waitFor(closed('skills root'))
   assert.equal(await evaluate(visible(skill)), false)
   assert.equal(await evaluate(`${folder('skills nested')}.closest('[inert]') !== null`), true)
+  const search = 'document.querySelector("main input[type=search]")'
+  await evaluate(`${search}.focus()`)
+  win.webContents.focus()
+  await win.webContents.insertText('Fixture skill')
+  await waitFor(`${open('skills root')} && ${open('skills nested')} && ${visible(skill)}`)
+  await evaluate(`${search}.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+  await waitFor(`${closed('skills root')} && ${closed('skills nested')}`)
   await evaluate(`${folder('skills root')}.focus()`)
   win.webContents.focus()
   win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Space' })

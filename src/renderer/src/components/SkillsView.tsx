@@ -890,6 +890,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
               section="skills"
               items={filteredCentralSkills}
               getItemId={(skill) => skill.id}
+              getSearchText={(item) => [item.displayName, item.description, item.repoSlug].join(" ")}
               config={groupsConfig}
               density={density}
               appearanceStyle={appearanceStyle}
