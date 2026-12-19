@@ -57,7 +57,6 @@ import { hasAnyCollapsible } from '../utils/collapseState'
 
 const AGENTS_TABULAR_COLUMNS: readonly TabularColumn[] = [
   { key: 'name', label: 'Agent / Group', width: 'minmax(0, 1fr)' },
-  { key: 'status', label: 'Status', width: '92px' },
   { key: 'actions', label: 'Actions', width: '142px', align: 'right' },
   { key: 'active', label: 'Active', width: '64px', align: 'right' }
 ]
@@ -333,16 +332,6 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                       </div>
                     )}
                   </div>
-                </div>
-
-                <div className="min-w-0">
-                  <span
-                    className={`font-mono text-[10.5px] ${
-                      item.enabled ? 'text-slate-400' : 'text-slate-600'
-                    }`}
-                  >
-                    {item.enabled ? 'enabled' : 'disabled'}
-                  </span>
                 </div>
 
                 <TabularActions>

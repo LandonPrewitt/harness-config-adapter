@@ -56,7 +56,6 @@ import { hasAnyCollapsible } from '../utils/collapseState'
 
 const INSTRUCTIONS_TABULAR_COLUMNS: readonly TabularColumn[] = [
   { key: 'name', label: 'Instruction / Group', width: 'minmax(0, 1fr)' },
-  { key: 'status', label: 'Status', width: '92px' },
   { key: 'actions', label: 'Actions', width: '116px', align: 'right' },
   { key: 'active', label: 'Active', width: '64px', align: 'right' }
 ]
@@ -321,16 +320,6 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                       </div>
                     )}
                   </div>
-                </div>
-
-                <div className="min-w-0">
-                  <span
-                    className={`font-mono text-[10.5px] ${
-                      item.enabled ? 'text-slate-400' : 'text-slate-600'
-                    }`}
-                  >
-                    {item.enabled ? 'enabled' : 'disabled'}
-                  </span>
                 </div>
 
                 <TabularActions>
