@@ -1,3 +1,4 @@
+import { compareNames } from '../utils/compareNames'
 import { LocationLink } from './ui/LocationLink'
 import React, { useRef, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
@@ -111,7 +112,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
     .slice()
     .sort(
       (a, b) =>
-        a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) ||
+        compareNames(a.name, b.name) ||
         a.id.localeCompare(b.id)
     )
   const visibleDiscovered = discoveredAgents.filter((a) => !a.ignored)

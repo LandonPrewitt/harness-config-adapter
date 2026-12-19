@@ -35,7 +35,7 @@ export const changeBetweenScans = serialized
 
 async function snapshot(
   settings: AppSettings,
-  options?: { includeRepos?: boolean; refreshVersions?: boolean }
+  options?: { includeDisplayDetails?: boolean; refreshVersions?: boolean }
 ) {
   const result = await inspect(settings, options)
   conflicts = new Map(result.scan.conflicts.map(c => [c.id, result.work.get(c.id)!.signature]))
@@ -48,18 +48,18 @@ export function runScan(settings: AppSettings, options?: ScanOptions) {
 
 export function runScanAnd<T>(settings: AppSettings, options: ScanOptions | undefined, operation: (scan: ScanResult) => Promise<T>) {
   return serialized(async () => {
-    const { scan } = await snapshot(settings, { includeRepos: true, refreshVersions: options?.refreshVersions })
+    const { scan } = await snapshot(settings, { includeDisplayDetails: true, refreshVersions: options?.refreshVersions })
     return operation(scan)
   })
 }
 
 export function withFreshScan<T>(loadSettings: () => Promise<AppSettings>, operation: (scan: ScanResult) => Promise<T>) {
-  return serialized(async () => operation((await inspect(await loadSettings(), { includeRepos: false })).scan))
+  return serialized(async () => operation((await inspect(await loadSettings(), { includeDisplayDetails: false })).scan))
 }
 
 export function runPlanSync(settings: AppSettings): Promise<SyncPlanPreview> {
   return serialized(async () => {
-    const { work, items, scan } = await snapshot(settings, { includeRepos: false })
+    const { work, items, scan } = await snapshot(settings, { includeDisplayDetails: false })
     const planId = randomUUID()
     preview = { id: planId, settings: digest(settings),
       signatures: new Map(Array.from(work, ([id, row]) => [id, row.signature])) }
@@ -161,7 +161,7 @@ export function runApplySync(settings: AppSettings, planId: string): Promise<Syn
       throw new Error('Sync preview expired or settings changed. Preview again.')
     }
     preview = undefined
-    const { work, state, scan } = await snapshot(settings, { includeRepos: false })
+    const { work, state, scan } = await snapshot(settings, { includeDisplayDetails: false })
     const result: SyncApplyResult = {
       planId, applied: 0, unchanged: 0, conflicts: scan.conflicts, errors: [], warnings: []
     }
@@ -208,7 +208,7 @@ export function runResolveConflict(
 ): Promise<{ ok: boolean; message: string; backupPath?: string }> {
   return serialized(async () => {
     const expected = conflicts.get(conflictId)
-    const { state, work, scan } = await inspect(settings, { includeRepos: false })
+    const { state, work, scan } = await inspect(settings, { includeDisplayDetails: false })
     const row = work.get(conflictId)
     if (!row || row.item.action !== 'conflict' || row.signature !== expected) {
       throw new Error('Conflict changed or expired. Scan again.')

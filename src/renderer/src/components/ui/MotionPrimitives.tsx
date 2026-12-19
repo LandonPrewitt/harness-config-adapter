@@ -78,7 +78,7 @@ export const AnimatedModal: React.FC<AnimatedModalProps> = ({
 
 export interface CollapsibleProps {
   open: boolean
-  children: React.ReactNode
+  children: React.ReactNode | (() => React.ReactNode)
   className?: string
 }
 
@@ -108,7 +108,9 @@ export const Collapsible: React.FC<CollapsibleProps> = ({ open, children, classN
       className={`overflow-hidden ${open ? '' : 'pointer-events-none'} ${className}`}
     >
       {/* Hide settled closed children from layout so native drag snapshots never capture collapsed panels */}
-      <div className={hideContent ? 'hidden' : undefined}>{children}</div>
+      <div className={hideContent ? 'hidden' : undefined}>
+        {typeof children === 'function' ? (hideContent ? null : children()) : children}
+      </div>
     </motion.div>
   )
 }

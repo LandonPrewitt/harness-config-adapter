@@ -5,8 +5,25 @@ const os = require('node:os')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
 
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'hca-startup-'))
-process.env.HOME = process.env.USERPROFILE = profile
+// Chromium holds the profile open until Electron exits on Windows.
+if (!process.versions.electron) {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'hca-startup-'))
+  try {
+    const { spawnSync } = require('node:child_process')
+    const env = { ...process.env, HCA_STARTUP_PROFILE: profile }
+    delete env.ELECTRON_RUN_AS_NODE
+    const child = spawnSync(require('electron'), [__filename], { env, stdio: 'inherit' })
+    if (child.error) throw child.error
+    process.exitCode = child.status ?? 1
+  } finally {
+    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 })
+  }
+  return
+}
+
+const profile = process.env.HCA_STARTUP_PROFILE
+if (!profile) throw Error('Run this test with npm run test:startup')
+process.env.HOME = process.env.USERPROFILE = process.env.APPDATA = process.env.XDG_CONFIG_HOME = profile
 app.setPath('userData', profile)
 fs.writeFileSync(path.join(profile, 'adapter-settings.json'), JSON.stringify({
   centralRoot: path.join(profile, 'central'), onboardingCompleted: true
@@ -221,11 +238,10 @@ async function testStartup() {
   assert.equal(await evaluate(visible), true)
 
   scan.resolve()
-  await checkStage('Preparing workspace…')
-  workspace.resolve()
-  waitingFor = 'Overview to render'
+  waitingFor = 'Overview to render before repository status resolves'
   while (!await evaluate(`document.querySelector('main h1')?.textContent === 'Overview'`)) await delay(50)
   assert.equal(await evaluate(visible), false)
+  workspace.resolve()
   console.log('The icon is visible on the first frame and rotates during Starting app… while the renderer is busy; the indicator persists until Overview renders')
   await testPortableConfig(evaluate)
 }
@@ -233,7 +249,6 @@ async function testStartup() {
 function finish(error) {
   clearTimeout(timeout)
   if (error) console.error(error)
-  fs.rmSync(profile, { recursive: true, force: true })
   app.exit(error ? 1 : 0)
 }
 

@@ -215,6 +215,8 @@ describe('localAssets store', () => {
     await fs.writeFile(path.join(created.skillPath, 'scripts', 'run.py'), 'print("ok")\n', 'utf8')
 
     const listed = await listCentralSkills(root)
+    const summaries = await listCentralSkills(root, false)
+    expect(summaries).toEqual(listed.map(skill => ({ ...skill, files: undefined })))
     expect(listed[0].files?.map((f) => f.relativePath)).toEqual([
       'SKILL.md',
       'config.yaml',

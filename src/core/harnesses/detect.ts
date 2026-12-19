@@ -41,6 +41,7 @@ async function countSkills(dirPath: string, depth = 0, visited = new Set<string>
 }
 
 export interface DetectHarnessesOptions {
+  countExistingSkills?: boolean
   refreshVersions?: boolean
 }
 
@@ -48,6 +49,13 @@ export function detectHarnesses(
   settings: AppSettings,
   options?: DetectHarnessesOptions
 ): Promise<HarnessStatus[]> {
+  // Several harnesses can share a skills folder. Only reuse counts within this scan.
+  const counts = new Map<string, Promise<number>>()
+  const existingSkills = (dir: string): Promise<number> => {
+    const pending = counts.get(dir) ?? countSkills(dir)
+    counts.set(dir, pending)
+    return pending
+  }
   const builtIns = BUILT_IN_HARNESSES.map(({ resolvePaths, ...spec }) => {
     const resolved = resolvePaths(os.homedir(), process.platform)
     return {
@@ -88,7 +96,7 @@ export function detectHarnesses(
     }
     const configRootPath = detectDirs[0] ?? path.dirname(spec.skillsPath)
     const [existingSkillCount, versionInfo] = await Promise.all([
-      countSkills(spec.skillsPath),
+      options?.countExistingSkills === false ? 0 : existingSkills(spec.skillsPath),
       !spec.isCustom && (enabled || detected)
         ? detectHarnessVersion(spec.id, { forceRefresh: options?.refreshVersions })
         : spec.isCustom ? undefined : evaluateHarnessVersion(spec.id)

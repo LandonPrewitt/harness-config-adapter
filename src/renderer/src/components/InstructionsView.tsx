@@ -1,3 +1,4 @@
+import { compareNames } from '../utils/compareNames'
 import { LocationLink } from './ui/LocationLink'
 import React, { useRef, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
@@ -106,7 +107,7 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
     .slice()
     .sort(
       (a, b) =>
-        a.filename.localeCompare(b.filename, undefined, { sensitivity: 'base' }) ||
+        compareNames(a.filename, b.filename) ||
         a.id.localeCompare(b.id)
     )
   const visibleDiscovered = discoveredInstructions.filter((a) => !a.ignored)

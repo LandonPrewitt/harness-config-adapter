@@ -323,10 +323,13 @@ async function testFolderExpansion() {
         const context = `${style} / ${sectionLabel} / ${density}`
         const itemRow = `${text('main span', itemName)}?.closest('[draggable="true"]')`
         const drawerNode = text('main span', drawerText)
-        const drawerPanel = `${drawerNode}?.closest('.overflow-hidden[aria-hidden]')`
+        const drawerPanel = style === 'Tabular Grid' || density === 'Compact'
+          ? `${itemRow}?.nextElementSibling`
+          : `${itemRow}?.querySelector('.overflow-hidden[aria-hidden]')`
 
         await waitFor(`Boolean(${itemRow}) && Boolean(${drawerPanel})`)
 
+        assert.equal(await evaluate(`Boolean(${drawerNode})`), false, context)
         // 1. Initial closed mount: 0 height, zero protruding descendants, bounded draggables
         assert.equal(await evaluate(`${drawerPanel}.getAttribute('aria-hidden')`), 'true', `${context}: expected initial closed`)
         await assertClosedCollapsiblesZeroHeight(`${context} (initial closed)`)
@@ -352,7 +355,7 @@ async function testFolderExpansion() {
             : itemRow
         await evaluate(`${toggleTrigger}.click()`)
         await waitFor(
-          `${drawerPanel}.getAttribute('aria-hidden') === 'false' && ${drawerPanel}.getBoundingClientRect().height > 20 && Number(getComputedStyle(${drawerPanel}).opacity) === 1`
+          `Boolean(${drawerNode}) && ${drawerPanel}.getAttribute('aria-hidden') === 'false' && ${drawerPanel}.getBoundingClientRect().height > 20 && Number(getComputedStyle(${drawerPanel}).opacity) === 1`
         )
         await assertDraggableBounds(`${context} (expanded)`)
 
@@ -375,7 +378,7 @@ async function testFolderExpansion() {
         // 4. Toggle closed: settles back to 0 height with zero laid-out descendants & bounded draggables
         await evaluate(`${toggleTrigger}.click()`)
         await waitFor(
-          `${drawerPanel}.getAttribute('aria-hidden') === 'true' && ${drawerPanel}.getBoundingClientRect().height === 0 && ${drawerNode}.getClientRects().length === 0`
+          `${drawerPanel}.getAttribute('aria-hidden') === 'true' && ${drawerPanel}.getBoundingClientRect().height === 0 && !${drawerNode}`
         )
         await assertClosedCollapsiblesZeroHeight(`${context} (after close)`)
         await assertDraggableBounds(`${context} (after close)`)

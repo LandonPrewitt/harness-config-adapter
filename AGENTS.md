@@ -24,6 +24,7 @@ When running Electron tests or interactive app sessions across parallel Git work
 
 3. **Electron UI and renderer tests**
    - Build first (`npm run build`), then run the packaged scripts (`npm run test:layout`, `npm run test:startup`, `npm run test:view-density`, `npm run test:compatibility`, `npm run test:agent-builder`) or direct Electron scripts (`npx electron tests/renderer/folder-expansion.cjs`, `npx electron tests/renderer/portable-checkout.cjs`, `npx electron tests/renderer/discovered-deletion.cjs`).
+   - Run the startup check with `npm run test:startup` or, after building, `node tests/renderer/startup.cjs` so the parent process can clean up the isolated profile after Electron exits.
    - **Main-process Electron tests:** Create a temporary directory with `fs.mkdtempSync(path.join(os.tmpdir(), '...'))`, point `HOME`, `USERPROFILE`, `APPDATA`, and `XDG_CONFIG_HOME` at it, call `app.setPath('userData', tempDir)`, unset `ELECTRON_RENDERER_URL`, seed `adapter-settings.json` inside `userData` with a temporary `centralRoot`, and use local bare Git repositories (`git init --bare`) for Portable Config sync tests. Clean up the temporary directory when done.
    - **Renderer-only preload tests** (`tests/renderer/library.cjs`, `tests/renderer/layout.cjs`, `tests/renderer/folder-expansion.cjs`): Use non-persistent, in-memory `BrowserWindow` `webPreferences.partition` names (without a `persist:` prefix) so no shared browser storage is written to disk.
 

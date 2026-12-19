@@ -56,6 +56,8 @@ Your existing files are **never silently overwritten**:
 
 ## Find central items
 
+Overview opens as soon as settings and the harness scan are ready. Git repository status can finish loading in the background. Skill file lists and repository contents render when expanded.
+
 Search Skills, Instructions, Agents, MCP Servers, or Plugins by name or ID within the current status filter. Search includes items beyond the first 24 in each folder and opens matching folders temporarily. Press Escape in the search box or choose **Clear** to restore your folders. Choose **Show more** to load another 24 items.
 
 ## Sync configuration across machines

@@ -47,8 +47,8 @@ const pluginWorkStatus = {
   remove: 'cleanup', skip: 'skipped'
 } as const satisfies Record<SyncItemAction, Exclude<PluginHarnessConfigState['status'], 'unsupported'>>
 
-async function skillsAt(root: string) {
-  const skills = await listCentralSkills(root)
+async function skillsAt(root: string, includeFiles: boolean) {
+  const skills = await listCentralSkills(root, includeFiles)
   const dir = path.join(root, 'skills')
   for (const file of await fs.readdir(dir, { withFileTypes: true })) {
     if (file.isFile() && !file.name.startsWith('.')) {
@@ -97,7 +97,7 @@ async function readCentralInstructionsMap(
 }
 
 export interface InspectOptions {
-  includeRepos?: boolean
+  includeDisplayDetails?: boolean
   refreshVersions?: boolean
 }
 
@@ -122,7 +122,7 @@ async function bundledPluginSkillsAt(pluginDir: string): Promise<Array<{ id: str
 export async function inspect(settings: AppSettings, options?: InspectOptions) {
   const root = settings.centralRoot
   if (!path.isAbsolute(root)) throw new Error('Expected an absolute central root')
-  const includeRepos = options?.includeRepos ?? true
+  const includeDisplayDetails = options?.includeDisplayDetails ?? true
   await ensureCentralRoot(root)
   const [
     state,
@@ -141,12 +141,12 @@ export async function inspect(settings: AppSettings, options?: InspectOptions) {
     centralPlugins
   ] = await Promise.all([
     openState(root),
-    detectHarnesses(settings, { refreshVersions: options?.refreshVersions }),
-    skillsAt(root),
+    detectHarnesses(settings, { countExistingSkills: includeDisplayDetails, refreshVersions: options?.refreshVersions }),
+    skillsAt(root, includeDisplayDetails),
     agentsAt(root),
     listCentralPlugins(root),
     readRegistry(root),
-    includeRepos ? listRepositories(root) : Promise.resolve([]),
+    includeDisplayDetails ? listRepositories(root) : Promise.resolve([]),
     disabledIds(root, 'skills'),
     disabledIds(root, 'agents'),
     disabledIds(root, 'plugins'),

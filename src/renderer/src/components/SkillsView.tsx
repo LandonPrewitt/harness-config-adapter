@@ -1,3 +1,4 @@
+import { compareNames } from '../utils/compareNames'
 import { LocationLink } from './ui/LocationLink'
 import { ConfigOriginBadge } from './ui/ConfigOriginBadge'
 import React, { useRef, useState } from 'react'
@@ -162,7 +163,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
     ...disabledSkills.map((s) => ({ ...s, enabled: false }))
   ].sort(
     (a, b) =>
-      a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' }) ||
+      compareNames(a.displayName, b.displayName) ||
       a.id.localeCompare(b.id)
   )
   const discoveredSkillsAll = discoveredAssets.filter((a) => a.kind === 'skill')
@@ -304,7 +305,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
     const dirKeys = Array.from(grouped.keys()).sort((a, b) => {
       if (a === '') return -1
       if (b === '') return 1
-      return a.localeCompare(b, undefined, { sensitivity: 'base' })
+      return compareNames(a, b)
     })
 
     return (
@@ -395,7 +396,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
     const dirKeys = Array.from(grouped.keys()).sort((a, b) => {
       if (a === '') return -1
       if (b === '') return 1
-      return a.localeCompare(b, undefined, { sensitivity: 'base' })
+      return compareNames(a, b)
     })
 
     return (
@@ -940,7 +941,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                       density={density}
                       interactive
                       onClick={handleRowClick}
-                      expandedContent={renderTabularSkillFilesPanel(skill, depth, isExpanded)}
+                      expandedContent={() => renderTabularSkillFilesPanel(skill, depth, isExpanded)}
                     >
                       <div
                         style={{ paddingLeft: depth * 16 }}
@@ -1260,7 +1261,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                         </div>
                       </div>
                       <Collapsible open={isExpanded}>
-                        {renderSkillFilesPanel(skill)}
+                        {() => renderSkillFilesPanel(skill)}
                       </Collapsible>
                     </div>
                   )
@@ -1392,7 +1393,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                         </div>
                       )}
                       <Collapsible open={isExpanded} className="-mx-4 mt-3">
-                        {renderSkillFilesPanel(skill)}
+                        {() => renderSkillFilesPanel(skill)}
                       </Collapsible>
                     </div>
 
@@ -1579,53 +1580,55 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                       </div>
 
                       <Collapsible open={!isCollapsed}>
-                        <div className="p-4">
-                          {repo.skills.length === 0 ? (
-                            <div className="text-xs text-slate-500">No SKILL.md folders found</div>
-                          ) : (
-                            <div className="space-y-2">
-                              {repo.skills.map((skill) => (
-                                <div
-                                  key={`${repo.slug}:${skill.relativePath}`}
-                                  className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition-colors ${
-                                    skill.enabled
-                                      ? 'border-emerald-500/25 bg-emerald-950/15'
-                                      : 'border-slate-800/80 bg-[#0b0e14] hover:border-slate-700'
-                                  }`}
-                                >
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-2">
-                                      <span className="text-xs font-medium text-slate-100 whitespace-nowrap shrink-0">
-                                        {skill.displayName}
-                                      </span>
-                                      <span className="text-[10px] font-mono text-slate-500 truncate">
-                                        <LocationLink path={skill.relativePath} basePath={repo.repoPath} />
-                                      </span>
+                        {() => (
+                          <div className="p-4">
+                            {repo.skills.length === 0 ? (
+                              <div className="text-xs text-slate-500">No SKILL.md folders found</div>
+                            ) : (
+                              <div className="space-y-2">
+                                {repo.skills.map((skill) => (
+                                  <div
+                                    key={`${repo.slug}:${skill.relativePath}`}
+                                    className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition-colors ${
+                                      skill.enabled
+                                        ? 'border-emerald-500/25 bg-emerald-950/15'
+                                        : 'border-slate-800/80 bg-[#0b0e14] hover:border-slate-700'
+                                    }`}
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-xs font-medium text-slate-100 whitespace-nowrap shrink-0">
+                                          {skill.displayName}
+                                        </span>
+                                        <span className="text-[10px] font-mono text-slate-500 truncate">
+                                          <LocationLink path={skill.relativePath} basePath={repo.repoPath} />
+                                        </span>
+                                      </div>
+                                      {skill.description && (
+                                        <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                                          {skill.description}
+                                        </p>
+                                      )}
                                     </div>
-                                    {skill.description && (
-                                      <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                                        {skill.description}
-                                      </p>
-                                    )}
+                                    <RepoItemToggleButton
+                                      enabled={skill.enabled}
+                                      removeTooltip="Remove from central skills"
+                                      addTooltip="Add to central skills"
+                                      onClick={() =>
+                                        void onToggleRepoSkill(
+                                          repo.slug,
+                                          skill.relativePath,
+                                          skill.skillName,
+                                          !skill.enabled
+                                        )
+                                      }
+                                    />
                                   </div>
-                                  <RepoItemToggleButton
-                                    enabled={skill.enabled}
-                                    removeTooltip="Remove from central skills"
-                                    addTooltip="Add to central skills"
-                                    onClick={() =>
-                                      void onToggleRepoSkill(
-                                        repo.slug,
-                                        skill.relativePath,
-                                        skill.skillName,
-                                        !skill.enabled
-                                      )
-                                    }
-                                  />
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </Collapsible>
                     </div>
                   )

@@ -1,3 +1,4 @@
+import { compareNames } from '../utils/compareNames'
 import { LocationLink } from './ui/LocationLink'
 import { ConfigOriginBadge } from './ui/ConfigOriginBadge'
 import { CompatibilityNotes } from './CompatibilityNotes'
@@ -293,7 +294,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
     ...disabledPlugins.map((p) => ({ ...p, enabled: false }))
   ].sort(
     (a, b) =>
-      a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' }) ||
+      compareNames(a.displayName, b.displayName) ||
       a.id.localeCompare(b.id)
   )
 
@@ -349,7 +350,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
   const sortedDiscovered = discoveredPlugins
     .slice()
     .sort((a, b) =>
-      a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' })
+      compareNames(a.displayName, b.displayName)
     )
   const visibleDiscovered = sortedDiscovered.filter((p) => !p.ignored)
   const hiddenDiscovered = sortedDiscovered.filter((p) => p.ignored)
@@ -684,7 +685,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                         density={density}
                         interactive
                         onClick={handleRowClick}
-                        expandedContent={
+                        expandedContent={() =>
                           <div
                             inert={!isExpanded}
                             style={{ paddingLeft: `${36 + depth * 16}px` }}
@@ -1022,15 +1023,19 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                           </div>
                         </div>
                         <Collapsible open={isExpanded}>
-                          {source && (
-                            <div inert={!isExpanded} className="px-3.5 py-2">{source}</div>
+                          {() => (
+                            <>
+                              {source && (
+                                <div inert={!isExpanded} className="px-3.5 py-2">{source}</div>
+                              )}
+                              {compatibilityNotes.length > 0 && (
+                                <div inert={!isExpanded} className="px-3.5 py-2">
+                                  <CompatibilityNotes notes={compatibilityNotes} />
+                                </div>
+                              )}
+                              {renderBundledContentsPanel(plugin)}
+                            </>
                           )}
-                          {compatibilityNotes.length > 0 && (
-                            <div inert={!isExpanded} className="px-3.5 py-2">
-                              <CompatibilityNotes notes={compatibilityNotes} />
-                            </div>
-                          )}
-                          {renderBundledContentsPanel(plugin)}
                         </Collapsible>
                       </div>
                     )
@@ -1194,7 +1199,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                         </button>
 
                         <Collapsible open={isExpanded}>
-                          <div className="-mx-4 mt-2">{renderBundledContentsPanel(plugin)}</div>
+                          {() => <div className="-mx-4 mt-2">{renderBundledContentsPanel(plugin)}</div>}
                         </Collapsible>
                       </div>
 
@@ -1369,61 +1374,63 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                       </div>
 
                       <Collapsible open={!isCollapsed}>
-                        <div className="p-4">
-                          {repo.plugins.length === 0 ? (
-                            <div className="text-xs text-slate-500">
-                              No plugin manifests found.
-                            </div>
-                          ) : (
-                            <div className="space-y-2">
-                              {repo.plugins.map((plugin) => (
-                                <div
-                                  key={`${repo.slug}:${plugin.relativePath}`}
-                                  className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition-colors ${
-                                    plugin.enabled
-                                      ? 'border-emerald-500/25 bg-emerald-950/15'
-                                      : 'border-slate-800/80 bg-[#0b0e14] hover:border-slate-700'
-                                  }`}
-                                >
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                      <span className="text-xs font-medium text-slate-100 whitespace-nowrap shrink-0">
-                                        {plugin.displayName}
-                                      </span>
-                                      <span
-                                        className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${formatBadgeTone(plugin.format)}`}
-                                      >
-                                        {plugin.format}
-                                      </span>
-                                      {renderComponentBadges(plugin)}
-                                      <span className="text-[10px] font-mono text-slate-500 truncate">
-                                        <LocationLink path={plugin.relativePath} basePath={repo.repoPath} />
-                                      </span>
+                        {() => (
+                          <div className="p-4">
+                            {repo.plugins.length === 0 ? (
+                              <div className="text-xs text-slate-500">
+                                No plugin manifests found.
+                              </div>
+                            ) : (
+                              <div className="space-y-2">
+                                {repo.plugins.map((plugin) => (
+                                  <div
+                                    key={`${repo.slug}:${plugin.relativePath}`}
+                                    className={`flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 transition-colors ${
+                                      plugin.enabled
+                                        ? 'border-emerald-500/25 bg-emerald-950/15'
+                                        : 'border-slate-800/80 bg-[#0b0e14] hover:border-slate-700'
+                                    }`}
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span className="text-xs font-medium text-slate-100 whitespace-nowrap shrink-0">
+                                          {plugin.displayName}
+                                        </span>
+                                        <span
+                                          className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${formatBadgeTone(plugin.format)}`}
+                                        >
+                                          {plugin.format}
+                                        </span>
+                                        {renderComponentBadges(plugin)}
+                                        <span className="text-[10px] font-mono text-slate-500 truncate">
+                                          <LocationLink path={plugin.relativePath} basePath={repo.repoPath} />
+                                        </span>
+                                      </div>
+                                      {plugin.description && (
+                                        <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                                          {plugin.description}
+                                        </p>
+                                      )}
                                     </div>
-                                    {plugin.description && (
-                                      <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                                        {plugin.description}
-                                      </p>
-                                    )}
+                                    <RepoItemToggleButton
+                                      enabled={plugin.enabled}
+                                      removeTooltip="Remove from central plugins"
+                                      addTooltip="Add to central plugins"
+                                      onClick={() =>
+                                        void onToggleRepoPlugin(
+                                          repo.slug,
+                                          plugin.relativePath,
+                                          plugin.pluginName,
+                                          !plugin.enabled
+                                        )
+                                      }
+                                    />
                                   </div>
-                                  <RepoItemToggleButton
-                                    enabled={plugin.enabled}
-                                    removeTooltip="Remove from central plugins"
-                                    addTooltip="Add to central plugins"
-                                    onClick={() =>
-                                      void onToggleRepoPlugin(
-                                        repo.slug,
-                                        plugin.relativePath,
-                                        plugin.pluginName,
-                                        !plugin.enabled
-                                      )
-                                    }
-                                  />
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </Collapsible>
                     </div>
                   )

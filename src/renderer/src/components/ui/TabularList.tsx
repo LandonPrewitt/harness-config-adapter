@@ -69,7 +69,7 @@ export interface TabularRowProps {
   interactive?: boolean
   onClick?: (e: React.MouseEvent<HTMLDivElement>) => void
   children: React.ReactNode
-  expandedContent?: React.ReactNode
+  expandedContent?: React.ReactNode | (() => React.ReactNode)
 }
 
 const ROW_DENSITY_CLASS: Record<ViewDensity, string> = {

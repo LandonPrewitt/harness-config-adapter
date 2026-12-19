@@ -17,7 +17,7 @@
     "test:agent-builder": "npm run build && electron tests/renderer/agent-builder.cjs",
     "test:compatibility": "npm run build && electron tests/renderer/compatibility-notes.cjs",
     "test:layout": "npm run build && electron tests/renderer/layout.cjs",
-    "test:startup": "npm run build && electron tests/renderer/startup.cjs",
+    "test:startup": "npm run build && node tests/renderer/startup.cjs",
     "test:view-density": "npm run build && electron tests/renderer/view-density.cjs",
     "test:watch": "vitest"
   },

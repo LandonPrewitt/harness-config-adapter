@@ -20,6 +20,7 @@ export interface CentralSkillSummary {
   files?: SkillFileEntry[]
 }
 
+const fileOrder = new Intl.Collator(undefined, { sensitivity: 'base' })
 const IGNORED_SKILL_ENTRIES = new Set(['.git', 'node_modules', '__pycache__', '.DS_Store'])
 
 async function listSkillFiles(skillDir: string): Promise<SkillFileEntry[]> {
@@ -53,7 +54,7 @@ async function listSkillFiles(skillDir: string): Promise<SkillFileEntry[]> {
   return files.sort((a, b) => {
     if (a.relativePath === 'SKILL.md') return -1
     if (b.relativePath === 'SKILL.md') return 1
-    return a.relativePath.localeCompare(b.relativePath, undefined, { sensitivity: 'base' })
+    return fileOrder.compare(a.relativePath, b.relativePath)
   })
 }
 
@@ -133,7 +134,8 @@ async function moveSkillEntry(fromPath: string, toPath: string): Promise<void> {
 
 async function scanCentralSkillsDir(
   centralRoot: string,
-  dir: string
+  dir: string,
+  includeFiles = true
 ): Promise<CentralSkillSummary[]> {
   await fs.mkdir(dir, { recursive: true })
   const rawSourcesDir = path.join(centralRoot, '.sources')
@@ -144,21 +146,19 @@ async function scanCentralSkillsDir(
   const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => [])
   const skills: CentralSkillSummary[] = []
 
-  for (const entry of entries) {
-    if (entry.name.startsWith('.')) continue
+  async function readEntry(entry: typeof entries[number]): Promise<void> {
+    if (entry.name.startsWith('.')) return
     const fullPath = path.join(dir, entry.name)
-    const lstat = await fs.lstat(fullPath).catch(() => null)
-    if (!lstat) continue
 
     let origin: 'local' | 'repo' = 'local'
     let repoSlug: string | undefined
     let resolvedDir = fullPath
 
-    if (lstat.isSymbolicLink()) {
+    if (entry.isSymbolicLink()) {
       const realTarget = await fs.realpath(fullPath).catch(() => null)
-      if (!realTarget) continue
+      if (!realTarget) return
       const targetStat = await fs.stat(realTarget).catch(() => null)
-      if (!targetStat?.isDirectory()) continue
+      if (!targetStat?.isDirectory()) return
       resolvedDir = realTarget
       const normalizedTarget = norm(path.resolve(realTarget))
       if (normalizedTarget.startsWith(sourcesDir + path.sep)) {
@@ -166,15 +166,15 @@ async function scanCentralSkillsDir(
         const relFromSources = path.relative(realSourcesDir, realTarget)
         repoSlug = relFromSources.split(path.sep)[0]
       }
-    } else if (!lstat.isDirectory()) {
-      continue
+    } else if (!entry.isDirectory()) {
+      return
     }
 
     const skillMdPath = path.join(resolvedDir, 'SKILL.md')
     const content = await fs.readFile(skillMdPath, 'utf8').catch(() => null)
-    if (content === null) continue
+    if (content === null) return
     const { displayName, description } = parseSkillFrontmatter(content, entry.name)
-    const files = await listSkillFiles(resolvedDir)
+    const files = includeFiles ? await listSkillFiles(resolvedDir) : undefined
 
     skills.push({
       id: entry.name,
@@ -187,11 +187,17 @@ async function scanCentralSkillsDir(
     })
   }
 
+  // Bound concurrent directory walks so a large library cannot exhaust file handles.
+  let next = 0
+  async function worker(): Promise<void> {
+    while (next < entries.length) await readEntry(entries[next++])
+  }
+  await Promise.all(Array.from({ length: Math.min(8, entries.length) }, worker))
   return skills.sort((a, b) => a.id.localeCompare(b.id))
 }
 
-export async function listCentralSkills(centralRoot: string): Promise<CentralSkillSummary[]> {
-  return scanCentralSkillsDir(centralRoot, path.join(centralRoot, 'skills'))
+export async function listCentralSkills(centralRoot: string, includeFiles = true): Promise<CentralSkillSummary[]> {
+  return scanCentralSkillsDir(centralRoot, path.join(centralRoot, 'skills'), includeFiles)
 }
 
 export async function createLocalSkill(

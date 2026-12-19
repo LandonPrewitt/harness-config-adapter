@@ -1,3 +1,4 @@
+import { compareNames } from '../utils/compareNames'
 import { LocationLink } from './ui/LocationLink'
 import { CompatibilityNotes } from './CompatibilityNotes'
 import React, { useRef, useState } from 'react'
@@ -110,7 +111,7 @@ export const McpsView: React.FC<McpsViewProps> = ({
 }) => {
   const sortedMcps = mcps
     .slice()
-    .sort((a, b) => a.id.localeCompare(b.id, undefined, { sensitivity: 'base' }))
+    .sort((a, b) => compareNames(a.id, b.id))
   const visibleDiscovered = discoveredMcps.filter((a) => !a.ignored)
   const hiddenDiscovered = discoveredMcps.filter((a) => a.ignored)
   const builtInVisible = visibleDiscovered.filter((a) => a.isBuiltIn)

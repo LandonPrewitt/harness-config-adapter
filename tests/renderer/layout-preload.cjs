@@ -69,7 +69,7 @@ const skills = [
 if (process.argv.includes('--large-library')) {
   for (let i = 1; i <= 1000; i++) {
     skills.push({ ...skills[0], id: 'task-' + i, displayName: 'Task ' + i,
-      skillPath: '/fixture/skills/task-' + i, files: skills[0].files.slice(0, 1) })
+      skillPath: '/fixture/skills/task-' + i, files: skills[0].files.slice(0, i <= 120 ? 200 : 1) })
   }
 }
 const agents = [

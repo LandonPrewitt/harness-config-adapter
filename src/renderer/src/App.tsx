@@ -227,7 +227,6 @@ export default function App(): React.JSX.Element | null {
   const [scan, setScan] = useState<ScanResult | null>(null)
   const [loading, setLoading] = useState(true)
   const [startupSettingsLoaded, setStartupSettingsLoaded] = useState(false)
-  const [startupScanFinished, setStartupScanFinished] = useState(false)
   const [syncPlan, setSyncPlan] = useState<SyncPlanPreview | null>(null)
   const [planningSync, setPlanningSync] = useState(false)
   const [applyingSync, setApplyingSync] = useState(false)
@@ -348,17 +347,16 @@ export default function App(): React.JSX.Element | null {
     async (options?: { refreshVersions?: boolean }, fromPortable = false) => {
       const refreshId = ++latestRefreshRef.current
       try {
-        const [loadedSettings, scanResult, repoStatus] = await Promise.all([
+        const repoStatus = window.api.getConfigRepoStatus().catch(() => null)
+        const [loadedSettings, scanResult] = await Promise.all([
           window.api.getSettings().then(result => {
             setStartupSettingsLoaded(true)
             return result
           }),
-          window.api.scan(options).then(result => {
-            setStartupScanFinished(true)
-            return result
-          }),
-          window.api.getConfigRepoStatus().catch(() => null)
+          window.api.scan(options)
         ])
+        // Keep later refreshes atomic when changing the central folder.
+        const status = refreshId === 1 ? null : await repoStatus
         if (!fromPortable) setConfigRevision(value => value + 1)
         // A newer refresh is on its way. Showing this one could briefly undo a toggle it already includes.
         if (refreshId !== latestRefreshRef.current) return
@@ -368,7 +366,13 @@ export default function App(): React.JSX.Element | null {
             : scanResult
         setSettings(loadedSettings)
         setScan(mergedScan)
-        setConfigRepoStatus(repoStatus)
+        if (refreshId === 1) {
+          void repoStatus.then(result => {
+            if (refreshId === latestRefreshRef.current) setConfigRepoStatus(result)
+          })
+        } else {
+          setConfigRepoStatus(status)
+        }
       } catch (err: unknown) {
         notify('error', err instanceof Error ? err.message : 'Failed to scan machine')
       } finally {
@@ -418,9 +422,8 @@ export default function App(): React.JSX.Element | null {
     const label = document.getElementById('startup-label')
     if (!label) return
     if (!startupSettingsLoaded) label.textContent = 'Loading settings…'
-    else if (!startupScanFinished) label.textContent = 'Checking harnesses…'
-    else label.textContent = 'Preparing workspace…'
-  }, [loading, startupSettingsLoaded, startupScanFinished])
+    else label.textContent = 'Checking harnesses…'
+  }, [loading, startupSettingsLoaded])
 
   const refreshAfterPortable = useCallback(() => refresh(undefined, true), [refresh])
   const portable = usePortableSync(

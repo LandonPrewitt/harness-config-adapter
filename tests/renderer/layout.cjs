@@ -108,7 +108,7 @@ async function testCentralPluginOrigins(evaluate, waitFor) {
   await evaluate(`document.querySelector('button[aria-label="Compact view"]').click()`)
   await waitFor(`document.querySelector('button[aria-label="Compact view"]').ariaPressed === 'true'`)
   await checkBadges('source')
-  assert.equal(await evaluate(`!!${link}?.closest('[inert]')`), true)
+  assert.equal(await evaluate(`Boolean(${link})`), false)
   await evaluate(`document.querySelector('button[aria-label="Toggle Source plugin details"]').click()`)
   await waitFor(`${link} && !${link}.closest('[inert]')`)
   await evaluate(`${link}.click()`)
