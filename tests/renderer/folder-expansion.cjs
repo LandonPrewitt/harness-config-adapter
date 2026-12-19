@@ -62,7 +62,7 @@ async function testFolderExpansion() {
 
   await evaluate(`${text('main button', 'Git Repos (0)')}.click()`)
   await waitFor(`!${folder('skills root')}`)
-  await evaluate(`${text('main button', 'Central (1/1)')}.click()`)
+  await evaluate(`${text('main button', 'Central (2/2)')}.click()`)
   await waitFor(`${open('skills root')} && ${open('skills nested')} && ${closed('skills other')}`)
   await navigate('Instructions')
   await waitFor(closed('instructions root'))
@@ -101,8 +101,121 @@ async function testFolderExpansion() {
   await win.loadFile(renderer)
   await waitFor(`Boolean(${text('button span', 'Skills')})`)
   await navigate('Skills')
-  await waitFor(`${closed('skills root')} && ${closed('skills nested')} && ${closed('skills other')}`)
+  await waitFor(`${closed('skills root')} && ${closed('skills nested')} && ${closed('skills deep')} && ${closed('skills other')}`)
   assert.equal(await evaluate(visible(skill)), false)
+
+  const folderLabel = name => text('main span', name)
+  const folderHeader = name => `${folderLabel(name)}?.closest('[draggable="true"]')`
+  const folderWrapper = name => `${folderHeader(name)}?.parentElement`
+  const draggableSkill = `${text('main span', 'Draggable skill')}?.closest('[draggable="true"]')`
+  const tabularHeader = text('main div', 'Skill / Group')
+
+  const startDrag = targetExpr => evaluate(`(() => {
+    const target = ${targetExpr};
+    if (!target) throw new Error('Missing drag source');
+    window.__dragTransfer = new DataTransfer();
+    target.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: window.__dragTransfer }));
+  })()`)
+  const dragEvent = (type, targetExpr, relatedExpr = 'null') => evaluate(`(() => {
+    const target = ${targetExpr};
+    if (!target) throw new Error('Missing drag target for ${type}');
+    const relatedTarget = ${relatedExpr};
+    target.dispatchEvent(new DragEvent(${JSON.stringify(type)}, {
+      bubbles: true,
+      cancelable: true,
+      dataTransfer: window.__dragTransfer,
+      relatedTarget
+    }));
+  })()`)
+
+  async function verifyDragHoverExpand(styleLabel) {
+    assert.equal(await evaluate(`Boolean(${tabularHeader})`), styleLabel === 'Tabular Grid')
+    await waitFor(
+      `${closed('skills root')} && ${closed('skills nested')} && ${closed('skills deep')} && ${closed('skills other')}`
+    )
+
+    // 1. Hovering a collapsed folder and leaving before 300ms does NOT expand it
+    await startDrag(draggableSkill)
+    await dragEvent('dragover', folderHeader('skills root'))
+    await delay(100)
+    assert.equal(await evaluate(closed('skills root')), true)
+    await dragEvent('dragleave', folderWrapper('skills root'), draggableSkill)
+    await delay(350)
+    assert.equal(await evaluate(closed('skills root')), true)
+    await dragEvent('dragend', draggableSkill)
+
+    // 2. Ending a drag before 300ms cancels the pending timer
+    await startDrag(draggableSkill)
+    await dragEvent('dragover', folderHeader('skills other'))
+    await delay(100)
+    assert.equal(await evaluate(closed('skills other')), true)
+    await dragEvent('dragend', draggableSkill)
+    await delay(350)
+    assert.equal(await evaluate(closed('skills other')), true)
+
+    // 3. Dragging a collapsed folder over itself does NOT expand it
+    await startDrag(folderHeader('skills other'))
+    await dragEvent('dragover', folderHeader('skills other'))
+    await delay(400)
+    assert.equal(await evaluate(closed('skills other')), true)
+    await dragEvent('dragend', folderHeader('skills other'))
+
+    // 4. Holding >= 300ms expands collapsed folder even when internal dragleave fires
+    //    with target === currentTarget and an internal relatedTarget, and does not re-collapse
+    await startDrag(draggableSkill)
+    await dragEvent('dragover', folderWrapper('skills root'))
+    await delay(100)
+    assert.equal(await evaluate(closed('skills root')), true)
+    await dragEvent('dragleave', folderWrapper('skills root'), folderHeader('skills root'))
+    await dragEvent('dragleave', folderHeader('skills root'), folderLabel('skills root'))
+    await waitFor(`${open('skills root')} && ${closed('skills nested')} && ${visible(folder('skills nested'))}`)
+    await dragEvent('dragover', folderHeader('skills root'))
+    await delay(350)
+    assert.equal(await evaluate(open('skills root')), true)
+
+    // 5. Recursive multi-level expansion: skills root -> skills nested -> skills deep, then drop
+    await dragEvent('dragleave', folderHeader('skills root'), folderHeader('skills nested'))
+    await dragEvent('dragover', folderHeader('skills nested'))
+    await delay(100)
+    assert.equal(await evaluate(closed('skills nested')), true)
+    await dragEvent('dragleave', folderWrapper('skills nested'), folderLabel('skills nested'))
+    await waitFor(`${open('skills nested')} && ${closed('skills deep')} && ${visible(folder('skills deep'))}`)
+
+    await dragEvent('dragleave', folderHeader('skills nested'), folderHeader('skills deep'))
+    await dragEvent('dragover', folderHeader('skills deep'))
+    await delay(100)
+    assert.equal(await evaluate(closed('skills deep')), true)
+    await waitFor(open('skills deep'))
+
+    await dragEvent('drop', folderHeader('skills deep'))
+    await dragEvent('dragend', draggableSkill)
+    await waitFor(
+      `window.api.getSettings().then(s => s.assetGroups.skills.assignments['draggable-skill'] === 'deep')`
+    )
+    assert.equal(await evaluate(`${folderWrapper('skills deep')}.contains(${draggableSkill})`), true)
+  }
+
+  await verifyDragHoverExpand('Classic')
+
+  // Drag Draggable skill back to Ungrouped (also verifies UNGROUPED_DROP_TARGET), then switch to Tabular Grid
+  const ungroupedZone = `${text('main span', 'Ungrouped')}?.parentElement?.parentElement`
+  await startDrag(draggableSkill)
+  await waitFor(`Boolean(${ungroupedZone})`)
+  await dragEvent('dragover', ungroupedZone)
+  await dragEvent('drop', ungroupedZone)
+  await dragEvent('dragend', draggableSkill)
+  await waitFor(
+    `window.api.getSettings().then(s => s.assetGroups.skills.assignments['draggable-skill'] === undefined)`
+  )
+  await navigate('Settings')
+  await waitFor(`Boolean(${text('button span', 'Tabular Grid')})`)
+  await evaluate(`${text('button span', 'Tabular Grid')}.closest('button').click()`)
+  await waitFor(`${text('button span', 'Tabular Grid')}.closest('button').getAttribute('aria-pressed') === 'true'`)
+  await navigate('Skills')
+  await waitFor(`Boolean(${tabularHeader})`)
+  await evaluate(`${button('Collapse all')}.click()`)
+
+  await verifyDragHoverExpand('Tabular Grid')
 }
 
 app.whenReady().then(testFolderExpansion).then(() => app.exit(0), error => {

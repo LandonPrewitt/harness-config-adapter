@@ -82,6 +82,9 @@ export interface GroupedAssetSectionProps<T> {
 type DragPayload = { kind: 'assets'; ids: string[] } | { kind: 'group'; id: string }
 
 const DRAG_MIME = 'application/x-hca-group-drag'
+const DRAG_EXPAND_DELAY_MS = 300
+const UNGROUPED_DROP_TARGET = Symbol('ungrouped')
+type DropTarget = string | typeof UNGROUPED_DROP_TARGET
 
 function isInteractiveTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false
@@ -351,11 +354,13 @@ export function GroupedAssetSection<T>({
   const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [activeDrag, setActiveDrag] = useState<DragPayload | null>(null)
-  const [dropTarget, setDropTarget] = useState<string | 'root' | null>(null)
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
 
   const rootRef = useRef<HTMLDivElement | null>(null)
   const dragPayloadRef = useRef<DragPayload | null>(null)
+  const dropTargetRef = useRef<DropTarget | null>(null)
+  const dragExpandTimerRef = useRef<number | null>(null)
   const lastSelectedIdRef = useRef<string | null>(null)
   const pointerYRef = useRef<number | null>(null)
 
@@ -516,6 +521,37 @@ export function GroupedAssetSection<T>({
     [config.groups]
   )
 
+  const clearDragExpandTimer = useCallback(() => {
+    if (dragExpandTimerRef.current !== null) {
+      window.clearTimeout(dragExpandTimerRef.current)
+      dragExpandTimerRef.current = null
+    }
+  }, [])
+
+  const updateDropTarget = useCallback((next: DropTarget | null) => {
+    dropTargetRef.current = next
+    setDropTarget((prev) => (prev === next ? prev : next))
+  }, [])
+
+  const autoExpandTarget =
+    typeof dropTarget === 'string' &&
+    validGroupIds.has(dropTarget) &&
+    !expandedGroups.has(dropTarget)
+      ? dropTarget
+      : null
+
+  useEffect(() => {
+    clearDragExpandTimer()
+    if (!autoExpandTarget) return
+    dragExpandTimerRef.current = window.setTimeout(() => {
+      dragExpandTimerRef.current = null
+      if (dropTargetRef.current === autoExpandTarget) {
+        expandGroup(autoExpandTarget)
+      }
+    }, DRAG_EXPAND_DELAY_MS)
+    return clearDragExpandTimer
+  }, [autoExpandTarget, expandGroup, clearDragExpandTimer])
+
   const { itemsByGroup, ungroupedItems } = useMemo(() => {
     const byGroup = new Map<string, T[]>()
     const ungrouped: T[] = []
@@ -664,8 +700,9 @@ export function GroupedAssetSection<T>({
   const endDrag = (): void => {
     dragPayloadRef.current = null
     pointerYRef.current = null
+    clearDragExpandTimer()
     setActiveDrag(null)
-    setDropTarget(null)
+    updateDropTarget(null)
   }
 
   const readPayload = (e: React.DragEvent): DragPayload | null => {
@@ -687,30 +724,37 @@ export function GroupedAssetSection<T>({
     return null
   }
 
-  const canDropOn = (payload: DragPayload | null, target: string | 'root'): boolean => {
+  const canDropOn = (payload: DragPayload | null, target: DropTarget): boolean => {
     if (!payload) return false
     if (payload.kind === 'assets') {
-      const next = target === 'root' ? null : target
+      const next = target === UNGROUPED_DROP_TARGET ? null : target
       return payload.ids.some((id) => (config.assignments[id] ?? null) !== next)
     }
-    const nextParentId = target === 'root' ? null : target
+    const nextParentId = target === UNGROUPED_DROP_TARGET ? null : target
     return canMoveGroup(config, payload.id, nextParentId)
   }
 
-  const handleDragOverTarget = (target: string | 'root', e: React.DragEvent): void => {
+  const handleDragOverTarget = (target: DropTarget, e: React.DragEvent): void => {
     pointerYRef.current = e.clientY
     const payload = readPayload(e)
     if (!canDropOn(payload, target)) return
     e.preventDefault()
     e.stopPropagation()
     e.dataTransfer.dropEffect = 'move'
-    if (dropTarget !== target) {
-      setDropTarget(target)
+    if (dropTargetRef.current !== target) {
+      updateDropTarget(target)
+    }
+  }
+
+  const handleDragLeaveTarget = (target: DropTarget, e: React.DragEvent): void => {
+    const related = e.relatedTarget instanceof Node ? e.relatedTarget : null
+    if (!e.currentTarget.contains(related) && dropTargetRef.current === target) {
+      updateDropTarget(null)
     }
   }
 
   const handleDropOnTarget = async (
-    target: string | 'root',
+    target: DropTarget,
     e: React.DragEvent
   ): Promise<void> => {
     e.preventDefault()
@@ -720,13 +764,13 @@ export function GroupedAssetSection<T>({
     if (!payload || !canDropOn(payload, target)) return
 
     if (payload.kind === 'assets') {
-      const nextGroupId = target === 'root' ? null : target
+      const nextGroupId = target === UNGROUPED_DROP_TARGET ? null : target
       if (nextGroupId !== null) expandGroup(nextGroupId)
       setSelectedIds(new Set())
       lastSelectedIdRef.current = null
       await onChangeConfig(assignAssetsToGroup(config, payload.ids, nextGroupId))
     } else {
-      const nextParentId = target === 'root' ? null : target
+      const nextParentId = target === UNGROUPED_DROP_TARGET ? null : target
       if (nextParentId !== null) expandGroup(nextParentId)
       await onChangeConfig(moveGroup(config, payload.id, nextParentId))
     }
@@ -899,11 +943,7 @@ export function GroupedAssetSection<T>({
       <div
         key={group.id}
         onDragOver={(e) => handleDragOverTarget(group.id, e)}
-        onDragLeave={(e) => {
-          if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node)) {
-            if (dropTarget === group.id) setDropTarget(null)
-          }
-        }}
+        onDragLeave={(e) => handleDragLeaveTarget(group.id, e)}
         onDrop={(e) => void handleDropOnTarget(group.id, e)}
         className={`rounded-xl transition-all duration-200 ${
           isDropTarget ? 'ring-2 ring-indigo-500/60 bg-indigo-500/10' : ''
@@ -1148,11 +1188,7 @@ export function GroupedAssetSection<T>({
       <div
         key={group.id}
         onDragOver={(e) => handleDragOverTarget(group.id, e)}
-        onDragLeave={(e) => {
-          if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node)) {
-            if (dropTarget === group.id) setDropTarget(null)
-          }
-        }}
+        onDragLeave={(e) => handleDragLeaveTarget(group.id, e)}
         onDrop={(e) => void handleDropOnTarget(group.id, e)}
         className={`transition-colors ${
           isDropTarget ? 'bg-indigo-500/10 ring-1 ring-inset ring-indigo-500/50' : ''
@@ -1373,22 +1409,19 @@ export function GroupedAssetSection<T>({
 
         {showTabularUngrouped && (
           <div
-            onDragOver={hasGroups ? (e) => handleDragOverTarget('root', e) : undefined}
-            onDragLeave={
-              hasGroups
-                ? (e) => {
-                    if (
-                      e.currentTarget === e.target ||
-                      !e.currentTarget.contains(e.relatedTarget as Node)
-                    ) {
-                      if (dropTarget === 'root') setDropTarget(null)
-                    }
-                  }
-                : undefined
+            onDragOver={
+              hasGroups ? (e) => handleDragOverTarget(UNGROUPED_DROP_TARGET, e) : undefined
             }
-            onDrop={hasGroups ? (e) => void handleDropOnTarget('root', e) : undefined}
+            onDragLeave={
+              hasGroups ? (e) => handleDragLeaveTarget(UNGROUPED_DROP_TARGET, e) : undefined
+            }
+            onDrop={
+              hasGroups ? (e) => void handleDropOnTarget(UNGROUPED_DROP_TARGET, e) : undefined
+            }
             className={`transition-colors ${
-              dropTarget === 'root' ? 'bg-indigo-500/10 ring-1 ring-inset ring-indigo-500/50' : ''
+              dropTarget === UNGROUPED_DROP_TARGET
+                ? 'bg-indigo-500/10 ring-1 ring-inset ring-indigo-500/50'
+                : ''
             }`}
           >
             {hasGroups && (
@@ -1436,15 +1469,13 @@ export function GroupedAssetSection<T>({
 
       {showUngroupedZone && (
         <div
-          onDragOver={(e) => handleDragOverTarget('root', e)}
-          onDragLeave={(e) => {
-            if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node)) {
-              if (dropTarget === 'root') setDropTarget(null)
-            }
-          }}
-          onDrop={(e) => void handleDropOnTarget('root', e)}
+          onDragOver={(e) => handleDragOverTarget(UNGROUPED_DROP_TARGET, e)}
+          onDragLeave={(e) => handleDragLeaveTarget(UNGROUPED_DROP_TARGET, e)}
+          onDrop={(e) => void handleDropOnTarget(UNGROUPED_DROP_TARGET, e)}
           className={`space-y-2 rounded-xl transition-all duration-200 ${
-            dropTarget === 'root' ? 'ring-2 ring-indigo-500/60 bg-indigo-500/10 p-2' : ''
+            dropTarget === UNGROUPED_DROP_TARGET
+              ? 'ring-2 ring-indigo-500/60 bg-indigo-500/10 p-2'
+              : ''
           }`}
         >
           {hasGroups && (
