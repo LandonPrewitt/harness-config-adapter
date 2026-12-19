@@ -36,6 +36,7 @@ import {
   TabularHeaderBar,
   TabularRow,
   Tooltip,
+  configRowIconClass,
   type TabularColumn
 } from './ui'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
@@ -294,7 +295,7 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                 >
                   <FileTextIcon
                     size={13}
-                    className={`text-indigo-400/90 shrink-0 ${
+                    className={`${configRowIconClass(item.enabled)} ${
                       density === 'compact' ? '' : 'mt-0.5'
                     }`}
                   />
@@ -367,7 +368,7 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <FileTextIcon size={14} className="text-indigo-400 shrink-0" />
+                  <FileTextIcon size={14} className={configRowIconClass(item.enabled)} />
                   <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
                     {item.title}
                   </span>
@@ -431,7 +432,7 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-2">
-                  <FileTextIcon size={16} className="text-indigo-400 shrink-0" />
+                  <FileTextIcon size={16} className={configRowIconClass(item.enabled)} />
                   <span className="text-sm font-semibold text-white truncate">{item.title}</span>
                   <span className="text-[11px] font-mono text-slate-500">{item.filename}</span>
                   {!item.enabled && (

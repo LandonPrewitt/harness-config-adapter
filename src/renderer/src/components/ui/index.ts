@@ -42,6 +42,7 @@ export {
   TabularHeaderBar,
   TabularOriginCell,
   TabularRow,
+  configRowIconClass,
   getTabularGridTemplate,
   tabularSubTabClass,
   type TabularActionsProps,

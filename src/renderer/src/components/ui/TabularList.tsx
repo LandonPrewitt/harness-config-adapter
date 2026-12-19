@@ -24,6 +24,14 @@ export function tabularSubTabClass(active: boolean): string {
   }`
 }
 
+export function configRowIconClass(enabled: boolean): string {
+  return `shrink-0 transition-[color,filter] duration-200 ${
+    enabled
+      ? 'text-purple-400 drop-shadow-[0_0_5px_rgba(192,132,252,0.6)]'
+      : 'text-neutral-400'
+  }`
+}
+
 export interface TabularHeaderBarProps {
   title: string
   leftExtra?: React.ReactNode

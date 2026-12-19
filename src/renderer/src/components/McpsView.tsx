@@ -32,6 +32,7 @@ import {
   TabularHeaderBar,
   TabularRow,
   Tooltip,
+  configRowIconClass,
   type SelectOption,
   type TabularColumn
 } from './ui'
@@ -315,7 +316,7 @@ export const McpsView: React.FC<McpsViewProps> = ({
                 >
                   <PlugIcon
                     size={13}
-                    className={`text-indigo-400/90 shrink-0 ${
+                    className={`${configRowIconClass(server.enabled)} ${
                       density === 'compact' ? '' : 'mt-0.5'
                     }`}
                   />

@@ -40,6 +40,16 @@ const plugins = [
   enabled: displayName === 'Source plugin',
   pluginPath: `/fixture/plugins/${repoSlug}`
 }))
+const disabledPlugins = [
+  {
+    id: 'disabled-plugin-local',
+    displayName: 'Disabled plugin',
+    origin: 'local',
+    format: 'opencode',
+    enabled: false,
+    pluginPath: '/fixture/.disabled/plugins/disabled-plugin'
+  }
+]
 let appearanceStyle = 'classic'
 const skills = [
   {
@@ -55,6 +65,18 @@ const skills = [
       sizeBytes: 120
     }))
   }
+]
+const agents = [
+  { id: 'agent-on.md', filename: 'agent-on.md', name: 'Enabled agent', description: 'Active agent', enabled: true, filePath: '/fixture/agents/agent-on.md' },
+  { id: 'agent-off.md', filename: 'agent-off.md', name: 'Disabled agent', description: 'Inactive agent', enabled: false, filePath: '/fixture/.disabled/agents/agent-off.md' }
+]
+const instructions = [
+  { id: 'inst-on.md', filename: 'inst-on.md', title: 'Enabled instruction', enabled: true, filePath: '/fixture/instructions/inst-on.md' },
+  { id: 'inst-off.md', filename: 'inst-off.md', title: 'Disabled instruction', enabled: false, filePath: '/fixture/.disabled/instructions/inst-off.md' }
+]
+const mcps = [
+  { id: 'mcp-on', transport: 'stdio', command: 'npx', args: ['server-on'], enabled: true },
+  { id: 'mcp-off', transport: 'stdio', command: 'npx', args: ['server-off'], enabled: false }
 ]
 const getSettings = async () => ({
   onboardingCompleted: true, centralRoot: 'C:/fixture/' + longName, portableEnableState
@@ -76,7 +98,7 @@ contextBridge.exposeInMainWorld('api', {
     }
   }),
   finishPortableEnableStateSave: ok => finishSave(ok),
-  scan: async () => ({ harnesses, skills, repos: [], mcps: [], conflicts: [], discoveredAssets, plugins, pluginRepos }),
+  scan: async () => ({ harnesses, skills, agents, instructions, repos: [], mcps, conflicts: [], discoveredAssets, plugins, disabledPlugins, pluginRepos }),
   setHarnessEnabled: () => new Promise((_resolve, reject) => { rejectHarnessSave = reject }),
   rejectHarnessSave: () => rejectHarnessSave(new Error('Could not save harness.')),
   setDiscoveredKinds: kinds => {

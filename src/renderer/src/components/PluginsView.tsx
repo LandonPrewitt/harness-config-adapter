@@ -37,6 +37,7 @@ import {
   TabularOriginCell,
   TabularRow,
   Tooltip,
+  configRowIconClass,
   tabularSubTabClass,
   type TabularColumn
 } from './ui'
@@ -931,7 +932,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                             >
                               <ChevronRightIcon size={14} />
                             </motion.button>
-                            <PuzzleIcon size={14} className="text-indigo-400 shrink-0" />
+                            <PuzzleIcon size={14} className={configRowIconClass(plugin.enabled)} />
                             <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
                               {plugin.displayName}
                             </span>
@@ -1053,7 +1054,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                       <div className="space-y-2">
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                            <PuzzleIcon size={16} className="text-indigo-400 shrink-0" />
+                            <PuzzleIcon size={16} className={configRowIconClass(plugin.enabled)} />
                             <span className="text-sm font-semibold text-white truncate">
                               {plugin.displayName}
                             </span>

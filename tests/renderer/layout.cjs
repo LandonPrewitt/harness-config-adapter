@@ -233,6 +233,80 @@ async function testTabularOriginFilesNoOverlap(evaluate, waitFor) {
   await setAppearance('Classic')
 }
 
+async function testConfigRowIconStatus(win, evaluate, waitFor) {
+  const consoleErrors = []
+  const onConsole = (_event, level, message) => {
+    if (level >= 3) consoleErrors.push(message)
+  }
+  win.webContents.on('console-message', onConsole)
+  try {
+    const clickNav = async (label, heading) => {
+      await evaluate(`[...document.querySelectorAll('nav button')].find(b => b.querySelector('span.truncate')?.textContent === ${JSON.stringify(label)}).click()`)
+      await waitFor(`document.querySelector('main h1')?.textContent === ${JSON.stringify(heading)}`)
+    }
+    const setAppearance = async style => {
+      await clickNav('Settings', 'Settings')
+      const option = `[...document.querySelectorAll('[aria-label="Appearance style"] button')].find(b => b.textContent.trim() === ${JSON.stringify(style)})`
+      await waitFor(`Boolean(${option})`)
+      await evaluate(`${option}.click()`)
+      await waitFor(`${option}.getAttribute('aria-pressed') === 'true'`)
+    }
+    const setDensity = async label => {
+      const button = `document.querySelector('button[aria-label="${label} view"]')`
+      await waitFor(`Boolean(${button})`)
+      await evaluate(`${button}.click()`)
+      await waitFor(`${button}.ariaPressed === 'true'`)
+    }
+    const readIconStyle = (itemLabel, tabular) => evaluate(`(() => {
+      const span = [...document.querySelectorAll('main span')].find(el => el.textContent === ${JSON.stringify(itemLabel)})
+      const icon = ${tabular ? `span.closest('.grid').firstElementChild.querySelector('svg')` : `span.previousElementSibling`}
+      const style = getComputedStyle(icon)
+      return { color: style.color, filter: style.filter, transitionProperty: style.transitionProperty }
+    })()`)
+    const assertDistinct = (enabled, disabled, context) => {
+      assert.notEqual(enabled.color, disabled.color, `${context}: colors should differ`)
+      assert.match(enabled.color, /oklch\(0\.714\s+0\.203\s+305\.504\)/, `${context}: enabled icon should be purple-400 (${enabled.color})`)
+      assert.match(enabled.filter, /drop-shadow/, `${context}: enabled icon should glow`)
+      assert.equal(disabled.filter, 'none', `${context}: disabled icon should have no glow`)
+      assert.match(disabled.color, /oklch\([^)]+\s0(?:\s+none|\s+0)?\)|rgb\((\d+),\s*\1,\s*\1\)/, `${context}: disabled icon should be grayscale (${disabled.color})`)
+      for (const style of [enabled, disabled]) {
+        assert.match(style.transitionProperty, /color/, `${context}: should transition color`)
+        assert.match(style.transitionProperty, /filter/, `${context}: should transition filter`)
+      }
+    }
+
+    await setAppearance('Tabular Grid')
+    for (const [nav, heading, onLabel, offLabel] of [
+      ['Agents', 'Agents', 'Enabled agent', 'Disabled agent'],
+      ['Instructions', 'Global Instructions', 'Enabled instruction', 'Disabled instruction'],
+      ['MCP Servers', 'MCP Servers', 'mcp-on', 'mcp-off']
+    ]) {
+      await clickNav(nav, heading)
+      for (const density of ['Compact', 'Normal', 'Expanded']) {
+        await setDensity(density)
+        assertDistinct(await readIconStyle(onLabel, true), await readIconStyle(offLabel, true), `Tabular ${density} ${nav}`)
+      }
+    }
+
+    await setAppearance('Classic')
+    for (const [nav, heading, onLabel, offLabel] of [
+      ['Agents', 'Agents', 'Enabled agent', 'Disabled agent'],
+      ['Instructions', 'Global Instructions', 'Enabled instruction', 'Disabled instruction'],
+      ['Plugins', 'Plugins', 'Source plugin', 'Disabled plugin']
+    ]) {
+      await clickNav(nav, heading)
+      for (const density of ['Compact', 'Normal', 'Expanded']) {
+        await setDensity(density)
+        assertDistinct(await readIconStyle(onLabel, false), await readIconStyle(offLabel, false), `Classic ${density} ${nav}`)
+      }
+    }
+
+    assert.deepEqual(consoleErrors, [], `Expected zero console errors: ${consoleErrors.join('; ')}`)
+  } finally {
+    win.webContents.removeListener('console-message', onConsole)
+  }
+}
+
 async function testLayout() {
   const win = new BrowserWindow({
     show: false,
@@ -364,6 +438,7 @@ async function testLayout() {
   await waitFor('innerWidth === 1280')
   await testHarnessGroups(evaluate, waitFor)
   await testTabularOriginFilesNoOverlap(evaluate, waitFor)
+  await testConfigRowIconStatus(win, evaluate, waitFor)
 }
 
 app.whenReady().then(testLayout).then(() => app.exit(0), error => {

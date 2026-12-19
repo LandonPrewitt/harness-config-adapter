@@ -37,6 +37,7 @@ import {
   TabularHeaderBar,
   TabularRow,
   Tooltip,
+  configRowIconClass,
   type TabularColumn
 } from './ui'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
@@ -299,7 +300,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                 >
                   <BotIcon
                     size={13}
-                    className={`text-indigo-400/90 shrink-0 ${
+                    className={`${configRowIconClass(item.enabled)} ${
                       density === 'compact' ? '' : 'mt-0.5'
                     }`}
                   />
@@ -388,7 +389,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <BotIcon size={14} className="text-indigo-400 shrink-0" />
+                  <BotIcon size={14} className={configRowIconClass(item.enabled)} />
                   <span className="text-xs font-medium text-white whitespace-nowrap shrink-0">
                     {item.name}
                   </span>
@@ -467,7 +468,7 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <BotIcon size={16} className="text-indigo-400 shrink-0" />
+                    <BotIcon size={16} className={configRowIconClass(item.enabled)} />
                     <span className="text-sm font-semibold text-white truncate">{item.name}</span>
                     {!item.enabled && (
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 shrink-0">
