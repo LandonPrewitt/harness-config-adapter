@@ -10,7 +10,7 @@ import type {
   HarnessStatus,
   TransferMode
 } from '@shared/ipc'
-import { AnimatedModal, Collapsible, FadeSlide, IconButton, InlineSyncIndicator, PasteUrlButton } from './ui'
+import { AnimatedModal, Collapsible, FadeSlide, HoverActionButton, IconButton, InlineSyncIndicator, PasteUrlButton } from './ui'
 import { setupHarnesses } from './setupHarnesses'
 import { HarnessLogo } from './HarnessLogo'
 import {
@@ -21,7 +21,6 @@ import {
   DownloadIcon,
   FolderInputIcon,
   FolderOpenIcon,
-  IconHoverContext,
   LayersIcon,
   RefreshCwIcon,
   RotateCcwIcon,
@@ -42,32 +41,6 @@ interface OnboardingModalProps {
   onImportAsset: (assetId: string, mode?: TransferMode) => Promise<void>
   onRescan: () => Promise<void>
   onFinish: () => Promise<void>
-}
-
-const HoverActionButton: React.FC<{
-  onClick: () => void
-  disabled?: boolean
-  className: string
-  children: React.ReactNode
-}> = ({ onClick, disabled, className, children }) => {
-  const [hovered, setHovered] = useState(false)
-  return (
-    <IconHoverContext.Provider value={hovered}>
-      <motion.button
-        type="button"
-        disabled={disabled}
-        onClick={onClick}
-        whileHover={{ scale: 1.02 }}
-        whileTap={{ scale: 0.97 }}
-        transition={{ type: 'spring', stiffness: 460, damping: 28 }}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-        className={className}
-      >
-        {children}
-      </motion.button>
-    </IconHoverContext.Provider>
-  )
 }
 
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({

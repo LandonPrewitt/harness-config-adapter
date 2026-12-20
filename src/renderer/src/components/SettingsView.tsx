@@ -7,6 +7,7 @@ import {
   AlertTriangleIcon,
   CheckCircleIcon,
   ChevronRightIcon,
+  CompassIcon,
   DownloadIcon,
   ExternalLinkIcon,
   FolderOpenIcon,
@@ -77,6 +78,7 @@ interface SettingsViewProps {
   planning: boolean
   onToggleAutoSync: (enabled: boolean) => Promise<void>
   onOpenOnboarding: () => void
+  onStartTour: () => void
 }
 
 const APPEARANCE_OPTIONS: Array<{
@@ -116,7 +118,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onPreview,
   planning,
   onToggleAutoSync,
-  onOpenOnboarding
+  onOpenOnboarding,
+  onStartTour
 }) => {
   const [ledgerOpen, setLedgerOpen] = useState(false)
   const [hoveredAppearance, setHoveredAppearance] = useState<AppearanceStyle | null>(null)
@@ -461,6 +464,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           onClick={onOpenOnboarding}
         >
           <SparklesIcon size={15} className="text-indigo-400" />
+        </IconButton>
+      </div>
+
+      <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-5 flex items-center justify-between gap-4">
+        <h2 className="text-sm font-semibold text-white">Guided Tour</h2>
+        <IconButton variant="subtle" size="md" tooltip="Take the tour" onClick={onStartTour}>
+          <CompassIcon size={15} className="text-cyan-300" />
         </IconButton>
       </div>
     </div>

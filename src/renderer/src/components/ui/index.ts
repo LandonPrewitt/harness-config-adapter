@@ -28,6 +28,7 @@ export {
   AnimatedModal,
   Collapsible,
   FadeSlide,
+  HoverActionButton,
   IconButton,
   type AnimatedModalProps,
   type CollapsibleProps,

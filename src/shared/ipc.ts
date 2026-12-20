@@ -277,6 +277,8 @@ export interface AdapterApi {
   updateCentralRoot: (newRoot: string | null) => Promise<AppSettings>
   pickDirectory: () => Promise<string | null>
   completeOnboarding: () => Promise<AppSettings>
+  /** True only the first time, right after setup. Saves that the guided tour appeared. */
+  claimOnboardingTour: () => Promise<boolean>
   setAutoSyncOnToggle: (enabled: boolean) => Promise<AppSettings>
   setPortableEnableState: (enabled: boolean) => Promise<AppSettings>
   setDiscoveredIgnored: (assetId: string, ignored: boolean) => Promise<AppSettings>

@@ -19,6 +19,12 @@ const SETTINGS_FILENAME = 'adapter-settings.json'
 type LocalSettings = Partial<AppSettings> & {
   viewDensity?: unknown
   appearanceStyle?: unknown
+  /**
+   * 'pending' from the moment setup is finished for the first time until the guided tour appears,
+   * then 'shown'. Profiles that finished setup before the tour existed have neither, so the tour
+   * never opens by itself for them.
+   */
+  onboardingTour?: unknown
 }
 
 let pendingWrite: Promise<void> | undefined
@@ -108,6 +114,30 @@ export async function setAppearanceStyleSetting(value: unknown): Promise<void> {
   })
 }
 
+function parseOnboardingTour(value: unknown): 'pending' | 'shown' | undefined {
+  if (value === 'pending' || value === 'shown') return value
+}
+
+export async function completeOnboardingSetting(): Promise<AppSettings> {
+  const current = await loadSettings()
+  await queueSettingsWrite(async () => {
+    const settings = await readSettingsFile()
+    if (settings.onboardingCompleted || parseOnboardingTour(settings.onboardingTour)) return
+    await writeSettingsFile({ ...settings, onboardingTour: 'pending' })
+  })
+  return saveSettings({ ...current, onboardingCompleted: true })
+}
+
+/** Returns true once per profile, after saving that the tour appeared. */
+export function claimOnboardingTourSetting(): Promise<boolean> {
+  return queueSettingsWrite(async () => {
+    const settings = await readSettingsFile()
+    if (!settings.onboardingCompleted || settings.onboardingTour !== 'pending') return false
+    await writeSettingsFile({ ...settings, onboardingTour: 'shown' })
+    return true
+  })
+}
+
 function defaultSettings(): AppSettings {
   return {
     centralRoot: getDefaultCentralRoot(),
@@ -166,7 +196,8 @@ export function saveSettings(settings: AppSettings): Promise<AppSettings> {
     await writeSettingsFile({
       ...settings,
       viewDensity: parseViewDensity(current.viewDensity),
-      appearanceStyle: parseAppearanceStyle(current.appearanceStyle)
+      appearanceStyle: parseAppearanceStyle(current.appearanceStyle),
+      onboardingTour: parseOnboardingTour(current.onboardingTour)
     })
     return settings
   })

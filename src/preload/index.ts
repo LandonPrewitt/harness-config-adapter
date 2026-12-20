@@ -24,6 +24,7 @@ const api: AdapterApi = {
     ipcRenderer.invoke('settings:updateCentralRoot', newRoot),
   pickDirectory: () => ipcRenderer.invoke('settings:pickDirectory'),
   completeOnboarding: () => ipcRenderer.invoke('settings:completeOnboarding'),
+  claimOnboardingTour: () => ipcRenderer.invoke('settings:claimOnboardingTour'),
   setAutoSyncOnToggle: (enabled: boolean) =>
     ipcRenderer.invoke('settings:setAutoSyncOnToggle', enabled),
   setPortableEnableState: (enabled) => ipcRenderer.invoke('settings:setPortableEnableState', enabled),

@@ -58,7 +58,7 @@ export const AnimatedModal: React.FC<AnimatedModalProps> = ({
               onClose()
             }
           }}
-          className={`fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 ${backdropClassName}`}
+          className={`fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 pr-[calc(1rem+var(--dialog-side-room,0px))] transition-[padding] duration-200 ${backdropClassName}`}
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
@@ -153,6 +153,30 @@ export const FadeSlide: React.FC<FadeSlideProps> = ({
     </motion.div>
   )
 }
+
+/** A button with text whose icons animate while any part of it is hovered. */
+export const HoverActionButton = React.forwardRef<HTMLButtonElement, HTMLMotionProps<'button'>>(
+  ({ disabled, ...rest }, ref) => {
+    const [hovered, setHovered] = useState(false)
+    return (
+      <IconHoverContext.Provider value={hovered && !disabled}>
+        <motion.button
+          ref={ref}
+          type="button"
+          disabled={disabled}
+          whileHover={disabled ? undefined : { scale: 1.02 }}
+          whileTap={disabled ? undefined : { scale: 0.97 }}
+          transition={{ type: 'spring', stiffness: 460, damping: 28 }}
+          onMouseEnter={() => setHovered(true)}
+          onMouseLeave={() => setHovered(false)}
+          {...rest}
+        />
+      </IconHoverContext.Provider>
+    )
+  }
+)
+
+HoverActionButton.displayName = 'HoverActionButton'
 
 export type IconButtonVariant =
   | 'ghost'

@@ -1,8 +1,8 @@
 import { LocationLink } from './components/ui/LocationLink'
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { AlertTriangle, Info } from 'lucide-react'
-import { FadeSlide, IconButton, Tooltip } from './components/ui'
+import { FadeSlide, HoverActionButton, IconButton, Tooltip } from './components/ui'
 import {
   AlertTriangleIcon,
   ArchiveRestoreIcon,
@@ -10,6 +10,7 @@ import {
   BookOpenIcon,
   BotIcon,
   CheckCircleIcon,
+  CompassIcon,
   CpuIcon,
   FileTextIcon,
   FolderOpenIcon,
@@ -61,6 +62,7 @@ import { AgentBuilderView, type AgentBuilderLaunchIntent } from './components/Ag
 import { McpsView } from './components/McpsView'
 import { PluginsView } from './components/PluginsView'
 import { ConflictsView } from './components/ConflictsView'
+import type { TourEnding } from './components/OnboardingTour'
 import { keepsPreviewNotice, usePortableSync } from './usePortableSync'
 import { countMissingConfigSources, SettingsView } from './components/SettingsView'
 import type { ViewDensity } from './components/ViewDensityToggle'
@@ -69,6 +71,11 @@ import {
   getOutOfSyncActiveHarnesses,
   getVersionWarningFingerprint
 } from './utils/harnessVersionWarnings'
+
+// Loaded only when the tour opens, so it adds nothing to startup.
+const OnboardingTour = lazy(() =>
+  import('./components/OnboardingTour').then((module) => ({ default: module.OnboardingTour }))
+)
 
 type TabKey = 'overview' | 'harnesses' | 'skills' | 'instructions' | 'agents' | 'agent-builder' | 'mcps' | 'plugins' | 'conflicts' | 'settings'
 const discoveredTabs = {
@@ -87,6 +94,7 @@ interface SidebarNavItemProps {
   compact?: boolean
   badge?: number | NavFractionCount
   badgeTone?: 'amber' | 'indigo'
+  tourMark: string
   onClick: () => void
 }
 
@@ -97,6 +105,7 @@ const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
   compact = false,
   badge,
   badgeTone,
+  tourMark,
   onClick
 }) => {
   const [hovered, setHovered] = useState(false)
@@ -129,6 +138,8 @@ const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
     <IconHoverContext.Provider value={hovered}>
       <button
         type="button"
+        data-tour={tourMark}
+        aria-current={active ? 'page' : undefined}
         onClick={onClick}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
@@ -174,27 +185,17 @@ const SyncCtaButton: React.FC<{
   className: string
   loading?: boolean
   onClick: () => void
-}> = ({ label, className, loading = false, onClick }) => {
-  const [hovered, setHovered] = useState(false)
-  return (
-    <IconHoverContext.Provider value={hovered && !loading}>
-      <motion.button
-        type="button"
-        disabled={loading}
-        onClick={onClick}
-        whileHover={loading ? undefined : { scale: 1.02 }}
-        whileTap={loading ? undefined : { scale: 0.97 }}
-        transition={{ type: 'spring', stiffness: 460, damping: 28 }}
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-        className={`${className}${loading ? ' opacity-75 cursor-wait' : ''}`}
-      >
-        <RefreshCwIcon size={14} animate={loading} />
-        {label}
-      </motion.button>
-    </IconHoverContext.Provider>
-  )
-}
+}> = ({ label, className, loading = false, onClick }) => (
+  <HoverActionButton
+    data-tour="preview-sync"
+    disabled={loading}
+    onClick={onClick}
+    className={`${className}${loading ? ' opacity-75 cursor-wait' : ''}`}
+  >
+    <RefreshCwIcon size={14} animate={loading} />
+    {label}
+  </HoverActionButton>
+)
 
 export default function App(): React.JSX.Element | null {
   const [{ tab, openDiscovered }, setNavigation] = useState<{ tab: TabKey; openDiscovered: boolean }>({
@@ -253,6 +254,12 @@ export default function App(): React.JSX.Element | null {
   const savedAppearanceStyle = useRef<AppearanceStyle>('classic')
   const appearanceChange = useRef(0)
   const [forceOnboarding, setForceOnboarding] = useState(false)
+  // Counts tour starts, so starting again begins at the first step. Null while the tour is closed.
+  const [tourRun, setTourRun] = useState<number | null>(null)
+  const startTour = useCallback(() => {
+    setToast(null)
+    setTourRun((run) => (run ?? 0) + 1)
+  }, [])
   const [updateState, setUpdateState] = useState<AppUpdateState | null>(null)
   const [configRepoStatus, setConfigRepoStatus] = useState<ConfigRepoStatus | null>(null)
   const [restoreBannerDismissed, setRestoreBannerDismissed] = useState(false)
@@ -312,6 +319,11 @@ export default function App(): React.JSX.Element | null {
       setToast((prev) => (prev?.text === text ? null : prev))
     }, backupPath ? 10000 : 4000)
   }, [])
+
+  const handleTourExit = useCallback((ending: TourEnding) => {
+    setTourRun(null)
+    notify('success', `Tour ${ending}. Take it again any time from Overview.`)
+  }, [notify])
 
   const handleDensityChange = useCallback((next: ViewDensity) => {
     const change = ++densityChange.current
@@ -424,6 +436,18 @@ export default function App(): React.JSX.Element | null {
     if (!startupSettingsLoaded) label.textContent = 'Loading settings…'
     else label.textContent = 'Checking harnesses…'
   }, [loading, startupSettingsLoaded])
+
+  const setupFinished = !loading && scan !== null && settings?.onboardingCompleted === true
+  useEffect(() => {
+    if (!setupFinished) return
+    void window.api.claimOnboardingTour?.()
+      .then((firstUse) => {
+        if (firstUse) startTour()
+      })
+      .catch(() => {
+        // Without a saved record the tour could open again on every launch, so leave it closed.
+      })
+  }, [setupFinished, startTour])
 
   const refreshAfterPortable = useCallback(() => refresh(undefined, true), [refresh])
   const portable = usePortableSync(
@@ -1079,6 +1103,7 @@ export default function App(): React.JSX.Element | null {
                   compact={isTabular}
                   badge={item.badge}
                   badgeTone={item.badgeTone}
+                  tourMark={`nav-${item.key}`}
                   onClick={() => setTab(item.key)}
                 />
               ))}
@@ -1267,7 +1292,16 @@ export default function App(): React.JSX.Element | null {
         <FadeSlide key={tab} direction="up" distance={4} duration={0.11}>
             {tab === 'overview' && (
               <div className="space-y-6">
-                <h1 className="text-2xl font-semibold text-white">Overview</h1>
+                <div className="flex items-center justify-between gap-3">
+                  <h1 className="text-2xl font-semibold text-white">Overview</h1>
+                  <HoverActionButton
+                    onClick={startTour}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-800 bg-slate-800/60 text-xs font-medium text-slate-300 hover:text-white hover:border-slate-700 transition-colors cursor-pointer"
+                  >
+                    <CompassIcon size={14} className="text-cyan-300" />
+                    Take the tour
+                  </HoverActionButton>
+                </div>
 
                 {/* Stats Row */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -1846,6 +1880,7 @@ export default function App(): React.JSX.Element | null {
               await refresh()
             }}
             onOpenOnboarding={() => setForceOnboarding(true)}
+            onStartTour={startTour}
           />
         )}
         </FadeSlide>
@@ -1880,6 +1915,22 @@ export default function App(): React.JSX.Element | null {
         onResolveConflict={handleResolveConflict}
         onClose={() => closeSyncPreview()}
       />
+
+      {tourRun !== null && (
+        <Suspense fallback={null}>
+          <OnboardingTour
+            key={tourRun}
+            activeHarnessCount={activeHarnesses.length}
+            autoSync={settings.autoSyncOnToggle !== false}
+            planningPreview={planningSync}
+            preview={syncPlan && {
+              changes: syncPlan.summary.toCreate + syncPlan.summary.toUpdate,
+              conflicts: syncPlan.summary.conflicts
+            }}
+            onExit={handleTourExit}
+          />
+        </Suspense>
+      )}
 
       {/* Toast */}
       <AnimatePresence>

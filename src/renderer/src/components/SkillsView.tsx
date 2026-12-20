@@ -586,6 +586,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                 variant="primary"
                 size="sm"
                 tooltip="New local skill"
+                data-tour="new-skill"
                 onClick={() => setShowCreateModal(true)}
               >
                 <PlusIcon size={15} />
@@ -628,6 +629,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                 variant="primary"
                 size="md"
                 tooltip="New local skill"
+                data-tour="new-skill"
                 onClick={() => setShowCreateModal(true)}
               >
                 <PlusIcon size={16} />
@@ -1654,6 +1656,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
             <IconButton
               size="xs"
               tooltip="Close"
+              data-tour="skill-form-close"
               onClick={() => setShowCreateModal(false)}
             >
               <XIcon size={16} />
@@ -1664,6 +1667,7 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
               <label className="block text-xs font-medium text-slate-300 mb-1.5">Name</label>
               <input
                 required
+                data-tour="skill-name"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="code-review-checklist"

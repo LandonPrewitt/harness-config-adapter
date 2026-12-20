@@ -43,6 +43,14 @@ Prerequisites: [Node.js 20+](https://nodejs.org/) and [Git](https://git-scm.com/
 4. **Add skills or MCPs** — create a local skill, shallow-clone an open-source skill repository and toggle individual skills on, or add an MCP server.
 5. **Click `Preview & Sync`** — review the exact links/changes and apply with one click.
 
+### Guided Tour
+
+The first time setup finishes, a six-step tour opens once. It points at the real controls for adding a skill, opening MCP servers, and previewing a sync, and moves on when you use them or choose **Next**. Moving through the tour never saves, creates, or syncs anything; a skill is only added if you choose **Create** yourself.
+
+Press Escape or choose **Minimize tour** to work on your own, then **Resume tour** to continue. Press F6 to move between the tour and the highlighted control.
+
+Choose **Take the tour** on Overview, or in **Settings → Guided Tour**, to start it again. Profiles that finished setup before the tour existed do not get it automatically.
+
 ### Already Have Existing Harness Configs?
 Your existing files are **never silently overwritten**:
 1. Run the setup wizard and enable your detected harnesses.
@@ -104,7 +112,7 @@ npm run build
 npm run dev
 ```
 
-Electron UI checks (each builds first): `npm run test:layout`, `npm run test:startup`, `npm run test:view-density`, `npm run test:compatibility`, `npm run test:agent-builder`. After building, run `npx electron tests/renderer/library.cjs` to check search and time opening 1,001 skills. See [`AGENTS.md`](AGENTS.md) for isolated parallel-worktree testing instructions.
+Electron UI checks (each builds first): `npm run test:layout`, `npm run test:startup`, `npm run test:tour`, `npm run test:view-density`, `npm run test:compatibility`, `npm run test:agent-builder`. After building, run `npx electron tests/renderer/library.cjs` to check search and time opening 1,001 skills. See [`AGENTS.md`](AGENTS.md) for isolated parallel-worktree testing instructions.
 
 > **Note (npm install scripts):** If your npm configuration blocks postinstall scripts for `electron`, run `npm install-scripts approve electron` before launching `npm run dev`.
 

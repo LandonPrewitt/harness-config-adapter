@@ -57,6 +57,17 @@
   -webkit-app-region: no-drag;
 }
 
+@keyframes tour-pulse {
+  from {
+    opacity: 0.8;
+    outline-offset: 0;
+  }
+  to {
+    opacity: 0;
+    outline-offset: 10px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

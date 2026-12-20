@@ -250,13 +250,16 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
         <div className="rounded-2xl border border-slate-800 bg-[#111622] shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
           <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-[#0e121c]">
             <h2 className="text-base font-semibold text-white">Sync Preview</h2>
-            <IconButton tooltip="Close" onClick={onClose}>
+            <IconButton tooltip="Close" data-tour="preview-close" onClick={onClose}>
               <XIcon size={16} />
             </IconButton>
           </div>
 
           {/* Clickable Filter Pills */}
-          <div className="px-6 py-3 border-b border-slate-800/80 bg-[#0b0e14]/70 flex flex-wrap items-center gap-2 text-xs">
+          <div
+            data-tour="preview-summary"
+            className="px-6 py-3 border-b border-slate-800/80 bg-[#0b0e14]/70 flex flex-wrap items-center gap-2 text-xs"
+          >
             <Tooltip content="Missing from harness — will be linked or added" side="bottom">
               <button
                 type="button"

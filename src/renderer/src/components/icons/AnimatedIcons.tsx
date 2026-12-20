@@ -1231,6 +1231,26 @@ export const WandIcon: React.FC<AnimatedIconProps> = ({
   )
 }
 
+export const CompassIcon: React.FC<AnimatedIconProps> = ({
+  size = 16,
+  className,
+  animate,
+  strokeWidth
+}) => {
+  const { isActive, handlers } = useActiveState(animate)
+  return (
+    <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
+      <circle cx="12" cy="12" r="10" />
+      <motion.path
+        d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"
+        style={{ transformBox: 'view-box', transformOrigin: '12px 12px' }}
+        animate={{ rotate: isActive ? 360 : 0 }}
+        transition={{ type: 'spring', stiffness: 120, damping: 15 }}
+      />
+    </IconSvg>
+  )
+}
+
 export const PackageIcon: React.FC<AnimatedIconProps> = ({
   size = 16,
   className,

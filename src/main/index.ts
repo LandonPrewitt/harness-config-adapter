@@ -9,6 +9,8 @@ import { normalizeGitRepoWebUrl } from '../shared/gitUrl'
 import {
   addCustomHarnessSetting,
   autoAssignRepoAssetSetting,
+  claimOnboardingTourSetting,
+  completeOnboardingSetting,
   getAppearanceStyleSetting,
   getViewDensitySetting,
   loadSettings,
@@ -180,10 +182,10 @@ function registerIpcHandlers(): void {
   })
 
   ipcMain.handle('settings:completeOnboarding', async () => {
-    const current = await loadSettings()
-    await ensureCentralRoot(current.centralRoot)
-    return saveSettings({ ...current, onboardingCompleted: true })
+    await ensureCentralRoot((await loadSettings()).centralRoot)
+    return completeOnboardingSetting()
   })
+  ipcMain.handle('settings:claimOnboardingTour', () => claimOnboardingTourSetting())
 
   ipcMain.handle('settings:setAutoSyncOnToggle', async (_e, enabled: boolean) => {
     return setAutoSyncOnToggleSetting(enabled)
