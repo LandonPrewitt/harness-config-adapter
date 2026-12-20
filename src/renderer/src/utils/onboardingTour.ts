@@ -2,21 +2,29 @@
 export type TourMark =
   | 'nav-skills'
   | 'nav-mcps'
+  | 'nav-agent-builder'
   | 'new-skill'
   | 'skill-name'
   | 'skill-form-close'
+  | 'agent-toolkit'
+  | 'agent-unsaved'
   | 'preview-sync'
   | 'preview-summary'
   | 'preview-close'
 
 /** What the app shows right now. */
 export interface TourScene {
-  tab: 'skills' | 'mcps' | 'other'
+  tab: 'skills' | 'mcps' | 'agent-builder' | 'other'
   skillForm: boolean
+  /** Agent Builder shows the toolkit of the open agent. */
+  toolkit: boolean
+  /** Agent Builder holds changes that are lost when the user leaves the page. */
+  unsavedAgent: boolean
   preview: boolean
 }
 
-export type TourStepId = 'skills' | 'new-skill' | 'skill-name' | 'mcps' | 'preview' | 'review'
+export type TourStepId =
+  | 'skills' | 'new-skill' | 'skill-name' | 'mcps' | 'agent-builder' | 'agent-toolkit' | 'preview' | 'review'
 
 export interface TourStep {
   id: TourStepId
@@ -74,6 +82,24 @@ export const TOUR_STEPS: readonly TourStep[] = [
     skipIfDone: true
   },
   {
+    id: 'agent-builder',
+    target: 'nav-agent-builder',
+    fallback: 'nav-agent-builder',
+    sides: ['right', 'bottom'],
+    ready: noDialog,
+    done: (scene) => scene.tab === 'agent-builder',
+    skipIfDone: true
+  },
+  {
+    id: 'agent-toolkit',
+    target: 'agent-toolkit',
+    fallback: 'nav-agent-builder',
+    sides: ['bottom', 'right', 'left'],
+    ready: (scene) => scene.tab === 'agent-builder' && noDialog(scene),
+    done: (scene) => scene.toolkit,
+    skipIfDone: true
+  },
+  {
     id: 'preview',
     target: 'preview-sync',
     fallback: 'preview-sync',
@@ -126,14 +152,16 @@ export function followApp(progress: TourProgress, scene: TourScene): TourProgres
 /**
  * The app's own control to press so the step's target appears, or null when nothing is in the way.
  * None of these change saved data: they switch pages and open or close a form or the preview.
+ * It never leaves an unsaved agent. The popup then points at the way there instead.
  */
 export function controlToReveal(id: TourStepId, scene: TourScene): TourMark | null {
   if (scene.skillForm && id !== 'skill-name') return 'skill-form-close'
   if (scene.preview && id !== 'review') return 'preview-close'
   if (id === 'new-skill' || id === 'skill-name') {
-    if (scene.tab !== 'skills') return 'nav-skills'
+    if (scene.tab !== 'skills') return scene.unsavedAgent ? null : 'nav-skills'
     if (id === 'skill-name' && !scene.skillForm) return 'new-skill'
   }
+  if (id === 'agent-toolkit' && scene.tab !== 'agent-builder') return 'nav-agent-builder'
   if (id === 'review' && !scene.preview) return 'preview-sync'
   return null
 }

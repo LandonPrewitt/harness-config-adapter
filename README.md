@@ -45,7 +45,7 @@ Prerequisites: [Node.js 20+](https://nodejs.org/) and [Git](https://git-scm.com/
 
 ### Guided Tour
 
-The first time setup finishes, a six-step tour opens once. It points at the real controls for adding a skill, opening MCP servers, and previewing a sync, and moves on when you use them or choose **Next**. Moving through the tour never saves, creates, or syncs anything; a skill is only added if you choose **Create** yourself.
+The first time setup finishes, an eight-step tour opens once. It points at the real controls for adding a skill, opening MCP servers, giving an agent its toolkit in Agent Builder, and previewing a sync, and moves on when you use them or choose **Next**. Moving through the tour never saves, creates, or syncs anything; a skill is only added if you choose **Create** yourself. The tour also never leaves an unsaved agent in Agent Builder on its own; it points at the next page and reminds you to save first.
 
 Press Escape or choose **Minimize tour** to work on your own, then **Resume tour** to continue. Press F6 to move between the tour and the highlighted control.
 

@@ -9,22 +9,26 @@ import {
   type TourScene
 } from '../../src/renderer/src/utils/onboardingTour'
 
-const overview: TourScene = { tab: 'other', skillForm: false, preview: false }
+const overview: TourScene = { tab: 'other', skillForm: false, toolkit: false, unsavedAgent: false, preview: false }
 const skills: TourScene = { ...overview, tab: 'skills' }
 const form: TourScene = { ...skills, skillForm: true }
 const mcps: TourScene = { ...overview, tab: 'mcps' }
-const preview: TourScene = { ...mcps, preview: true }
+const builder: TourScene = { ...overview, tab: 'agent-builder' }
+const toolkit: TourScene = { ...builder, toolkit: true }
+const preview: TourScene = { ...toolkit, preview: true }
 const at = (index: number): string | undefined => TOUR_STEPS[index]?.id
 
 describe('tour progress', () => {
   it('moves on as the user does what each step asks for', () => {
     let progress = goToStep(0, overview)
     const seen = [at(progress.index)]
-    for (const scene of [skills, form, skills, mcps, preview, mcps]) {
+    for (const scene of [skills, form, skills, mcps, builder, toolkit, preview, toolkit]) {
       progress = followApp(followApp(progress, scene), scene)
       seen.push(at(progress.index))
     }
-    expect(seen).toEqual(['skills', 'new-skill', 'skill-name', 'mcps', 'preview', 'review', undefined])
+    expect(seen).toEqual([
+      'skills', 'new-skill', 'skill-name', 'mcps', 'agent-builder', 'agent-toolkit', 'preview', 'review', undefined
+    ])
   })
 
   it('counts an action that follows a step immediately', () => {
@@ -34,7 +38,9 @@ describe('tour progress', () => {
   it('skips steps whose result is already on screen, but only going forward', () => {
     expect(at(goToStep(0, skills).index)).toBe('new-skill')
     expect(at(goToStep(0, form).index)).toBe('skill-name')
-    expect(at(goToStep(3, mcps).index)).toBe('preview')
+    expect(at(goToStep(3, mcps).index)).toBe('agent-builder')
+    expect(at(goToStep(4, builder).index)).toBe('agent-toolkit')
+    expect(at(goToStep(4, toolkit).index)).toBe('preview')
 
     const back = goToStep(0, skills, false)
     expect(back).toEqual({ index: 0, ready: true, alreadyDone: true })
@@ -50,7 +56,7 @@ describe('tour progress', () => {
     expect(at(followApp(followApp(naming, form), skills).index)).toBe('mcps')
 
     // Going back to the Preview & Sync step closes the preview first.
-    const closing = goToStep(4, preview, false)
+    const closing = goToStep(6, preview, false)
     expect(followApp(closing, preview)).toBe(closing)
     expect(at(followApp(followApp(closing, mcps), preview).index)).toBe('review')
   })
@@ -62,8 +68,19 @@ describe('tour progress', () => {
     expect(controlToReveal('skill-name', skills)).toBe('new-skill')
     expect(controlToReveal('skill-name', form)).toBeNull()
     expect(controlToReveal('mcps', form)).toBe('skill-form-close')
+    expect(controlToReveal('agent-builder', mcps)).toBeNull()
+    expect(controlToReveal('agent-toolkit', mcps)).toBe('nav-agent-builder')
+    expect(controlToReveal('agent-toolkit', builder)).toBeNull()
+    expect(controlToReveal('agent-toolkit', preview)).toBe('preview-close')
     expect(controlToReveal('review', mcps)).toBe('preview-sync')
     expect(controlToReveal('preview', preview)).toBe('preview-close')
+  })
+
+  it('never leaves an unsaved agent', () => {
+    for (const { id } of TOUR_STEPS) {
+      const mark = controlToReveal(id, { ...toolkit, unsavedAgent: true })
+      expect([null, 'preview-sync']).toContain(mark)
+    }
   })
 })
 

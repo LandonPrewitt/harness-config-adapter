@@ -298,7 +298,9 @@ export const AgentBuilderView: React.FC<AgentBuilderViewProps> = ({
     [agents, selectedAgentId]
   )
 
-  const isDirty = mode === 'workbench' && Boolean(savedSnapshot) && JSON.stringify(draft) !== savedSnapshot
+  // Drafts live only on this page. The guided tour reads this, so it never leaves one behind.
+  const hasUnsavedDraft = JSON.stringify(draft) !== (savedSnapshot || JSON.stringify(emptyDraft()))
+  const isDirty = mode === 'workbench' && Boolean(savedSnapshot) && hasUnsavedDraft
 
   const allSkills = useMemo(() => {
     const enabledItems = skills.map((s) => ({ ...s, enabled: true }))
@@ -1233,7 +1235,7 @@ export const AgentBuilderView: React.FC<AgentBuilderViewProps> = ({
   )
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-tour={hasUnsavedDraft ? 'agent-unsaved' : undefined}>
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
@@ -1412,6 +1414,8 @@ export const AgentBuilderView: React.FC<AgentBuilderViewProps> = ({
                 <button
                   key={tabKey}
                   type="button"
+                  data-tour={tabKey === 'toolkit' ? 'agent-toolkit' : undefined}
+                  aria-current={workbenchTab === tabKey ? 'true' : undefined}
                   onClick={() => setWorkbenchTab(tabKey)}
                   className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                     workbenchTab === tabKey
@@ -1524,6 +1528,8 @@ export const AgentBuilderView: React.FC<AgentBuilderViewProps> = ({
                 <button
                   key={step}
                   type="button"
+                  data-tour={step === 2 ? 'agent-toolkit' : undefined}
+                  aria-current={active ? 'step' : undefined}
                   onClick={() => setWizardStep(step)}
                   className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                     active

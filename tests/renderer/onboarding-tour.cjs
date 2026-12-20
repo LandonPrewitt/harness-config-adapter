@@ -21,6 +21,15 @@ function harnessFiles(dir) {
     .map(file => [file, fs.readFileSync(path.join(dir, file), 'utf8')]))
 }
 
+/** Everything in the central folder, to prove the tour creates and changes nothing. */
+function centralFiles(dir) {
+  const root = centralRoot(dir)
+  return Object.fromEntries(fs.readdirSync(root, { recursive: true }).sort().map(file => {
+    const full = path.join(root, file)
+    return [file, fs.statSync(full).isFile() ? fs.readFileSync(full, 'utf8') : null]
+  }))
+}
+
 async function drive() {
   const win = BrowserWindow.getAllWindows()[0]
   await new Promise(resolve => win.webContents.once('did-finish-load', resolve))
@@ -34,7 +43,8 @@ async function drive() {
       popup: document.querySelector('[data-tour-popup]')?.textContent, dialogs: [...document.querySelectorAll('[aria-modal]')].map(dialog => dialog.ariaLabel) })`)
     throw new Error(`Timed out waiting for ${label} (${shown})`)
   }
-  const button = label => `[...document.querySelectorAll('button')].find(
+  // The tour's own buttons come first, because Agent Builder has Next and Back buttons too.
+  const button = label => `[...document.querySelectorAll('[data-tour-popup] button'), ...document.querySelectorAll('button')].find(
     element => element.ariaLabel === ${JSON.stringify(label)} || element.textContent.trim() === ${JSON.stringify(label)})`
   const click = async label => {
     await waitFor(`Boolean(${button(label)})`, `the ${label} button`)
@@ -60,7 +70,7 @@ async function drive() {
 
   const targets = {
     skills: 'nav-skills', 'new-skill': 'new-skill', 'skill-name': 'skill-name',
-    mcps: 'nav-mcps', preview: 'preview-sync', review: 'preview-summary'
+    mcps: 'nav-mcps', 'agent-builder': 'nav-agent-builder', 'agent-toolkit': 'agent-toolkit', preview: 'preview-sync', review: 'preview-summary'
   }
   const layout = target => evaluate(`(() => {
     const box = element => {
@@ -132,6 +142,9 @@ async function drive() {
     win.setSize(width, height)
     await delay(150)
   }
+  const heading = `document.querySelector('main h1')?.textContent`
+  const warning = /Save your open agent first/
+  const popupText = () => evaluate(`${popup}.textContent`)
   const replay = async () => {
     await click('Overview')
     await overview()
@@ -144,6 +157,7 @@ async function drive() {
       await finishSetup()
       await atStep('skills')
       assert.equal(readSettings(profile).onboardingTour, 'shown', 'the first appearance is saved at once')
+      const library = centralFiles(profile)
       assert.equal(await evaluate(`${popup}.contains(document.activeElement)`), true, 'the tour has focus')
       assert.equal(await evaluate(tourLoaded), true)
       await shot('01-open-skills')
@@ -160,16 +174,24 @@ async function drive() {
       await atStep('mcps')
       await shot('04-open-mcp-servers')
       await clickTarget('nav-mcps')
+      await atStep('agent-builder')
+      await shot('05-open-agent-builder')
+      await clickTarget('nav-agent-builder')
+      await atStep('agent-toolkit')
+      await shot('06-give-it-a-toolkit')
+      await clickTarget('agent-toolkit')
       await atStep('preview')
-      await shot('05-preview-your-sync')
+      await waitFor(`Boolean(document.querySelector('main input[placeholder^="Search 1 mcps"]'))`, 'the toolkit')
+      await shot('07-preview-your-sync')
       await clickTarget('preview-sync')
       await atStep('review')
       assert.equal(await evaluate(title), 'Check, then apply')
-      await shot('06-check-then-apply')
+      await shot('08-check-then-apply')
       await clickTarget('preview-close')
       await closed()
-      await shot('07-finished')
+      await shot('09-finished')
       assert.deepEqual(harnessFiles(profile), before, 'the harness files are untouched')
+      assert.deepEqual(centralFiles(profile), library, 'the central folder is untouched')
     },
 
     async 'first use, interrupted'() {
@@ -200,6 +222,7 @@ async function drive() {
       await staysClosed()
       const settings = fs.readFileSync(settingsPath(profile), 'utf8')
       const before = harnessFiles(profile)
+      const library = centralFiles(profile)
       await replay()
       const order = Object.keys(targets)
       for (const id of order) {
@@ -228,6 +251,7 @@ async function drive() {
       assert.equal(fs.readFileSync(settingsPath(profile), 'utf8'), settings, 'replaying saves nothing')
       assert.deepEqual(harnessFiles(profile), before)
       assert.deepEqual(fs.readdirSync(path.join(centralRoot(profile), 'skills')), [])
+      assert.deepEqual(centralFiles(profile), library)
     },
 
     async 'existing profile, changing layouts'() {
@@ -249,9 +273,9 @@ async function drive() {
       await atStep('skills')
       key('Escape')
       await waitFor(`!${popup} && document.activeElement.textContent.startsWith('Resume tour')`, 'the minimised tour')
-      await shot('08-minimised')
+      await shot('10-minimised')
       await evaluate(`${mark('nav-skills')}.click()`)
-      await waitFor(`document.activeElement.textContent.endsWith('2/6')`)
+      await waitFor(`document.activeElement.textContent.endsWith('2/8')`)
       await evaluate(`${mark('nav-settings')}.click()`)
       key('Enter')
       win.webContents.sendInputEvent({ type: 'char', keyCode: '\r' })
@@ -271,7 +295,7 @@ async function drive() {
       await atStep('new-skill')
       await evaluate(`document.querySelector('main').scrollTop = 600`)
       await waitFor(`Boolean(${button('Show it')}) && !document.querySelector('[data-tour-highlight]')`)
-      await shot('09-scrolled-away')
+      await shot('11-scrolled-away')
       await click('Show it')
       await atStep('new-skill')
       await resize(960, 640)
@@ -281,7 +305,7 @@ async function drive() {
       await evaluate(`${mark('nav-settings')}.click()`)
       await atStep('new-skill', 'nav-skills')
       assert.equal(await evaluate(title), 'Back to Skills')
-      await shot('10-way-back')
+      await shot('12-way-back')
 
       // Another dialog hides the tour until it closes.
       await click('Run setup wizard')
@@ -323,6 +347,89 @@ async function drive() {
       }
     },
 
+    async 'keeping an unsaved agent'() {
+      await overview()
+      const before = [centralFiles(profile), harnessFiles(profile), readSettings(profile)]
+      const existing = fs.readdirSync(path.join(centralRoot(profile), 'agents')).length > 0
+      const style = existing ? 'existing' : 'new'
+      // The agent's name is the first field of the Role & Access tab and of the wizard.
+      const name = `document.querySelector('main [data-tour="agent-unsaved"] input[placeholder^="e.g. security"]')?.value`
+      const draftKept = async () => {
+        assert.equal(await evaluate(heading), 'Agent Builder', 'the tour stays on the page')
+        assert.match(await evaluate(name), /tour draft/, 'the draft is unchanged')
+      }
+
+      // Minimise here, leave, and resume: the popup points back.
+      await replay()
+      for (const id of Object.keys(targets).slice(0, 5)) {
+        await atStep(id)
+        assert.doesNotMatch(await popupText(), warning)
+        await click('Next')
+      }
+      await atStep('agent-toolkit')
+      await click('Minimize tour')
+      await click('Overview')
+      await overview()
+      await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.startsWith('Resume tour')).click()`)
+      await atStep('agent-toolkit', 'nav-agent-builder')
+      assert.equal(await evaluate(title), 'Back to Agent Builder')
+      await shot(`agent-${style}-way-back`)
+      await clickTarget('nav-agent-builder')
+      await atStep('agent-toolkit')
+      await evaluate(`${popup}.focus()`)
+      key('F6')
+      await waitFor(`document.activeElement === ${mark('agent-toolkit')}`, 'F6 to reach the toolkit')
+
+      if (existing) await click('Role & Access')
+      const field = `document.querySelector('main input[placeholder^="e.g. security"]')`
+      await waitFor(`Boolean(${field})`, 'the agent name')
+      await evaluate(`${field}.focus()`)
+      await win.webContents.insertText('tour draft')
+      await draftKept()
+
+      // Going back would leave the page for Skills. The popup points there and says what to do first.
+      await click('Back')
+      await atStep('agent-builder')
+      assert.doesNotMatch(await popupText(), warning)
+      await click('Back')
+      await atStep('mcps')
+      assert.match(await popupText(), warning)
+      for (const id of ['skill-name', 'new-skill']) {
+        await click('Back')
+        await atStep(id, 'nav-skills')
+        assert.equal(await evaluate(title), 'Back to Skills')
+        assert.match(await popupText(), warning)
+        await draftKept()
+      }
+      await shot(`agent-${style}-unsaved`)
+      await click('Next')
+      await atStep('skill-name', 'nav-skills')
+      await click('Next')
+      await atStep('mcps')
+      // Agent Builder is open already, so its step is passed over.
+      await click('Next')
+      await atStep('agent-toolkit')
+      await draftKept()
+      await clickTarget('agent-toolkit')
+      await atStep('preview')
+      assert.doesNotMatch(await popupText(), warning)
+
+      // Picking a part only changes the draft.
+      await evaluate(`[...document.querySelectorAll('main div')].find(row =>
+        row.className.includes('cursor-pointer') && row.textContent.startsWith('docs')).click()`)
+      await waitFor(`document.querySelector('main').textContent.includes('MCPs (1/1)')`, 'the picked server')
+      await click('Next')
+      await atStep('review')
+      await click('Finish')
+      await closed()
+      await evaluate(`${mark('preview-close')}.click()`)
+      await waitFor(`!${mark('preview-summary')}`)
+      await click(existing ? 'Role & Access' : 'Identity & Access')
+      await waitFor(`Boolean(${name})`, 'the draft')
+      await draftKept()
+      assert.deepEqual([centralFiles(profile), harnessFiles(profile), readSettings(profile)], before, 'nothing is saved')
+    },
+
     async 'creating a skill, with no harness enabled'() {
       await overview()
       await replay()
@@ -337,6 +444,10 @@ async function drive() {
       await atStep('mcps')
       assert.equal(fs.existsSync(path.join(centralRoot(profile), 'skills', 'tour-example', 'SKILL.md')), true)
       await clickTarget('nav-mcps')
+      await atStep('agent-builder')
+      await click('Next')
+      await atStep('agent-toolkit')
+      await click('Next')
       await atStep('preview')
       await clickTarget('preview-sync')
       await atStep('review')
@@ -383,8 +494,11 @@ function testProfiles() {
     // An enabled MCP server gives the preview something to show without touching the harness.
     const seeded = { mcps: { version: 1, servers: { docs: { transport: 'stdio', command: 'docs-mcp', enabled: true } } } }
     const fresh = newProfile()
-    fs.mkdirSync(centralRoot(fresh))
-    fs.writeFileSync(path.join(centralRoot(fresh), 'mcps.json'), JSON.stringify(seeded.mcps))
+    const addServer = dir => {
+      fs.mkdirSync(centralRoot(dir), { recursive: true })
+      fs.writeFileSync(path.join(centralRoot(dir), 'mcps.json'), JSON.stringify(seeded.mcps))
+    }
+    addServer(fresh)
     launch(fresh, 'first use, following each action')
     launch(fresh, 'relaunch stays closed')
 
@@ -402,8 +516,25 @@ function testProfiles() {
     launch(pending, 'setup finished before the tour could open')
     launch(pending, 'relaunch stays closed')
 
-    launch(newProfile({ onboardingCompleted: true, enabledHarnesses: { 'claude-code': true } }, 40),
-      'existing profile, changing layouts')
+    const addAgents = (dir, count = 1) => {
+      const agents = path.join(centralRoot(dir), 'agents')
+      fs.mkdirSync(agents, { recursive: true })
+      for (let i = 0; i < count; i++) {
+        fs.writeFileSync(path.join(agents, `reviewer-${i}.md`), `---\nname: reviewer-${i}\ndescription: Reviews changes\n---\nReview.\n`)
+      }
+    }
+    const used = { onboardingCompleted: true, enabledHarnesses: { 'claude-code': true } }
+    const existing = newProfile(used, 40)
+    // Enough agents to push the Edit Toolkit tab off the smallest window.
+    addAgents(existing, 12)
+    launch(existing, 'existing profile, changing layouts')
+
+    for (const withAgent of [false, true]) {
+      const drafting = newProfile({ onboardingCompleted: true })
+      addServer(drafting)
+      if (withAgent) addAgents(drafting)
+      launch(drafting, 'keeping an unsaved agent')
+    }
     launch(newProfile({ onboardingCompleted: true, enabledHarnesses: { 'claude-code': false } }),
       'creating a skill, with no harness enabled')
   } finally {

@@ -16,6 +16,7 @@ import {
   type TourProgress,
   type TourScene,
   type TourSide,
+  type TourStep,
   type TourStepId
 } from '../utils/onboardingTour'
 
@@ -33,8 +34,10 @@ interface OnboardingTourProps {
 
 interface Guide {
   alreadyDone: boolean
-  /** The step's target is gone, so the popup points at the way back to it. */
-  lost: boolean
+  /** The step's target is gone, so the popup points at this way back to it. */
+  lost: TourMark | null
+  /** Using the highlighted control would discard the open agent's unsaved changes. */
+  losesAgent: boolean
   /** The target is scrolled out of sight. */
   scrolledAway: boolean
   highlight: Box | null
@@ -56,13 +59,18 @@ const find = (mark: TourMark): HTMLElement | null =>
   document.querySelector<HTMLElement>(`[data-tour="${mark}"]`)
 
 function readScene(): TourScene {
-  const isOpen = (mark: TourMark): boolean => find(mark)?.getAttribute('aria-current') === 'page'
+  const isOpen = (mark: TourMark): boolean => find(mark)?.hasAttribute('aria-current') ?? false
   return {
-    tab: isOpen('nav-skills') ? 'skills' : isOpen('nav-mcps') ? 'mcps' : 'other',
+    tab: isOpen('nav-skills') ? 'skills' : isOpen('nav-mcps') ? 'mcps' : isOpen('nav-agent-builder') ? 'agent-builder' : 'other',
     skillForm: find('skill-name') !== null,
+    toolkit: isOpen('agent-toolkit'),
+    unsavedAgent: find('agent-unsaved') !== null,
     preview: find('preview-summary') !== null
   }
 }
+
+/** The New local skill button is only on the Skills page, so the way there comes first. */
+const wayBack = (step: TourStep): TourMark => find(step.fallback) ? step.fallback : 'nav-skills'
 
 const topDialog = (): HTMLElement | undefined =>
   [...document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]')].at(-1)
@@ -124,6 +132,18 @@ function describe(
       return {
         title: 'Open MCP Servers',
         text: 'Servers work the same way. Add one here and each harness gets it in the format it expects.'
+      }
+    case 'agent-builder':
+      return {
+        title: 'Open Agent Builder',
+        text: 'An agent is a helper with its own job. Build one from the skills and MCP servers you keep here.'
+      }
+    case 'agent-toolkit':
+      return {
+        title: 'Give it a toolkit',
+        text: 'Open this to pick the skills and MCP servers it works with. Picks are not saved until you create or save the agent.',
+        lostTitle: 'Back to Agent Builder',
+        lostText: 'The next step is on the Agent Builder page.'
       }
     case 'preview':
       return {
@@ -245,7 +265,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = (props) => {
     const reachable = (element: HTMLElement | null): element is HTMLElement =>
       element !== null && (!dialog || dialog.contains(element))
     let target = find(step.target)
-    let lost = false
+    let lost: TourMark | null = null
     if (reachable(target)) {
       state.lastSeen = now
       if (!state.found) {
@@ -257,8 +277,8 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = (props) => {
       if (state.revealing || now - state.lastSeen < SETTLE_MS) return
       // Another dialog is in front. The tour comes back when it closes.
       if (dialog) return setGuide(null)
-      target = find(step.fallback)
-      lost = true
+      lost = wayBack(step)
+      target = find(lost)
     }
     if (!target) return setGuide(null)
 
@@ -288,6 +308,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = (props) => {
     const next: Guide = {
       alreadyDone: progress.alreadyDone,
       lost,
+      losesAgent: scene.unsavedAgent && ['nav-skills', 'nav-mcps'].includes(lost ?? step.target),
       scrolledAway,
       highlight: scrolledAway ? null : box,
       place,
@@ -351,7 +372,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = (props) => {
         changeMinimized(true)
       } else if (event.key === 'F6') {
         event.preventDefault()
-        const target = find(TOUR_STEPS[index].target) ?? find(TOUR_STEPS[index].fallback)
+        const target = find(TOUR_STEPS[index].target) ?? find(wayBack(TOUR_STEPS[index]))
         const control = target?.matches('button, input') ? target : target?.querySelector<HTMLElement>('button')
         if (inPopup) control?.focus()
         else popup.focus()
@@ -374,7 +395,9 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = (props) => {
   // The counts stay while the preview fades out.
   const lastPreview = useRef(props.preview)
   if (props.preview || step.id !== 'review') lastPreview.current = props.preview
-  const { title, text, lostTitle, lostText } = describe(step.id, { ...props, preview: lastPreview.current })
+  const { title, text, lostTitle, lostText } = describe(
+    guide?.lost === 'nav-skills' ? 'new-skill' : step.id, { ...props, preview: lastPreview.current }
+  )
   const last = index === TOUR_STEPS.length - 1
   const place = guide?.place
   const highlight = guide?.highlight
@@ -477,6 +500,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = (props) => {
                   </h2>
                   <p id={textId} className="mt-1 text-xs leading-relaxed text-slate-300">
                     {guide.lost ? lostText ?? text : text}
+                    {guide.losesAgent && ' Save your open agent first, or its changes are lost.'}
                   </p>
                 </motion.div>
                 {guide.scrolledAway && (
