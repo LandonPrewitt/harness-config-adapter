@@ -1,11 +1,11 @@
 const { app, BrowserWindow } = require('electron')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
-const os = require('node:os')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
+const isolatedHome = require('./isolated-home.cjs')
 
-const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hca-compatibility-ui-')))
+const home = isolatedHome(__filename, 'hca-compatibility-ui-')
 process.env.HOME = process.env.USERPROFILE = process.env.APPDATA = home
 delete process.env.ELECTRON_RENDERER_URL
 app.setPath('userData', home)
@@ -113,7 +113,6 @@ const timeout = setTimeout(() => {
 }, 20000)
 function finish(code) {
   clearTimeout(timeout)
-  fs.rmSync(home, { recursive: true, force: true })
   app.exit(code)
 }
 checkCompatibilityNotes().then(() => {

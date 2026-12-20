@@ -94,7 +94,7 @@ if (profile) {
     console.error(error)
     process.exitCode = 1
   } finally {
-    fs.rmSync(home, { recursive: true, force: true })
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 10 })
   }
   app.exit(process.exitCode ?? 0)
 }

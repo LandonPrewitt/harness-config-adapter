@@ -1,11 +1,11 @@
 const { app, BrowserWindow } = require('electron')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
-const os = require('node:os')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
+const isolatedHome = require('./isolated-home.cjs')
 
-const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'hca-agent-builder-ui-')))
+const home = isolatedHome(__filename, 'hca-agent-builder-ui-')
 process.env.HOME = process.env.USERPROFILE = process.env.APPDATA = home
 delete process.env.ELECTRON_RENDERER_URL
 app.setPath('userData', home)
@@ -144,11 +144,9 @@ async function run() {
 
 run()
   .then(() => {
-    fs.rmSync(home, { recursive: true, force: true })
     app.exit(0)
   })
   .catch((error) => {
     console.error(error)
-    fs.rmSync(home, { recursive: true, force: true })
     app.exit(1)
   })
