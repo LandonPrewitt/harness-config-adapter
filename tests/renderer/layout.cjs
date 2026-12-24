@@ -2,6 +2,9 @@ const { app, BrowserWindow } = require('electron')
 const assert = require('node:assert/strict')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
+const { assertNoVisibleWindows, enableHeadless, hideDockIfHeadless } = require('./headless.cjs')
+
+enableHeadless()
 
 async function testDiscoveredNavigation(evaluate, waitFor) {
   const heading = `document.querySelector('main h1')`
@@ -629,6 +632,7 @@ async function testPortableIndicatorAndSyncPreview(win, evaluate, waitFor) {
 }
 
 async function testLayout() {
+  hideDockIfHeadless(app)
   const win = new BrowserWindow({
     show: false,
     webPreferences: {
@@ -649,6 +653,7 @@ async function testLayout() {
   }
 
   await win.loadFile(path.join(__dirname, '../../out/renderer/index.html'))
+  assertNoVisibleWindows(BrowserWindow)
   for (const page of ['Overview', 'Portable Config', 'Settings']) {
     if (page === 'Portable Config') {
       await evaluate(`document.querySelector('[data-tour="nav-portable"]').click()`)

@@ -114,7 +114,7 @@ npm run build
 npm run dev
 ```
 
-Electron UI checks (each builds first): `npm run test:layout`, `npm run test:startup`, `npm run test:tour`, `npm run test:view-density`, `npm run test:compatibility`, `npm run test:agent-builder`. After building, run `npx electron tests/renderer/library.cjs` to check search and time opening 1,001 skills. See [`AGENTS.md`](AGENTS.md) for isolated parallel-worktree testing instructions.
+Electron UI checks (each builds first and runs headless in the background by default; set `HCA_SHOW_TEST_WINDOW=1` to display windows): `npm run test:layout`, `npm run test:startup`, `npm run test:tour`, `npm run test:view-density`, `npm run test:compatibility`, `npm run test:agent-builder`. After building, run `npx electron tests/renderer/library.cjs` to check search and time opening 1,001 skills. See [`AGENTS.md`](AGENTS.md) for isolated parallel-worktree testing instructions.
 
 > **Note (npm install scripts):** If your npm configuration blocks postinstall scripts for `electron`, run `npm install-scripts approve electron` before launching `npm run dev`.
 

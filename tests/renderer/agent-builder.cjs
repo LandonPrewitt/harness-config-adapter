@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
+const { assertNoVisibleWindows } = require('./headless.cjs')
 const isolatedHome = require('./isolated-home.cjs')
 
 const home = isolatedHome(__filename, 'hca-agent-builder-ui-')
@@ -48,6 +49,7 @@ async function run() {
   await app.whenReady()
   const win = BrowserWindow.getAllWindows()[0]
   await new Promise((resolve) => win.webContents.once('did-finish-load', resolve))
+  assertNoVisibleWindows(BrowserWindow)
 
   const evaluate = (script) => win.webContents.executeJavaScript(script)
   async function waitFor(script, label = script) {
@@ -123,7 +125,10 @@ async function run() {
 
   // Toggle off and verify file moved to .disabled/agents
   await evaluate(`document.querySelector('main button[role="switch"]').click()`)
-  await waitFor(`document.body.textContent.includes('Disabled') || document.body.textContent.includes('disabled')`, 'Agent toggled disabled')
+  await waitFor(`document.querySelector('main button[role="switch"]')?.getAttribute('aria-checked') === 'false'`, 'Agent toggled disabled')
+  for (let i = 0; i < 40 && !fs.existsSync(path.join(root, '.disabled', 'agents', 'security-reviewer.md')); i++) {
+    await delay(50)
+  }
   assert.equal(fs.existsSync(path.join(root, '.disabled', 'agents', 'security-reviewer.md')), true)
 
   // Toggle back on

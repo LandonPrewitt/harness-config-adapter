@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
+const { assertNoVisibleWindows } = require('./headless.cjs')
 const isolatedHome = require('./isolated-home.cjs')
 
 const home = isolatedHome(__filename, 'hca-compatibility-ui-')
@@ -35,6 +36,7 @@ async function checkCompatibilityNotes() {
   await app.whenReady()
   const win = BrowserWindow.getAllWindows()[0]
   await new Promise(resolve => win.webContents.once('did-finish-load', resolve))
+  assertNoVisibleWindows(BrowserWindow)
   const evaluate = script => win.webContents.executeJavaScript(script)
   async function waitFor(script) {
     for (let attempt = 0; attempt < 100; attempt++) {

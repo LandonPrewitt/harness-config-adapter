@@ -5,6 +5,9 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
+const { assertNoVisibleWindows, enableHeadless, headlessEnv } = require('./headless.cjs')
+
+enableHeadless()
 
 // The parent launches the built app once per scenario, so quitting and relaunching are real.
 const [profile, scenario] = process.argv.slice(2)
@@ -33,6 +36,7 @@ function centralFiles(dir) {
 async function drive() {
   const win = BrowserWindow.getAllWindows()[0]
   await new Promise(resolve => win.webContents.once('did-finish-load', resolve))
+  assertNoVisibleWindows(BrowserWindow)
   const evaluate = script => win.webContents.executeJavaScript(script)
   async function waitFor(script, label = script) {
     for (let i = 0; i < 200; i++) {
@@ -482,7 +486,7 @@ function testProfiles() {
     return dir
   }
   function launch(dir, name) {
-    const env = { ...process.env, HOME: dir, USERPROFILE: dir, APPDATA: dir, LOCALAPPDATA: dir, XDG_CONFIG_HOME: dir }
+    const env = headlessEnv({ HOME: dir, USERPROFILE: dir, APPDATA: dir, LOCALAPPDATA: dir, XDG_CONFIG_HOME: dir })
     const result = spawnSync(process.execPath, [__filename, dir, name], { env, encoding: 'utf8', timeout: 120000 })
     if (result.error) throw result.error
     if (name.endsWith('interrupted')) assert.match(result.stdout, /Force quitting/, result.stderr)

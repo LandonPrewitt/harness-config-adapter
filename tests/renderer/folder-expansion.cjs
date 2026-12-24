@@ -2,8 +2,12 @@ const { app, BrowserWindow } = require('electron')
 const assert = require('node:assert/strict')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
+const { assertNoVisibleWindows, enableHeadless, hideDockIfHeadless } = require('./headless.cjs')
+
+enableHeadless()
 
 async function testFolderExpansion() {
+  hideDockIfHeadless(app)
   const win = new BrowserWindow({
     show: false,
     webPreferences: {
@@ -35,6 +39,7 @@ async function testFolderExpansion() {
   const navigate = label => evaluate(`${text('button span', label)}.closest('button').click()`)
   const renderer = path.join(__dirname, '../../out/renderer/index.html')
   await win.loadFile(renderer)
+  assertNoVisibleWindows(BrowserWindow)
   await waitFor(`Boolean(${text('button span', 'Skills')})`)
 
   const sections = [
@@ -106,6 +111,7 @@ async function testFolderExpansion() {
     sections.map(() => '{}')
   )
   await win.loadFile(renderer)
+  assertNoVisibleWindows(BrowserWindow)
   await waitFor(`Boolean(${text('button span', 'Skills')})`)
   await navigate('Skills')
   await waitFor(`${closed('skills root')} && ${closed('skills nested')} && ${closed('skills deep')} && ${closed('skills other')}`)

@@ -5,6 +5,9 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
+const { assertNoVisibleWindows, enableHeadless, headlessEnv } = require('./headless.cjs')
+
+enableHeadless()
 
 const profile = process.argv[2]
 const skillPath = home => path.join(home, '.config', 'opencode', 'skills', 'local.md')
@@ -16,6 +19,7 @@ async function checkDeletion() {
   await app.whenReady()
   const win = BrowserWindow.getAllWindows()[0]
   await new Promise(resolve => win.webContents.once('did-finish-load', resolve))
+  assertNoVisibleWindows(BrowserWindow)
   const evaluate = script => win.webContents.executeJavaScript(script)
   async function waitFor(script) {
     for (let attempt = 0; attempt < 100; attempt++) {
@@ -84,7 +88,7 @@ if (profile) {
       centralRoot: path.join(home, 'central'), onboardingCompleted: true, autoSyncOnToggle: false
     }))
     const result = spawnSync(process.execPath, [__filename, home], {
-      env: { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home },
+      env: headlessEnv({ HOME: home, USERPROFILE: home, APPDATA: home }),
       encoding: 'utf8', timeout: 20000
     })
     if (result.error) throw result.error

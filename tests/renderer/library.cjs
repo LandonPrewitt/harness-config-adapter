@@ -1,15 +1,23 @@
 const { app, BrowserWindow } = require('electron')
 const path = require('node:path')
+const { assertNoVisibleWindows, enableHeadless, hideDockIfHeadless, showTestWindow } = require('./headless.cjs')
+
+enableHeadless()
+
 app.whenReady().then(async () => {
+  hideDockIfHeadless(app)
+  const showWindow = showTestWindow()
   const win = new BrowserWindow({
     width: 1200, height: 800, show: false,
     webPreferences: {
       preload: path.join(__dirname, 'layout-preload.cjs'),
       additionalArguments: ['--large-library'],
-      partition: 'library', backgroundThrottling: false
+      partition: 'library', backgroundThrottling: false,
+      ...(showWindow ? {} : { offscreen: true })
     }
   })
-  win.showInactive()
+  if (showWindow) win.showInactive()
+  assertNoVisibleWindows(BrowserWindow)
   await win.loadFile(path.join(__dirname, '../../out/renderer/index.html'))
   await win.webContents.executeJavaScript(`(async () => {
     const frame = () => new Promise(resolve => requestAnimationFrame(resolve))

@@ -114,7 +114,12 @@ import type {
   TransferMode
 } from '../shared/ipc'
 
+function isHeadlessMode(): boolean {
+  return process.env.HCA_HEADLESS === '1' && process.env.HCA_SHOW_TEST_WINDOW !== '1'
+}
+
 function createWindow(): void {
+  const headless = isHeadlessMode()
   const win = new BrowserWindow({
     show: false,
     width: 1240,
@@ -130,12 +135,27 @@ function createWindow(): void {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: false,
+      ...(headless ? { offscreen: true, backgroundThrottling: false } : {})
     }
   })
-  const firstShow = new Promise<void>(resolve => win.once('show', () => resolve()))
+  const firstShow = headless
+    ? new Promise<void>(resolve => {
+        const onReady = (): void => {
+          win.removeListener('ready-to-show', onReady)
+          win.webContents.removeListener('paint', onReady)
+          resolve()
+        }
+        win.once('ready-to-show', onReady)
+        win.webContents.once('paint', onReady)
+      })
+    : new Promise<void>(resolve => win.once('show', () => resolve()))
   win.webContents.ipc.handle('startup:window-shown', () => firstShow)
-  win.once('ready-to-show', () => win.show())
+  if (headless) {
+    win.webContents.focus()
+  } else {
+    win.once('ready-to-show', () => win.show())
+  }
 
   if (process.env.ELECTRON_RENDERER_URL) {
     void win.loadURL(process.env.ELECTRON_RENDERER_URL)
@@ -613,13 +633,17 @@ app.whenReady().then(() => {
         { role: 'windowMenu' }
       ])
     )
-    try {
-      const iconPath = path.join(__dirname, '../../assets/icon.png')
-      if (fs.existsSync(iconPath)) {
-        app.dock?.setIcon(iconPath)
+    if (isHeadlessMode()) {
+      app.dock?.hide()
+    } else {
+      try {
+        const iconPath = path.join(__dirname, '../../assets/icon.png')
+        if (fs.existsSync(iconPath)) {
+          app.dock?.setIcon(iconPath)
+        }
+      } catch {
+        // Ignore missing or unreadable dock icon in dev builds
       }
-    } catch {
-      // Ignore missing or unreadable dock icon in dev builds
     }
   }
 

@@ -4,14 +4,16 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
+const { assertNoVisibleWindows, enableHeadless, headlessEnv, isHeadless } = require('./headless.cjs')
+
+enableHeadless()
 
 // Chromium holds the profile open until Electron exits on Windows.
 if (!process.versions.electron) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'hca-startup-'))
   try {
     const { spawnSync } = require('node:child_process')
-    const env = { ...process.env, HCA_STARTUP_PROFILE: profile }
-    delete env.ELECTRON_RUN_AS_NODE
+    const env = headlessEnv({ HCA_STARTUP_PROFILE: profile })
     const child = spawnSync(require('electron'), [__filename], { env, stdio: 'inherit' })
     if (child.error) throw child.error
     process.exitCode = child.status ?? 1
@@ -158,20 +160,29 @@ async function testStartup() {
     }
   })
 
+  const headless = isHeadless()
   const { promise: firstShow, resolve: notifyShow } = Promise.withResolvers()
   app.once('browser-window-created', (_event, win) => {
-    win.once('show', () => {
+    const onPresented = () => {
+      if (windowShown) return
       windowShown = true
       notifyShow(win)
-    })
+    }
+    if (headless) {
+      win.once('ready-to-show', onPresented)
+      win.webContents.once('paint', onPresented)
+    } else {
+      win.once('show', onPresented)
+    }
   })
   require('../../out/main/index.js')
   // The actual main process registers its startup callback on app.whenReady().
   await app.whenReady()
   ipcMain.handle = handle
   assert.equal(BrowserWindow.getAllWindows()[0].isVisible(), false)
-  waitingFor = 'the window to show'
+  waitingFor = headless ? 'the first offscreen frame' : 'the window to show'
   const win = await firstShow
+  assertNoVisibleWindows(BrowserWindow)
   waitingFor = 'the first frame capture'
   const [width, height] = win.getContentSize()
   const iconBounds = { x: Math.floor(width / 2) - 12, y: Math.floor(height / 2) - 24, width: 24, height: 24 }

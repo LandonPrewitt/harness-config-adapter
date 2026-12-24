@@ -4,6 +4,7 @@ const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
+const { assertNoVisibleWindows } = require('./headless.cjs')
 const isolatedHome = require('./isolated-home.cjs')
 
 const home = isolatedHome(__filename, 'hca-portable-ui-')
@@ -31,6 +32,7 @@ const head = git(other, 'rev-parse', 'HEAD')
 
 async function exercise() {
   const win = BrowserWindow.getAllWindows()[0]
+  assertNoVisibleWindows(BrowserWindow)
   const evaluate = expression => win.webContents.executeJavaScript(expression)
   const button = label => `[...document.querySelectorAll('button')].find(button => (button.querySelector('span.truncate')?.textContent ?? button.textContent).trim() === ${JSON.stringify(label)})`
   const ready = label => `${button(label)}?.disabled === false`

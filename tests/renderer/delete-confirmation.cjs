@@ -5,6 +5,9 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
+const { assertNoVisibleWindows, enableHeadless, headlessEnv } = require('./headless.cjs')
+
+enableHeadless()
 
 const profile = process.argv[2]
 
@@ -15,6 +18,7 @@ async function checkDeleteConfirmations() {
   await app.whenReady()
   const win = BrowserWindow.getAllWindows()[0]
   await new Promise(resolve => win.webContents.once('did-finish-load', resolve))
+  assertNoVisibleWindows(BrowserWindow)
 
   const evaluate = script => win.webContents.executeJavaScript(script)
   async function waitFor(script) {
@@ -325,8 +329,7 @@ if (profile) {
       }, null, 2)
     )
 
-    const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home }
-    delete env.ELECTRON_RUN_AS_NODE
+    const env = headlessEnv({ HOME: home, USERPROFILE: home, APPDATA: home })
     const result = spawnSync(process.execPath, [__filename, home], {
       env,
       encoding: 'utf8',

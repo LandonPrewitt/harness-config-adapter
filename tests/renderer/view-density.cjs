@@ -6,6 +6,9 @@ const http = require('node:http')
 const os = require('node:os')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
+const { assertNoVisibleWindows, enableHeadless, headlessEnv } = require('./headless.cjs')
+
+enableHeadless()
 
 const [profile, expected, scenario] = process.argv.slice(2)
 const settingsPath = dir => path.join(dir, 'adapter-settings.json')
@@ -22,6 +25,7 @@ async function waitFor(condition, description) {
 async function checkDensity() {
   const win = BrowserWindow.getAllWindows()[0]
   await new Promise(resolve => win.webContents.once('did-finish-load', resolve))
+  assertNoVisibleWindows(BrowserWindow)
   const evaluate = script => win.webContents.executeJavaScript(script)
   const waitForPage = script => waitFor(() => evaluate(script), script)
   const selected = `document.querySelector('[aria-label="View density"] [aria-pressed="true"]')?.ariaLabel`
@@ -60,7 +64,11 @@ async function checkDensity() {
     win.reload()
     await reloaded
     await checkSelected(expected)
-    const result = await evaluate(`window.api.syncConfigManifest()`)
+    let result
+    await waitFor(async () => {
+      result = await evaluate(`window.api.syncConfigManifest()`)
+      return result.ok || result.message !== 'Synchronization is already running.'
+    }, 'startup sync check to finish before exporting manifest')
     assert.equal(result.ok, true, result.message)
   }
 }
@@ -75,7 +83,7 @@ function testRelaunch() {
 
     function launch(expected, scenario) {
       const result = spawnSync(process.execPath, [__filename, profile, expected, scenario], {
-        env: { ...process.env, HOME: profile, USERPROFILE: profile },
+        env: headlessEnv({ HOME: profile, USERPROFILE: profile }),
         encoding: 'utf8',
         timeout: 15000
       })
