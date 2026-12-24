@@ -521,6 +521,110 @@ async function testSyncPreviewGrouping(win, evaluate, waitFor) {
   }
 }
 
+async function testPortableIndicatorAndSyncPreview(win, evaluate, waitFor) {
+  const consoleErrors = []
+  const onConsole = (_event, level, message) => {
+    if (level >= 3) consoleErrors.push(message)
+  }
+  win.webContents.on('console-message', onConsole)
+  try {
+    const dialog = `document.querySelector('[aria-label="Sync Preview"]')`
+    const portableSection = `${dialog}?.querySelector('[aria-label="Portable Config sync status"]')`
+    const portableNav = `document.querySelector('[data-tour="nav-portable"]')`
+    const emptyPlan = {
+      planId: 'empty-plan',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      items: [],
+      conflicts: [],
+      summary: { toCreate: 0, toUpdate: 0, unchanged: 0, conflicts: 0 }
+    }
+    const oneChangePlan = {
+      planId: 'one-change-plan',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      items: [
+        {
+          id: 'add-skill',
+          harnessId: 'claude-code',
+          harnessName: 'Claude Code',
+          kind: 'skill',
+          assetId: 'remote-skill',
+          action: 'create',
+          reason: 'Link skill.',
+          targetPath: '/fixture/.claude/skills/remote-skill'
+        }
+      ],
+      conflicts: [],
+      summary: { toCreate: 1, toUpdate: 0, unchanged: 0, conflicts: 0 }
+    }
+
+    // 1) Local harnesses up to date, Portable Config has local changes to upload (push)
+    await evaluate(`window.api.setPortableMode('push')`)
+    await evaluate(`window.api.setSyncPlan(${JSON.stringify(emptyPlan)})`)
+    await evaluate(`window.api.clearAppliedPlanIds()`)
+    await evaluate(`document.querySelector('[data-tour="preview-sync"]').click()`)
+    await waitFor(`${portableSection}?.getAttribute('data-sync-portable-status') === 'push'`)
+    await waitFor(`${portableNav}.querySelector('[data-portable-status="push"]') !== null`)
+    assert.equal(await evaluate(`document.querySelector('[data-portable-cta-indicator="push"]') !== null`), true)
+    assert.equal(await evaluate(`${dialog}.textContent.includes('Harnesses are up to date')`), true)
+    assert.equal(await evaluate(`document.getElementById('preview-include-portable-push')?.getAttribute('aria-checked')`), 'true')
+    const uploadBtn = `[...${dialog}.querySelectorAll('button')].find(b => b.textContent.trim() === 'Upload Portable Config')`
+    await waitFor(`Boolean(${uploadBtn}) && !${uploadBtn}.disabled`)
+    await evaluate(`${uploadBtn}.click()`)
+    await waitFor(`!${dialog}`)
+    await waitFor(`${portableNav}.querySelector('[data-portable-out-of-sync]') === null`)
+    assert.equal(await evaluate(`document.querySelector('[data-portable-cta-indicator]')`), null)
+    assert.deepEqual(await evaluate(`window.api.getAppliedPlanIds()`), [])
+
+    // 2) Both harnesses AND Portable Config have changes: opt-in toggle combines Apply & Upload
+    await evaluate(`window.api.setPortableMode('push')`)
+    await evaluate(`window.api.setSyncPlan(${JSON.stringify(oneChangePlan)})`)
+    await evaluate(`window.api.clearAppliedPlanIds()`)
+    await evaluate(`document.querySelector('[data-tour="preview-sync"]').click()`)
+    await waitFor(`${portableSection}?.getAttribute('data-sync-portable-status') === 'push'`)
+    assert.equal(await evaluate(`document.getElementById('preview-include-portable-push')?.getAttribute('aria-checked')`), 'false')
+    assert.equal(await evaluate(`[...${dialog}.querySelectorAll('button')].some(b => b.textContent.trim() === 'Apply 1 Change')`), true)
+    await evaluate(`document.getElementById('preview-include-portable-push').click()`)
+    await waitFor(`document.getElementById('preview-include-portable-push')?.getAttribute('aria-checked') === 'true'`)
+    const applyAndUploadBtn = `[...${dialog}.querySelectorAll('button')].find(b => b.textContent.trim() === 'Apply 1 Change & Upload')`
+    await waitFor(`Boolean(${applyAndUploadBtn}) && !${applyAndUploadBtn}.disabled`)
+    await evaluate(`${applyAndUploadBtn}.click()`)
+    await waitFor(`!${dialog}`)
+    await waitFor(`${portableNav}.querySelector('[data-portable-out-of-sync]') === null`)
+    assert.deepEqual(await evaluate(`window.api.getAppliedPlanIds()`), ['one-change-plan'])
+
+    // 3) Remote updates available (pull): inline Get updates refreshes sync preview plan in place
+    await evaluate(`window.api.setPortableMode('pull', ${JSON.stringify(oneChangePlan)})`)
+    await evaluate(`window.api.setSyncPlan(${JSON.stringify(emptyPlan)})`)
+    await evaluate(`document.querySelector('[data-tour="preview-sync"]').click()`)
+    await waitFor(`${portableSection}?.getAttribute('data-sync-portable-status') === 'pull'`)
+    await waitFor(`${portableNav}.querySelector('[data-portable-status="pull"]') !== null`)
+    const getUpdatesBtn = `[...${portableSection}.querySelectorAll('button')].find(b => b.textContent.trim() === 'Get updates')`
+    await waitFor(`Boolean(${getUpdatesBtn}) && !${getUpdatesBtn}.disabled`)
+    await evaluate(`${getUpdatesBtn}.click()`)
+    await waitFor(`${portableSection}?.getAttribute('data-sync-portable-status') === 'current'`)
+    await waitFor(`${dialog}.textContent.includes('remote-skill') && ${dialog}.textContent.includes('Apply 1 Change')`)
+    await evaluate(`${dialog}.querySelector('[data-tour="preview-close"]').click()`)
+    await waitFor(`!${dialog}`)
+
+    // 4) Review / conflict never silently resolves: jumps cleanly to Portable Config page
+    await evaluate(`window.api.setPortableMode('conflict')`)
+    await evaluate(`window.api.setSyncPlan(${JSON.stringify(emptyPlan)})`)
+    await evaluate(`document.querySelector('[data-tour="preview-sync"]').click()`)
+    await waitFor(`${portableSection}?.getAttribute('data-sync-portable-status') === 'conflict'`)
+    await waitFor(`${portableNav}.querySelector('[data-portable-status="conflict"]') !== null`)
+    assert.equal(await evaluate(`document.getElementById('preview-include-portable-push')`), null)
+    const resolveBtn = `[...${portableSection}.querySelectorAll('button')].find(b => b.textContent.trim() === 'Resolve conflicts')`
+    await waitFor(`Boolean(${resolveBtn})`)
+    await evaluate(`${resolveBtn}.click()`)
+    await waitFor(`!${dialog} && document.querySelector('main h1')?.textContent === 'Portable Config'`)
+
+    await evaluate(`window.api.setPortableMode(null)`)
+    assert.deepEqual(consoleErrors, [], `Expected zero console errors: ${consoleErrors.join('; ')}`)
+  } finally {
+    win.webContents.removeListener('console-message', onConsole)
+  }
+}
+
 async function testLayout() {
   const win = new BrowserWindow({
     show: false,
@@ -542,10 +646,10 @@ async function testLayout() {
   }
 
   await win.loadFile(path.join(__dirname, '../../out/renderer/index.html'))
-  for (const page of ['Overview', 'Settings']) {
-    if (page === 'Settings') {
-      await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent === 'Settings').click()`)
-      await waitFor(`document.querySelector('main h1')?.textContent === 'Settings'`)
+  for (const page of ['Overview', 'Portable Config', 'Settings']) {
+    if (page === 'Portable Config') {
+      await evaluate(`document.querySelector('[data-tour="nav-portable"]').click()`)
+      await waitFor(`document.querySelector('main h1')?.textContent === 'Portable Config'`)
       const toggle = `document.getElementById('portable-enable-state')`
       const checked = enabled => `${toggle}?.getAttribute('aria-checked') === '${enabled}'`
       const toggleLabel = `document.querySelector('label[for="portable-enable-state"]')`
@@ -620,6 +724,10 @@ async function testLayout() {
       const incoming = `${card}.querySelector('[aria-label="Incoming files"]')`
       await waitFor(`${incoming}?.querySelector('[aria-label="Plugins"]') && !${incoming}.closest('[inert]')`)
       assert.deepEqual(await evaluate(rows(incoming)), [['.disabled/plugins/example/index.js', 'Added', false, false]])
+    } else if (page === 'Settings') {
+      await evaluate(`document.querySelector('[data-tour="nav-settings"]').click()`)
+      await waitFor(`document.querySelector('main h1')?.textContent === 'Settings'`)
+      assert.equal(await evaluate(`document.querySelector('[aria-label="Portable Config"]')`), null)
       await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('Compatibility Ledger')).click()`)
       await waitFor(`document.querySelector('main table tbody tr')?.offsetWidth > 0`)
     } else {
@@ -629,10 +737,12 @@ async function testLayout() {
     for (const width of [1634, 960, 2200]) {
       win.setContentSize(width, 800)
       await waitFor(`innerWidth === ${width}`)
+      const cardSelector = page === 'Portable Config'
+        ? `document.querySelector('[aria-label="Portable Config"]').getBoundingClientRect()`
+        : `[...main.querySelectorAll('div, h2')].find(el => el.textContent === 'Central Directory').closest('.rounded-xl').getBoundingClientRect()`
       const result = await evaluate(`(() => {
         const main = document.querySelector('main')
-        const label = [...main.querySelectorAll('div, h2')].find(el => el.textContent === 'Central Directory')
-        const card = label.closest('.rounded-xl').getBoundingClientRect()
+        const card = ${cardSelector}
         const padding = parseFloat(getComputedStyle(main).paddingLeft)
         const left = main.getBoundingClientRect().left
         return {
@@ -655,6 +765,7 @@ async function testLayout() {
   await testTabularOriginFilesNoOverlap(evaluate, waitFor)
   await testConfigRowIconStatus(win, evaluate, waitFor)
   await testSyncPreviewGrouping(win, evaluate, waitFor)
+  await testPortableIndicatorAndSyncPreview(win, evaluate, waitFor)
 }
 
 app.whenReady().then(testLayout).then(() => app.exit(0), error => {

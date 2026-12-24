@@ -94,9 +94,19 @@ interface Props {
   onPickDirectory: () => Promise<void>
   onPreview: () => Promise<void>
   planning: boolean
+  standalone?: boolean
 }
 
-export function PortableConfig({ sync, repo, root, enableState, onPickDirectory, onPreview, planning }: Props) {
+export function PortableConfig({
+  sync,
+  repo,
+  root,
+  enableState,
+  onPickDirectory,
+  onPreview,
+  planning,
+  standalone = false
+}: Props) {
   const { state, busy, run, feedback, lastChecked } = sync
   const reduceMotion = useReducedMotion()
   const [showChanges, setShowChanges] = useState(false)
@@ -174,12 +184,14 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
     }
   }
 
-  return (
+  const card = (
     <section
       aria-label="Portable Config"
       className="rounded-xl border border-slate-800 bg-[#0e121c] p-5 text-xs text-slate-300"
     >
-      <h2 className="text-sm font-semibold text-white">Portable Config</h2>
+      <h2 className="text-sm font-semibold text-white">
+        {standalone ? 'Repository Sync' : 'Portable Config'}
+      </h2>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
         <div role="status">
           <div
@@ -481,5 +493,14 @@ export function PortableConfig({ sync, repo, root, enableState, onPickDirectory,
         onConflict={setReview}
       />
     </section>
+  )
+
+  if (!standalone) return card
+
+  return (
+    <div className="space-y-5">
+      <h1 className="text-xl font-semibold text-white">Portable Config</h1>
+      {card}
+    </div>
   )
 }

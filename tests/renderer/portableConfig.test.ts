@@ -112,6 +112,24 @@ describe('Portable Config', () => {
     expect(card(model('disconnected'))).not.toContain('Change repository')
   })
 
+  it('renders a top-level page heading when standalone', () => {
+    const markup = renderToStaticMarkup(
+      createElement(PortableConfig, {
+        sync: model('current'),
+        repo: null,
+        root: '/config',
+        enableState: true,
+        onPickDirectory: vi.fn(),
+        onPreview: vi.fn(),
+        planning: false,
+        standalone: true
+      })
+    )
+    expect(markup).toContain('<h1 class="text-xl font-semibold text-white">Portable Config</h1>')
+    expect(markup).toContain('Repository Sync')
+    expect(markup).toContain('aria-label="Portable Config"')
+  })
+
   it('shows both sets of changes before offering to combine them', () => {
     const sync = model('review')
     const markup = renderToStaticMarkup(

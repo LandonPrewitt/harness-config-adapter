@@ -1,8 +1,6 @@
 import { LocationLink } from './ui/LocationLink'
 import React, { useId, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { PortableConfig } from './PortableConfig'
-import type { PortableSync } from '../usePortableSync'
 import {
   AlertTriangleIcon,
   CheckCircleIcon,
@@ -23,21 +21,11 @@ import type {
   AppearanceStyle,
   AppSettings,
   AppUpdateState,
-  ConfigRepoStatus,
   HarnessStatus
 } from '@shared/ipc'
 import { HarnessVersionBadge } from './HarnessVersionBadge'
 import { HarnessLogo } from './HarnessLogo'
-
-export function countMissingConfigSources(status: ConfigRepoStatus | null): number {
-  if (!status) return 0
-  return (
-    status.missingSkillRepos.length +
-    status.missingPluginRepos.length +
-    status.missingSkillLinks.length +
-    status.missingPluginLinks.length
-  )
-}
+export { countMissingConfigSources } from '../utils/portableSyncStatus'
 
 const COMPATIBILITY_LEDGER: Array<{
   harnessIds: string[]
@@ -65,7 +53,6 @@ interface SettingsViewProps {
   appearanceStyle: AppearanceStyle
   onAppearanceStyleChange: (next: AppearanceStyle) => void
   updateState: AppUpdateState | null
-  configRepoStatus: ConfigRepoStatus | null
   harnesses?: HarnessStatus[]
   onCheckUpdates: () => Promise<void>
   onDownloadUpdate: () => Promise<void>
@@ -73,9 +60,7 @@ interface SettingsViewProps {
   onPickCentralRoot: () => Promise<void>
   onResetCentralRoot: () => Promise<void>
   onOpenCentralRoot: () => Promise<void>
-  portable: PortableSync
-  onPreview: () => Promise<void>
-  planning: boolean
+  portableBusy?: boolean
   onToggleAutoSync: (enabled: boolean) => Promise<void>
   onOpenOnboarding: () => void
   onStartTour: () => void
@@ -106,7 +91,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   appearanceStyle,
   onAppearanceStyleChange,
   updateState,
-  configRepoStatus,
   harnesses = [],
   onCheckUpdates,
   onDownloadUpdate,
@@ -114,9 +98,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onPickCentralRoot,
   onResetCentralRoot,
   onOpenCentralRoot,
-  portable,
-  onPreview,
-  planning,
+  portableBusy = false,
   onToggleAutoSync,
   onOpenOnboarding,
   onStartTour
@@ -242,7 +224,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               variant="primary"
               size="md"
               tooltip="Change directory"
-              disabled={!!portable.busy && portable.busy !== 'check'}
+              disabled={portableBusy}
               onClick={() => void onPickCentralRoot()}
             >
               <FolderOpenIcon size={15} />
@@ -259,7 +241,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <IconButton
                 size="md"
                 tooltip="Reset to default folder"
-                disabled={!!portable.busy && portable.busy !== 'check'}
+                disabled={portableBusy}
                 onClick={() => void onResetCentralRoot()}
               >
                 <RotateCcwIcon size={15} />
@@ -272,17 +254,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <LocationLink path={settings.centralRoot} wrap />
         </div>
       </div>
-
-      <PortableConfig
-        key={settings.centralRoot}
-        sync={portable}
-        repo={configRepoStatus}
-        root={settings.centralRoot}
-        enableState={settings.portableEnableState !== false}
-        onPickDirectory={onPickCentralRoot}
-        onPreview={onPreview}
-        planning={planning}
-      />
 
       {/* Appearance */}
       <div className="rounded-xl border border-slate-800 bg-[#0e121c] p-5 flex flex-wrap items-center justify-between gap-4">
@@ -460,7 +431,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           variant="subtle"
           size="md"
           tooltip="Run setup wizard"
-          disabled={!!portable.busy && portable.busy !== 'check'}
+          disabled={portableBusy}
           onClick={onOpenOnboarding}
         >
           <SparklesIcon size={15} className="text-indigo-400" />

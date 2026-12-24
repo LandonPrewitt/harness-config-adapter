@@ -60,7 +60,8 @@ async function testPortableConfig(evaluate) {
   const lastSync = Date.UTC(2025, 0, 1)
   const card = `document.querySelector('[aria-label="Portable Config"]')`
   const checkButton = `${card}.querySelector('button[aria-label="Check for updates"]')`
-  const button = label => `[...document.querySelectorAll('button')].find(button => button.textContent.trim() === ${JSON.stringify(label)})`
+  const portableNav = `document.querySelector('[data-tour="nav-portable"]')`
+  const button = label => `[...document.querySelectorAll('button')].find(button => (button.querySelector('span.truncate')?.textContent ?? button.textContent).trim() === ${JSON.stringify(label)})`
   const click = label => evaluate(`${button(label)}.click()`)
   let answered = 0
   async function reply(request, status, extra = {}) {
@@ -83,21 +84,24 @@ async function testPortableConfig(evaluate) {
   }
 
   const check = { action: 'check' }
-  await waitFor(`${button('Settings')} != null`)
-  waitingFor = 'the initial check before opening Settings'
+  await waitFor(`${portableNav} != null`)
+  waitingFor = 'the initial check before opening Portable Config'
   while (portableRequests.length === 0) await delay(25)
-  await click('Settings')
+  await click('Portable Config')
   await waitFor(`${card}?.textContent.includes('Checking')`)
   assert.equal(await evaluate(`${card}.textContent.includes('Last checked')`), false)
   await reply(check, 'push')
   const checkedAt = await reply(check, 'push')
   await ready('Upload changes')
+  assert.equal(await evaluate(`${portableNav}.querySelector('[data-portable-status="push"]') !== null`), true)
+  assert.equal(await evaluate(`document.querySelector('[data-portable-cta-indicator="push"]') !== null`), true)
   assert.equal(await evaluate(`${card}.querySelector('time').dateTime`), new Date(checkedAt).toISOString())
   assert.equal(await evaluate(`${card}.textContent.includes('Last synced ' + new Date(${lastSync}).toLocaleString())`), true)
 
   await evaluate(`${checkButton}.click()`)
   await reply(check, 'review', { token: 'review-plan' })
   await ready('Review changes')
+  assert.equal(await evaluate(`${portableNav}.querySelector('[data-portable-status="review"]') !== null`), true)
   await click('Review changes')
   await ready('Combine changes')
   await click('Combine changes')
@@ -111,12 +115,13 @@ async function testPortableConfig(evaluate) {
 
   await click('Overview')
   await waitFor(`!${card}`)
-  await click('Settings')
+  await click('Portable Config')
   const reopenedAt = await reply(check, 'pull')
   await ready('Get updates')
   await evaluate(`${checkButton}.click()`)
   await reply(check, 'error', { message: 'Repository is unavailable.' })
   await ready('Retry')
+  assert.equal(await evaluate(`${portableNav}.querySelector('[data-portable-status="error"]') !== null`), true)
   assert.equal(await evaluate(`${card}.querySelector('time').dateTime`), new Date(reopenedAt).toISOString())
   assert.equal(await evaluate(`!${checkButton}`), true)
 
@@ -127,12 +132,14 @@ async function testPortableConfig(evaluate) {
   await waitFor(`${card}.textContent.includes('Uploading')`)
   await click('Overview')
   await waitFor(`!${card}`)
-  await click('Settings')
+  await click('Portable Config')
   await waitFor(`${card}?.textContent.includes('Uploading')`)
   await reply({ action: 'push', token: 'upload-plan' }, 'current')
+  await waitFor(`${portableNav}.querySelector('[data-portable-out-of-sync]') === null`)
   await reply(check, 'pull')
   await ready('Get updates')
-  console.log('Portable Config checks at startup and on Settings entry, refreshes pending changes, and safely replaces a stale approval')
+  assert.equal(await evaluate(`${portableNav}.querySelector('[data-portable-status="pull"]') !== null`), true)
+  console.log('Portable Config checks at startup and on Portable Config entry, shows sidebar indicators, refreshes pending changes, and safely replaces a stale approval')
 }
 
 async function testStartup() {

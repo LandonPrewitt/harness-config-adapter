@@ -32,7 +32,7 @@ const head = git(other, 'rev-parse', 'HEAD')
 async function exercise() {
   const win = BrowserWindow.getAllWindows()[0]
   const evaluate = expression => win.webContents.executeJavaScript(expression)
-  const button = label => `[...document.querySelectorAll('button')].find(button => button.textContent.trim() === ${JSON.stringify(label)})`
+  const button = label => `[...document.querySelectorAll('button')].find(button => (button.querySelector('span.truncate')?.textContent ?? button.textContent).trim() === ${JSON.stringify(label)})`
   const ready = label => `${button(label)}?.disabled === false`
   const card = `document.querySelector('[aria-label="Portable Config"]')`
   async function waitFor(condition) {
@@ -46,7 +46,7 @@ async function exercise() {
     await waitFor(ready(label))
     await evaluate(`${button(label)}.click()`)
   }
-  await click('Settings')
+  await click('Portable Config')
   await click('Connect')
   const urlInput = `document.querySelector('[aria-label="Config repository Git URL"]')`
   await waitFor(urlInput + ' !== null')
@@ -71,7 +71,7 @@ async function exercise() {
   const reloaded = new Promise(resolve => win.webContents.once('did-finish-load', resolve))
   win.reload()
   await reloaded
-  await click('Settings')
+  await click('Portable Config')
   await waitFor(`${card}.textContent.includes('Portable Git checkout')`)
   await waitFor(ready('Upload changes'))
   await assert.rejects(evaluate(`window.api.updateCentralRoot(${JSON.stringify(checkout)})`), /live configuration directory/)

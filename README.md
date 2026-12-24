@@ -70,9 +70,11 @@ Search Skills, Instructions, Agents, MCP Servers, or Plugins by name or ID withi
 
 ## Sync configuration across machines
 
-Open **Settings → Portable Config** on each machine and connect the same configuration repository and branch. Use **Connect** to import into a new central directory, or choose a folder that already contains a clone.
+Open **Portable Config** in the sidebar on each machine and connect the same configuration repository and branch. Use **Connect** to import into a new central directory, or choose a folder that already contains a clone.
 
-The app checks for updates on startup and when you open Settings. The main button changes with the result.
+The app checks for updates on startup, when you open **Portable Config**, and when you open **Preview & Sync**. Whenever your connected repository is out of sync, a status badge appears on **Portable Config** in the sidebar (and a subtle indicator appears on **Preview & Sync**) with a tooltip explaining what needs updating. Inside **Preview & Sync**, you can inspect Portable Config status, include an upload alongside harness changes (or upload on its own), pull updates inline to refresh the preview, or jump straight to **Portable Config** when changes need manual review or conflict resolution.
+
+On the **Portable Config** page, the main button changes with the result:
 
 - **Upload changes** saves the folder layout and source list, commits portable files, and pushes the current branch, including existing local commits when enable states are synced.
 - **Get updates** applies incoming changes and restores missing sources. Use **Preview harness changes** to review what will change in local harnesses.

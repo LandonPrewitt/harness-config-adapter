@@ -10,6 +10,7 @@ import {
   BookOpenIcon,
   BotIcon,
   CheckCircleIcon,
+  CloudIcon,
   CompassIcon,
   CpuIcon,
   FileTextIcon,
@@ -62,9 +63,15 @@ import { AgentBuilderView, type AgentBuilderLaunchIntent } from './components/Ag
 import { McpsView } from './components/McpsView'
 import { PluginsView } from './components/PluginsView'
 import { ConflictsView } from './components/ConflictsView'
+import { PortableConfig } from './components/PortableConfig'
 import type { TourEnding } from './components/OnboardingTour'
 import { keepsPreviewNotice, usePortableSync } from './usePortableSync'
-import { countMissingConfigSources, SettingsView } from './components/SettingsView'
+import { SettingsView } from './components/SettingsView'
+import {
+  countMissingConfigSources,
+  getPortableSyncIndicator,
+  type PortableSyncIndicator
+} from './utils/portableSyncStatus'
 import type { ViewDensity } from './components/ViewDensityToggle'
 import {
   formatOutOfSyncSummary,
@@ -77,7 +84,7 @@ const OnboardingTour = lazy(() =>
   import('./components/OnboardingTour').then((module) => ({ default: module.OnboardingTour }))
 )
 
-type TabKey = 'overview' | 'harnesses' | 'skills' | 'instructions' | 'agents' | 'agent-builder' | 'mcps' | 'plugins' | 'conflicts' | 'settings'
+type TabKey = 'overview' | 'harnesses' | 'skills' | 'instructions' | 'agents' | 'agent-builder' | 'mcps' | 'plugins' | 'conflicts' | 'portable' | 'settings'
 const discoveredTabs = {
   skill: 'skills',
   instruction: 'instructions',
@@ -87,6 +94,13 @@ const discoveredTabs = {
 } as const satisfies Record<DiscoveredAssetKind, TabKey>
 type LiveSyncState = 'idle' | 'syncing' | 'synced' | 'attention' | 'error'
 
+interface SidebarNavStatusIndicator {
+  label: string
+  tone: 'amber' | 'rose'
+  tooltip: string
+  status: string
+}
+
 interface SidebarNavItemProps {
   label: string
   icon: React.ReactNode
@@ -94,6 +108,7 @@ interface SidebarNavItemProps {
   compact?: boolean
   badge?: number | NavFractionCount
   badgeTone?: 'amber' | 'indigo'
+  statusIndicator?: SidebarNavStatusIndicator
   tourMark: string
   onClick: () => void
 }
@@ -105,6 +120,7 @@ const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
   compact = false,
   badge,
   badgeTone,
+  statusIndicator,
   tourMark,
   onClick
 }) => {
@@ -133,6 +149,35 @@ const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
         )}
       </span>
     ) : null
+
+  const statusEl = statusIndicator ? (
+    <Tooltip content={statusIndicator.tooltip} side="right">
+      <motion.span
+        key={statusIndicator.status}
+        initial={{ opacity: 0, scale: 0.88 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.88 }}
+        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+        data-portable-status={statusIndicator.status}
+        data-portable-out-of-sync="true"
+        className={`relative z-10 inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap shrink-0 border ${
+          statusIndicator.tone === 'rose'
+            ? 'bg-rose-500/20 text-rose-300 border-rose-500/35'
+            : 'bg-amber-500/20 text-amber-300 border-amber-500/35'
+        }`}
+      >
+        <span
+          aria-hidden="true"
+          className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+            statusIndicator.tone === 'rose'
+              ? 'bg-rose-400 shadow-[0_0_6px_rgba(251,113,133,0.8)]'
+              : 'bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.8)]'
+          }`}
+        />
+        <span>{statusIndicator.label}</span>
+      </motion.span>
+    </Tooltip>
+  ) : null
 
   return (
     <IconHoverContext.Provider value={hovered}>
@@ -175,6 +220,7 @@ const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
               {badgeEl}
             </Tooltip>
           ))}
+        <AnimatePresence mode="wait">{statusEl}</AnimatePresence>
       </button>
     </IconHoverContext.Provider>
   )
@@ -184,18 +230,40 @@ const SyncCtaButton: React.FC<{
   label: string
   className: string
   loading?: boolean
+  portableIndicator?: PortableSyncIndicator
   onClick: () => void
-}> = ({ label, className, loading = false, onClick }) => (
-  <HoverActionButton
-    data-tour="preview-sync"
-    disabled={loading}
-    onClick={onClick}
-    className={`${className}${loading ? ' opacity-75 cursor-wait' : ''}`}
-  >
-    <RefreshCwIcon size={14} animate={loading} />
-    {label}
-  </HoverActionButton>
-)
+}> = ({ label, className, loading = false, portableIndicator, onClick }) => {
+  const showDot = Boolean(portableIndicator?.outOfSync)
+  const button = (
+    <HoverActionButton
+      data-tour="preview-sync"
+      disabled={loading}
+      onClick={onClick}
+      className={`${className}${loading ? ' opacity-75 cursor-wait' : ''}`}
+    >
+      <RefreshCwIcon size={14} animate={loading} />
+      <span>{label}</span>
+      {showDot && portableIndicator && (
+        <span
+          aria-hidden="true"
+          data-portable-cta-indicator={portableIndicator.status}
+          className={`h-2 w-2 rounded-full shrink-0 ${
+            portableIndicator.tone === 'rose'
+              ? 'bg-rose-300 shadow-[0_0_8px_rgba(253,164,175,0.9)]'
+              : 'bg-amber-300 shadow-[0_0_8px_rgba(252,211,77,0.9)]'
+          }`}
+        />
+      )}
+    </HoverActionButton>
+  )
+
+  if (!showDot || !portableIndicator) return button
+  return (
+    <Tooltip content={portableIndicator.tooltip} side="right" className="w-full">
+      {button}
+    </Tooltip>
+  )
+}
 
 export default function App(): React.JSX.Element | null {
   const [{ tab, openDiscovered }, setNavigation] = useState<{ tab: TabKey; openDiscovered: boolean }>({
@@ -452,7 +520,7 @@ export default function App(): React.JSX.Element | null {
   const refreshAfterPortable = useCallback(() => refresh(undefined, true), [refresh])
   const portable = usePortableSync(
     settings?.centralRoot,
-    tab === 'settings',
+    tab === 'portable' || syncPlan !== null,
     configRevision,
     refreshAfterPortable,
     restoringConfig || applyingSync || liveSyncState === 'syncing'
@@ -558,6 +626,9 @@ export default function App(): React.JSX.Element | null {
       }
       const plan = await window.api.planSync()
       setSyncPlan(plan)
+      if (tab === 'portable' && !portable.busy) {
+        void portable.run({ action: 'check' })
+      }
     } catch (err: unknown) {
       manualPreviewOpenRef.current = false
       notify('error', err instanceof Error ? err.message : 'Failed to build sync plan')
@@ -572,34 +643,111 @@ export default function App(): React.JSX.Element | null {
     if (!keepsPreviewNotice(applied)) portable.clearPreview()
   }
 
-  const handleApplySync = async (): Promise<void> => {
+  const handleApplySync = async (options?: { includePortablePush?: boolean }): Promise<void> => {
     if (!syncPlan) return
+    const actionable = syncPlan.summary.toCreate + syncPlan.summary.toUpdate
+    const shouldPushPortable = Boolean(
+      options?.includePortablePush && portable.state?.status === 'push'
+    )
+    if (actionable === 0 && !shouldPushPortable) return
+
     setApplyingSync(true)
     try {
-      const result = await window.api.applySync(syncPlan.planId)
-      closeSyncPreview(result)
-      setSyncWarnings(Array.from(new Set(result.warnings ?? [])))
-      await refresh()
-      const hasIssues =
-        result.conflicts.length > 0 || result.errors.length > 0 || result.warnings.length > 0
-      setLiveSyncState(hasIssues ? 'attention' : 'synced')
-      if (result.errors.length > 0) {
-        notify('error', `Applied ${result.applied}, ${result.errors.length} error(s).`)
-      } else {
+      let harnessResult: SyncApplyResult | undefined
+      if (actionable > 0) {
+        harnessResult = await window.api.applySync(syncPlan.planId)
+        setSyncWarnings(Array.from(new Set(harnessResult.warnings ?? [])))
+        const hasIssues =
+          harnessResult.conflicts.length > 0 ||
+          harnessResult.errors.length > 0 ||
+          harnessResult.warnings.length > 0
+        setLiveSyncState(hasIssues ? 'attention' : 'synced')
+      }
+
+      let portableFailedMessage: string | null = null
+      let portablePushed = false
+      if (shouldPushPortable && portable.state?.status === 'push') {
+        const pushResult = await portable.run({ action: 'push', token: portable.state.token })
+        if (pushResult?.status === 'current') {
+          portablePushed = true
+        } else if (pushResult?.approvalExpired) {
+          portableFailedMessage =
+            pushResult.message || 'Portable Config changed before uploading. Check again.'
+        } else if (pushResult?.status === 'review' || pushResult?.status === 'conflict') {
+          portableFailedMessage = 'Portable Config needs manual review before uploading.'
+        } else {
+          portableFailedMessage = pushResult?.message || 'Failed to upload Portable Config.'
+        }
+      }
+
+      if (actionable > 0) {
+        closeSyncPreview(harnessResult)
+        await refresh(undefined, portablePushed)
+      } else if (portablePushed) {
+        closeSyncPreview()
+      }
+
+      if (harnessResult && harnessResult.errors.length > 0) {
+        notify(
+          'error',
+          `Applied ${harnessResult.applied}, ${harnessResult.errors.length} error(s).${
+            portableFailedMessage ? ` ${portableFailedMessage}` : ''
+          }`
+        )
+      } else if (portableFailedMessage) {
+        notify('error', portableFailedMessage)
+      } else if (harnessResult) {
         const warnSuffix =
-          result.warnings.length > 0 ? ` (${result.warnings.length} warning(s))` : ''
+          harnessResult.warnings.length > 0 ? ` (${harnessResult.warnings.length} warning(s))` : ''
+        const portableSuffix = portablePushed ? ' Uploaded Portable Config.' : ''
         notify(
           'success',
-          `Synced! ${result.applied} applied, ${result.unchanged} already up to date${
-            result.conflicts.length > 0 ? `, ${result.conflicts.length} conflict(s) skipped` : ''
-          }${warnSuffix}.`
+          `Synced! ${harnessResult.applied} applied, ${harnessResult.unchanged} already up to date${
+            harnessResult.conflicts.length > 0
+              ? `, ${harnessResult.conflicts.length} conflict(s) skipped`
+              : ''
+          }${warnSuffix}.${portableSuffix}`
         )
+      } else if (portablePushed) {
+        notify('success', 'Uploaded Portable Config changes.')
       }
     } catch (err: unknown) {
       notify('error', err instanceof Error ? err.message : 'Sync failed')
     } finally {
       setApplyingSync(false)
     }
+  }
+
+  const handlePortablePreviewAction = async (
+    action: 'check' | 'pull' | 'restore'
+  ): Promise<void> => {
+    if (action === 'check') {
+      await portable.run({ action: 'check' })
+      return
+    }
+    if (!portable.state || portable.state.status !== action) return
+    const result = await portable.run({ action, token: portable.state.token })
+    if (!result) return
+    if (result.applied || result.status === 'current') {
+      portable.clearPreview()
+      if (manualPreviewOpenRef.current) {
+        const nextPlan = await window.api.planSync()
+        setSyncPlan(nextPlan)
+      }
+      notify(
+        'success',
+        action === 'pull'
+          ? 'Updated Portable Config and refreshed sync preview.'
+          : 'Restored Portable Config sources and refreshed sync preview.'
+      )
+    } else if (result.approvalExpired || result.status === 'error') {
+      notify('error', result.message || 'Could not update Portable Config.')
+    }
+  }
+
+  const handleOpenPortableFromPreview = (): void => {
+    closeSyncPreview()
+    setTab('portable')
   }
 
   const handlePickCentralRoot = async (): Promise<void> => {
@@ -928,6 +1076,16 @@ export default function App(): React.JSX.Element | null {
   if (loading || !settings || !scan) return null
 
   const navCounts = computeSidebarNavCounts(scan)
+  const portableIndicator = getPortableSyncIndicator(portable.state)
+  const portableNavIndicator: SidebarNavStatusIndicator | undefined =
+    portableIndicator.outOfSync && portableIndicator.navBadge
+      ? {
+          label: portableIndicator.navBadge,
+          tone: portableIndicator.tone === 'rose' ? 'rose' : 'amber',
+          tooltip: portableIndicator.tooltip,
+          status: portableIndicator.status
+        }
+      : undefined
 
   const navItems: Array<{
     key: TabKey
@@ -935,6 +1093,7 @@ export default function App(): React.JSX.Element | null {
     icon: React.ReactNode
     badge?: number | NavFractionCount
     badgeTone?: 'amber' | 'indigo'
+    statusIndicator?: SidebarNavStatusIndicator
   }> = [
     { key: 'overview', label: 'Overview', icon: <LayoutDashboardIcon size={16} /> },
     {
@@ -985,6 +1144,12 @@ export default function App(): React.JSX.Element | null {
       icon: <AlertTriangleIcon size={16} />,
       badge: conflicts.length > 0 ? conflicts.length : undefined,
       badgeTone: 'amber'
+    },
+    {
+      key: 'portable',
+      label: 'Portable Config',
+      icon: <CloudIcon size={16} />,
+      statusIndicator: portableNavIndicator
     },
     { key: 'settings', label: 'Settings', icon: <SettingsIcon size={16} /> }
   ]
@@ -1043,11 +1208,11 @@ export default function App(): React.JSX.Element | null {
       <aside
         className={
           isTabular
-            ? `w-52 shrink-0 border-r border-white/[0.07] bg-[#080a0e] flex flex-col justify-between ${isMac ? 'px-3 pb-3 pt-0' : 'p-3'}`
-            : `w-60 shrink-0 border-r border-slate-800/80 bg-[#0d111a] flex flex-col justify-between ${isMac ? 'px-4 pb-4 pt-0' : 'p-4'}`
+            ? `w-52 shrink-0 border-r border-white/[0.07] bg-[#080a0e] flex flex-col justify-between gap-2 ${isMac ? 'px-3 pb-3 pt-0' : 'p-3'}`
+            : `w-60 shrink-0 border-r border-slate-800/80 bg-[#0d111a] flex flex-col justify-between gap-3 ${isMac ? 'px-4 pb-4 pt-0' : 'p-4'}`
         }
       >
-        <div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
           {isMac && <div className={`h-10 ${isTabular ? '-mx-3' : '-mx-4'} shrink-0 app-drag`} />}
           <div className={isTabular ? 'space-y-4' : 'space-y-6'}>
             {/* Brand */}
@@ -1103,6 +1268,7 @@ export default function App(): React.JSX.Element | null {
                   compact={isTabular}
                   badge={item.badge}
                   badgeTone={item.badgeTone}
+                  statusIndicator={item.statusIndicator}
                   tourMark={`nav-${item.key}`}
                   onClick={() => setTab(item.key)}
                 />
@@ -1128,6 +1294,7 @@ export default function App(): React.JSX.Element | null {
             <SyncCtaButton
               label="Preview & Sync"
               loading={planningSync}
+              portableIndicator={portableIndicator}
               onClick={() => void handlePreviewSync()}
               className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-[11.5px] font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors shadow-md shadow-indigo-500/20 cursor-pointer"
             />
@@ -1142,6 +1309,7 @@ export default function App(): React.JSX.Element | null {
             <SyncCtaButton
               label="Preview & Sync"
               loading={planningSync}
+              portableIndicator={portableIndicator}
               onClick={() => void handlePreviewSync()}
               className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors shadow-md shadow-indigo-500/20 cursor-pointer"
             />
@@ -1165,7 +1333,7 @@ export default function App(): React.JSX.Element | null {
           }
         >
         <AnimatePresence>
-          {tab !== 'settings' && configRepoStatus?.needsRestore && !restoreBannerDismissed && (
+          {tab !== 'portable' && configRepoStatus?.needsRestore && !restoreBannerDismissed && (
             <motion.div
               key="config-restore-banner"
               initial={{ opacity: 0, y: -8 }}
@@ -1844,13 +2012,26 @@ export default function App(): React.JSX.Element | null {
           <ConflictsView conflicts={conflicts} onResolve={handleResolveConflict} />
         )}
 
+        {tab === 'portable' && (
+          <PortableConfig
+            key={settings.centralRoot}
+            standalone
+            sync={portable}
+            repo={configRepoStatus}
+            root={settings.centralRoot}
+            enableState={settings.portableEnableState !== false}
+            onPickDirectory={handlePickCentralRoot}
+            onPreview={handlePreviewSync}
+            planning={planningSync || restoringConfig || liveSyncState === 'syncing'}
+          />
+        )}
+
         {tab === 'settings' && (
           <SettingsView
             settings={settings}
             appearanceStyle={appearanceStyle}
             onAppearanceStyleChange={handleAppearanceStyleChange}
             updateState={updateState}
-            configRepoStatus={configRepoStatus}
             harnesses={scan.harnesses}
             onCheckUpdates={async () => {
               const next = await window.api.checkForAppUpdates()
@@ -1864,9 +2045,7 @@ export default function App(): React.JSX.Element | null {
             onPickCentralRoot={handlePickCentralRoot}
             onResetCentralRoot={handleResetCentralRoot}
             onOpenCentralRoot={() => window.api.openPathInExplorer(settings.centralRoot)}
-            portable={portable}
-            onPreview={handlePreviewSync}
-            planning={planningSync || restoringConfig || liveSyncState === 'syncing'}
+            portableBusy={!!portable.busy && portable.busy !== 'check'}
             onToggleAutoSync={async (enabled) => {
               await window.api.setAutoSyncOnToggle(enabled)
               await refresh()
@@ -1906,6 +2085,11 @@ export default function App(): React.JSX.Element | null {
         onConfirm={handleApplySync}
         onResolveConflict={handleResolveConflict}
         onClose={() => closeSyncPreview()}
+        portable={portable}
+        configRepoStatus={configRepoStatus}
+        centralRoot={settings.centralRoot}
+        onPortableAction={handlePortablePreviewAction}
+        onOpenPortableConfig={handleOpenPortableFromPreview}
       />
 
       {tourRun !== null && (

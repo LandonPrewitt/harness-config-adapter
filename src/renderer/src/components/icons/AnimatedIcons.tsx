@@ -1290,3 +1290,22 @@ export const TableIcon: React.FC<AnimatedIconProps> = ({
     </IconSvg>
   )
 }
+
+export const CloudIcon: React.FC<AnimatedIconProps> = ({
+  size = 16,
+  className,
+  animate,
+  strokeWidth
+}) => {
+  const { isActive, handlers } = useActiveState(animate)
+  return (
+    <IconSvg size={size} className={className} strokeWidth={strokeWidth} handlers={handlers}>
+      <motion.path
+        d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"
+        style={{ transformBox: 'view-box', transformOrigin: '12px 12px' }}
+        animate={{ y: isActive ? -1.4 : 0, scale: isActive ? 1.04 : 1 }}
+        transition={SPRING}
+      />
+    </IconSvg>
+  )
+}

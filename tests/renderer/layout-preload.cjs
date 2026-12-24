@@ -6,10 +6,13 @@ let finishSave
 let rejectHarnessSave
 let uploaded = false
 let incoming = false
+let portableMode = null
 let discoveredAssets = []
 const syncRequests = []
+const appliedPlanIds = []
 const openedUrls = []
 let mockSyncPlan = null
+let nextPlanAfterPull = null
 const resolvedConflicts = []
 const harnesses = [
   ['zulu', 'Zulu Active', 'ide', true, true],
@@ -132,12 +135,29 @@ contextBridge.exposeInMainWorld('api', {
   }),
   getPortableSyncRequests: () => syncRequests,
   showIncomingPortableChanges: () => { incoming = true },
+  setPortableMode: (mode, afterPullPlan = null) => {
+    portableMode = mode
+    nextPlanAfterPull = afterPullPlan
+  },
+  getAppliedPlanIds: () => appliedPlanIds,
+  clearAppliedPlanIds: () => { appliedPlanIds.length = 0 },
   setSyncPlan: plan => {
     mockSyncPlan = plan
     resolvedConflicts.length = 0
   },
   getResolvedConflicts: () => resolvedConflicts,
   planSync: async () => mockSyncPlan,
+  applySync: async planId => {
+    appliedPlanIds.push(planId)
+    return {
+      planId,
+      applied: mockSyncPlan ? mockSyncPlan.summary.toCreate + mockSyncPlan.summary.toUpdate : 0,
+      unchanged: mockSyncPlan ? mockSyncPlan.summary.unchanged : 0,
+      conflicts: [],
+      errors: [],
+      warnings: []
+    }
+  },
   resolveConflict: async (conflictId, action) => {
     resolvedConflicts.push({ conflictId, action })
     if (mockSyncPlan) {
@@ -159,6 +179,64 @@ contextBridge.exposeInMainWorld('api', {
   },
   portableSync: async request => {
     syncRequests.push(request)
+    if (portableMode) {
+      if (request.action === 'push' && portableMode === 'push') {
+        portableMode = 'current'
+        return {
+          status: 'current',
+          token: 'mode-pushed',
+          lastSync: Date.now(),
+          checkedAt: Date.now(),
+          message: '',
+          local: [],
+          remote: [],
+          localChanges: [],
+          remoteChanges: [],
+          conflicts: []
+        }
+      }
+      if (request.action === 'pull' && portableMode === 'pull') {
+        portableMode = 'current'
+        if (nextPlanAfterPull) {
+          mockSyncPlan = nextPlanAfterPull
+          nextPlanAfterPull = null
+        }
+        return {
+          status: 'current',
+          token: 'mode-pulled',
+          lastSync: Date.now(),
+          checkedAt: Date.now(),
+          applied: true,
+          message: '',
+          local: [],
+          remote: [],
+          localChanges: [],
+          remoteChanges: [],
+          conflicts: []
+        }
+      }
+      const modeLocal = portableMode === 'push' || portableMode === 'review'
+        ? [{ path: 'mcps.json', status: 'modified', localPath: 'mcps.json' }]
+        : []
+      const modeRemote = portableMode === 'pull' || portableMode === 'review'
+        ? [{ path: 'skills/remote-skill/SKILL.md', status: 'added' }]
+        : []
+      const modeConflicts = portableMode === 'conflict'
+        ? [{ path: 'mcps.json', local: '{"a":1}', remote: '{"a":2}', editable: true }]
+        : []
+      return {
+        status: portableMode,
+        token: `mode-${portableMode}`,
+        lastSync: Date.now(),
+        checkedAt: portableMode === 'error' ? undefined : Date.now(),
+        message: portableMode === 'error' ? 'Network unreachable' : '',
+        local: modeLocal.map(f => f.path),
+        remote: modeRemote.map(f => f.path),
+        localChanges: modeLocal,
+        remoteChanges: modeRemote,
+        conflicts: modeConflicts
+      }
+    }
     if (request.action === 'push') uploaded = true
     const localChanges = uploaded ? [] : [
       { path: 'skills/tips/SKILL.md', status: 'modified', localPath: 'skills/tips/SKILL.md' },

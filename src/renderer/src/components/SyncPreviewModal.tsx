@@ -1,13 +1,16 @@
 import { LocationLink } from './ui/LocationLink'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
-import { AlertTriangle, CheckCircle2 } from 'lucide-react'
-import type { ConflictResolutionAction, SyncPlanPreview } from '@shared/ipc'
+import { AlertTriangle, CheckCircle2, Cloud } from 'lucide-react'
+import type { ConfigRepoStatus, ConflictResolutionAction, SyncPlanPreview } from '@shared/ipc'
+import type { PortableSync } from '../usePortableSync'
 import { HarnessLogo } from './HarnessLogo'
+import { PortableChanges } from './PortableChanges'
 import { AnimatedModal, Collapsible, FadeSlide, IconButton, Tooltip } from './ui'
 import {
   AlertTriangleIcon,
   ArchiveRestoreIcon,
+  ArrowRightIcon,
   CheckCircleIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -16,8 +19,13 @@ import {
   IconHoverContext,
   PlusIcon,
   RefreshCwIcon,
+  UploadIcon,
   XIcon
 } from './icons/AnimatedIcons'
+import {
+  getPortableSyncIndicator,
+  isPortableConnected
+} from '../utils/portableSyncStatus'
 import {
   getSyncGroupActionLabel,
   groupSyncPlanItems,
@@ -27,9 +35,14 @@ import {
 interface SyncPreviewModalProps {
   plan: SyncPlanPreview | null
   applying: boolean
-  onConfirm: () => Promise<void>
+  onConfirm: (options?: { includePortablePush?: boolean }) => Promise<void>
   onResolveConflict: (conflictId: string, action: ConflictResolutionAction) => Promise<void>
   onClose: () => void
+  portable?: PortableSync
+  configRepoStatus?: ConfigRepoStatus | null
+  centralRoot?: string
+  onPortableAction?: (action: 'check' | 'pull' | 'restore') => Promise<void>
+  onOpenPortableConfig?: () => void
 }
 
 type PreviewFilter = 'all' | 'create' | 'update' | 'unchanged' | 'conflict' | 'skip'
@@ -56,13 +69,22 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
   applying,
   onConfirm,
   onResolveConflict,
-  onClose
+  onClose,
+  portable,
+  configRepoStatus,
+  centralRoot = '',
+  onPortableAction,
+  onOpenPortableConfig
 }) => {
   const [filter, setFilter] = useState<PreviewFilter>('all')
   const [showUnchanged, setShowUnchanged] = useState(false)
+  const [showPortableChanges, setShowPortableChanges] = useState(false)
+  const [includePortablePush, setIncludePortablePush] = useState(false)
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set())
   const [resolvingKey, setResolvingKey] = useState<string | null>(null)
   const [confirmHovered, setConfirmHovered] = useState(false)
+  const userToggledPortableRef = useRef(false)
+  const portableChangesId = useId()
 
   const lastPlanRef = useRef<SyncPlanPreview | null>(plan)
   if (plan) {
@@ -76,13 +98,62 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
     if (isOpen && !prevOpenRef.current) {
       setFilter('all')
       setShowUnchanged(false)
+      setShowPortableChanges(false)
+      setIncludePortablePush(false)
+      userToggledPortableRef.current = false
       setExpandedGroups(new Set())
     }
     prevOpenRef.current = isOpen
   }, [plan])
 
+  const actionable = activePlan ? activePlan.summary.toCreate + activePlan.summary.toUpdate : 0
+  const skippedCount = activePlan ? activePlan.items.filter((i) => i.action === 'skip').length : 0
+
+  const showPortableSection = Boolean(
+    portable && isPortableConnected(portable.state, configRepoStatus)
+  )
+  const portableIndicator = getPortableSyncIndicator(portable?.state)
+  const portableChecking =
+    showPortableSection && (portable?.busy === 'check' || !portable?.state)
+  const portableMutating = Boolean(portable?.busy && portable.busy !== 'check')
+  const portableChanges =
+    portable?.state?.status === 'push'
+      ? portable.state.localChanges
+      : portable?.state?.status === 'pull'
+        ? portable.state.remoteChanges
+        : undefined
+  const canIncludePortablePush =
+    showPortableSection &&
+    !portableChecking &&
+    !portableMutating &&
+    portable?.state?.status === 'push'
+
+  useEffect(() => {
+    if (plan === null) return
+    if (!canIncludePortablePush) {
+      setIncludePortablePush(false)
+      return
+    }
+    if (!userToggledPortableRef.current) {
+      setIncludePortablePush(actionable === 0)
+    }
+  }, [plan, canIncludePortablePush, actionable])
+
+  useEffect(() => {
+    setShowPortableChanges(false)
+  }, [portable?.state?.status])
+
+  const willPushPortable = includePortablePush && canIncludePortablePush
+  const canConfirm = actionable > 0 || willPushPortable
+  const confirmDisabled = applying || portableMutating || !canConfirm
+
   const handleClose = (): void => {
     onClose()
+  }
+
+  const toggleIncludePortablePush = (): void => {
+    userToggledPortableRef.current = true
+    setIncludePortablePush((prev) => !prev)
   }
 
   const handleResolve = async (
@@ -109,9 +180,6 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
       return next
     })
   }
-
-  const actionable = activePlan ? activePlan.summary.toCreate + activePlan.summary.toUpdate : 0
-  const skippedCount = activePlan ? activePlan.items.filter((i) => i.action === 'skip').length : 0
 
   const { nonUnchangedGroups, unchangedGroups, unchangedCount, filteredGroups } = useMemo(() => {
     if (!activePlan) {
@@ -453,6 +521,220 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
 
           {/* Items list */}
           <div className="p-6 overflow-y-auto space-y-3 flex-1">
+            {showPortableSection && (
+              <section
+                aria-label="Portable Config sync status"
+                data-sync-portable-status={portableChecking ? 'checking' : portableIndicator.status}
+                className={`rounded-xl border px-4 py-3 text-xs transition-colors ${
+                  portableChecking
+                    ? 'border-slate-800 bg-[#0b0e14]'
+                    : portableIndicator.tone === 'emerald'
+                      ? 'border-emerald-500/20 bg-emerald-950/15'
+                      : portableIndicator.tone === 'rose'
+                        ? 'border-rose-500/30 bg-rose-950/20'
+                        : 'border-amber-500/30 bg-amber-950/15'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {portableChecking ? (
+                      <Cloud size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
+                    ) : portableIndicator.tone === 'emerald' ? (
+                      <CheckCircle2
+                        size={15}
+                        className="text-emerald-400 shrink-0"
+                        aria-hidden="true"
+                      />
+                    ) : portableIndicator.tone === 'rose' ||
+                      portableIndicator.status === 'review' ||
+                      portableIndicator.status === 'conflict' ||
+                      portableIndicator.status === 'restore' ? (
+                      <AlertTriangle
+                        size={15}
+                        className={
+                          portableIndicator.tone === 'rose'
+                            ? 'text-rose-400 shrink-0'
+                            : 'text-amber-400 shrink-0'
+                        }
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Cloud size={15} className="text-amber-300 shrink-0" aria-hidden="true" />
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-semibold text-white">Portable Config</span>
+                        <span
+                          className={`font-medium ${
+                            portableChecking
+                              ? 'text-slate-400'
+                              : portableIndicator.tone === 'emerald'
+                                ? 'text-emerald-300'
+                                : portableIndicator.tone === 'rose'
+                                  ? 'text-rose-300'
+                                  : 'text-amber-200'
+                          }`}
+                        >
+                          {portableChecking ? 'Checking…' : portableIndicator.headline}
+                        </span>
+                      </div>
+                      {!portableChecking &&
+                        portable?.state?.message &&
+                        (portable.state.status === 'error' || portable.state.approvalExpired) && (
+                          <div className="mt-0.5 text-[11px] text-slate-400 break-words">
+                            {portable.state.message}
+                          </div>
+                        )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {!portableChecking && portableChanges && portableChanges.length > 0 && (
+                      <IconButton
+                        variant="subtle"
+                        size="xs"
+                        className="gap-1 px-2 text-[11px]"
+                        aria-expanded={showPortableChanges}
+                        aria-controls={portableChangesId}
+                        onClick={() => setShowPortableChanges((prev) => !prev)}
+                      >
+                        {showPortableChanges ? 'Hide' : 'Files'} ({portableChanges.length})
+                        <ChevronDownIcon
+                          size={12}
+                          className={`motion-safe:transition-transform ${
+                            showPortableChanges ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </IconButton>
+                    )}
+
+                    {onPortableAction &&
+                      portableIndicator.previewAction !== 'retry' && (
+                        <IconButton
+                          tooltip="Check portable config"
+                          variant="ghost"
+                          size="xs"
+                          disabled={portableChecking || portableMutating || applying}
+                          onClick={() => void onPortableAction('check')}
+                        >
+                          <RefreshCwIcon size={13} animate={portableChecking} />
+                        </IconButton>
+                      )}
+
+                    {!portableChecking && portableIndicator.previewAction === 'push-toggle' && (
+                      <Tooltip content="Upload local Portable Config changes when applying">
+                        <div className="flex items-center gap-2 pl-1">
+                          <label
+                            htmlFor="preview-include-portable-push"
+                            className="text-[11px] font-medium text-amber-100 cursor-pointer select-none"
+                          >
+                            Also upload
+                          </label>
+                          <button
+                            id="preview-include-portable-push"
+                            type="button"
+                            role="switch"
+                            aria-checked={includePortablePush}
+                            aria-label="Include Portable Config upload"
+                            disabled={applying || portableMutating}
+                            onClick={toggleIncludePortablePush}
+                            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                              includePortablePush ? 'bg-indigo-500' : 'bg-slate-700'
+                            }`}
+                          >
+                            <motion.span
+                              layout
+                              transition={{ type: 'spring', stiffness: 500, damping: 32 }}
+                              className={`inline-block h-3.5 w-3.5 rounded-full bg-white ${
+                                includePortablePush ? 'translate-x-4.5' : 'translate-x-1'
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      </Tooltip>
+                    )}
+
+                    {!portableChecking &&
+                      (portableIndicator.previewAction === 'pull' ||
+                        portableIndicator.previewAction === 'restore') &&
+                      onPortableAction && (
+                        <IconButton
+                          variant="primary"
+                          active
+                          size="sm"
+                          className="gap-1.5 px-2.5 text-[11px] font-semibold"
+                          disabled={applying || portableMutating}
+                          onClick={() =>
+                            void onPortableAction(
+                              portableIndicator.previewAction === 'pull' ? 'pull' : 'restore'
+                            )
+                          }
+                        >
+                          {portable?.busy === portableIndicator.previewAction ? (
+                            <RefreshCwIcon size={13} animate />
+                          ) : portableIndicator.previewAction === 'pull' ? (
+                            <DownloadIcon size={13} />
+                          ) : (
+                            <ArchiveRestoreIcon size={13} />
+                          )}
+                          {portable?.busy === 'pull'
+                            ? 'Updating…'
+                            : portable?.busy === 'restore'
+                              ? 'Restoring…'
+                              : portableIndicator.previewActionLabel}
+                        </IconButton>
+                      )}
+
+                    {!portableChecking &&
+                      portableIndicator.previewAction === 'open-portable' &&
+                      onOpenPortableConfig && (
+                        <IconButton
+                          variant="subtle"
+                          size="sm"
+                          className="gap-1.5 px-2.5 text-[11px] font-medium border-amber-500/35 text-amber-200 hover:text-white"
+                          disabled={applying || portableMutating}
+                          onClick={onOpenPortableConfig}
+                        >
+                          {portableIndicator.previewActionLabel}
+                          <ArrowRightIcon size={13} />
+                        </IconButton>
+                      )}
+
+                    {!portableChecking &&
+                      portableIndicator.previewAction === 'retry' &&
+                      onPortableAction && (
+                        <IconButton
+                          variant="subtle"
+                          size="sm"
+                          className="gap-1.5 px-2.5 text-[11px] font-medium"
+                          disabled={applying || portableMutating}
+                          onClick={() => void onPortableAction('check')}
+                        >
+                          <RefreshCwIcon size={13} />
+                          {portableIndicator.previewActionLabel}
+                        </IconButton>
+                      )}
+                  </div>
+                </div>
+
+                {portableChanges && portableChanges.length > 0 && (
+                  <Collapsible open={showPortableChanges}>
+                    <div
+                      id={portableChangesId}
+                      inert={!showPortableChanges}
+                      className="mt-2.5 rounded-lg border border-slate-800 bg-[#0b0e14] p-2.5"
+                    >
+                      <PortableChanges
+                        changes={portableChanges}
+                        root={centralRoot}
+                        heading="h5"
+                      />
+                    </div>
+                  </Collapsible>
+                )}
+              </section>
+            )}
+
             <FadeSlide key={filter} direction="up" distance={4} duration={0.11}>
               {filter !== 'all' && activePlan.items.length > 0 ? (
                 filteredGroups.length === 0 ? (
@@ -472,7 +754,9 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
                         aria-hidden="true"
                       />
                       <div className="text-sm font-medium text-emerald-100">
-                        Everything is up to date
+                        {showPortableSection && portableIndicator.outOfSync
+                          ? 'Harnesses are up to date'
+                          : 'Everything is up to date'}
                       </div>
                       {unchangedCount > 0 && (
                         <p className="text-xs text-emerald-200/75">
@@ -512,13 +796,13 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
             <IconButton tooltip="Cancel" variant="ghost" size="md" onClick={handleClose}>
               <XIcon size={15} />
             </IconButton>
-            <IconHoverContext.Provider value={confirmHovered && !applying && actionable > 0}>
+            <IconHoverContext.Provider value={confirmHovered && !confirmDisabled}>
               <motion.button
                 type="button"
-                onClick={() => void onConfirm()}
-                disabled={applying || actionable === 0}
-                whileHover={applying || actionable === 0 ? undefined : { scale: 1.02 }}
-                whileTap={applying || actionable === 0 ? undefined : { scale: 0.97 }}
+                onClick={() => void onConfirm({ includePortablePush: willPushPortable })}
+                disabled={confirmDisabled}
+                whileHover={confirmDisabled ? undefined : { scale: 1.02 }}
+                whileTap={confirmDisabled ? undefined : { scale: 0.97 }}
                 transition={{ type: 'spring', stiffness: 460, damping: 28 }}
                 onMouseEnter={() => setConfirmHovered(true)}
                 onMouseLeave={() => setConfirmHovered(false)}
@@ -527,17 +811,23 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
                 {applying ? (
                   <>
                     <RefreshCwIcon size={14} animate />
-                    Applying...
+                    {actionable === 0 && willPushPortable ? 'Uploading...' : 'Applying...'}
                   </>
-                ) : actionable === 0 ? (
+                ) : !canConfirm ? (
                   <>
                     <CheckCircleIcon size={14} />
                     Up to Date
+                  </>
+                ) : actionable === 0 && willPushPortable ? (
+                  <>
+                    <UploadIcon size={14} />
+                    Upload Portable Config
                   </>
                 ) : (
                   <>
                     <RefreshCwIcon size={14} />
                     Apply {actionable} Change{actionable === 1 ? '' : 's'}
+                    {willPushPortable ? ' & Upload' : ''}
                   </>
                 )}
               </motion.button>
