@@ -563,7 +563,8 @@ async function testPortableIndicatorAndSyncPreview(win, evaluate, waitFor) {
     await evaluate(`window.api.clearAppliedPlanIds()`)
     await evaluate(`document.querySelector('[data-tour="preview-sync"]').click()`)
     await waitFor(`${portableSection}?.getAttribute('data-sync-portable-status') === 'push'`)
-    await waitFor(`${portableNav}.querySelector('[data-portable-status="push"]') !== null`)
+    await waitFor(`${portableNav}.querySelector('[data-portable-status="push"][data-portable-tone="amber"]') !== null`)
+    assert.equal(await evaluate(`${portableNav}.querySelector('[data-portable-status="push"]').textContent.trim()`), '')
     assert.equal(await evaluate(`document.querySelector('[data-portable-cta-indicator="push"]') !== null`), true)
     assert.equal(await evaluate(`${dialog}.textContent.includes('Harnesses are up to date')`), true)
     assert.equal(await evaluate(`document.getElementById('preview-include-portable-push')?.getAttribute('aria-checked')`), 'true')
@@ -572,6 +573,8 @@ async function testPortableIndicatorAndSyncPreview(win, evaluate, waitFor) {
     await evaluate(`${uploadBtn}.click()`)
     await waitFor(`!${dialog}`)
     await waitFor(`${portableNav}.querySelector('[data-portable-out-of-sync]') === null`)
+    await waitFor(`${portableNav}.querySelector('[data-portable-status="current"][data-portable-tone="emerald"]') !== null`)
+    assert.equal(await evaluate(`${portableNav}.querySelector('[data-portable-status="current"]').textContent.trim()`), '')
     assert.equal(await evaluate(`document.querySelector('[data-portable-cta-indicator]')`), null)
     assert.deepEqual(await evaluate(`window.api.getAppliedPlanIds()`), [])
 

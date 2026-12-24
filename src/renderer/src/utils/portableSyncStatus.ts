@@ -14,7 +14,6 @@ export interface PortableSyncIndicator {
   status: PortableSyncState['status'] | 'checking'
   outOfSync: boolean
   tone: PortableIndicatorTone
-  navBadge?: string
   headline: string
   tooltip: string
   changeCount: number
@@ -86,7 +85,7 @@ export function getPortableSyncIndicator(
         outOfSync: false,
         tone: 'emerald',
         headline: 'Up to date',
-        tooltip: 'Portable Config is synced',
+        tooltip: 'Portable Config is up to date and in sync',
         changeCount: 0,
         previewAction: 'none'
       }
@@ -97,7 +96,6 @@ export function getPortableSyncIndicator(
         status: 'push',
         outOfSync: true,
         tone: 'amber',
-        navBadge: 'Upload',
         headline:
           count > 0
             ? `${count} local change${count === 1 ? '' : 's'} to upload`
@@ -117,7 +115,6 @@ export function getPortableSyncIndicator(
         status: 'pull',
         outOfSync: true,
         tone: 'amber',
-        navBadge: 'Update',
         headline:
           count > 0
             ? `${count} remote update${count === 1 ? '' : 's'} available`
@@ -137,7 +134,6 @@ export function getPortableSyncIndicator(
         status: 'restore',
         outOfSync: true,
         tone: 'amber',
-        navBadge: 'Restore',
         headline: 'Missing sources to restore',
         tooltip: 'Portable Config out of sync — missing sources need to be restored',
         changeCount: 0,
@@ -150,7 +146,6 @@ export function getPortableSyncIndicator(
         status: 'review',
         outOfSync: true,
         tone: 'amber',
-        navBadge: 'Review',
         headline: 'Changes on both sides',
         tooltip: 'Portable Config out of sync — changes on both sides need review',
         changeCount: state.localChanges.length + state.remoteChanges.length,
@@ -164,7 +159,6 @@ export function getPortableSyncIndicator(
         status: 'conflict',
         outOfSync: true,
         tone: 'amber',
-        navBadge: 'Conflict',
         headline:
           count > 0
             ? `${count} conflict${count === 1 ? ' needs' : 's need'} attention`
@@ -184,7 +178,6 @@ export function getPortableSyncIndicator(
         status: 'error',
         outOfSync: true,
         tone: 'rose',
-        navBadge: 'Error',
         headline: 'Sync check failed',
         tooltip: state.message
           ? `Portable Config sync failed — ${state.message}`

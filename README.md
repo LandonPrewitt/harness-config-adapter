@@ -72,7 +72,7 @@ Search Skills, Instructions, Agents, MCP Servers, or Plugins by name or ID withi
 
 Open **Portable Config** in the sidebar on each machine and connect the same configuration repository and branch. Use **Connect** to import into a new central directory, or choose a folder that already contains a clone.
 
-The app checks for updates on startup, when you open **Portable Config**, and when you open **Preview & Sync**. Whenever your connected repository is out of sync, a status badge appears on **Portable Config** in the sidebar (and a subtle indicator appears on **Preview & Sync**) with a tooltip explaining what needs updating. Inside **Preview & Sync**, you can inspect Portable Config status, include an upload alongside harness changes (or upload on its own), pull updates inline to refresh the preview, or jump straight to **Portable Config** when changes need manual review or conflict resolution.
+The app checks for updates on startup, when you open **Portable Config**, and when you open **Preview & Sync**. A dot indicator on **Portable Config** in the sidebar shows whether your connected repository is in sync (green), out of sync (yellow), or failed a check (red) with a tooltip explaining the status, and a subtle indicator appears on **Preview & Sync** when Portable Config needs updating. Inside **Preview & Sync**, you can inspect Portable Config status, include an upload alongside harness changes (or upload on its own), pull updates inline to refresh the preview, or jump straight to **Portable Config** when changes need manual review or conflict resolution.
 
 On the **Portable Config** page, the main button changes with the result:
 

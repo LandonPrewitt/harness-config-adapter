@@ -95,10 +95,10 @@ const discoveredTabs = {
 type LiveSyncState = 'idle' | 'syncing' | 'synced' | 'attention' | 'error'
 
 interface SidebarNavStatusIndicator {
-  label: string
-  tone: 'amber' | 'rose'
+  tone: 'emerald' | 'amber' | 'rose'
   tooltip: string
   status: string
+  outOfSync: boolean
 }
 
 interface SidebarNavItemProps {
@@ -153,28 +153,28 @@ const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
   const statusEl = statusIndicator ? (
     <Tooltip content={statusIndicator.tooltip} side="right">
       <motion.span
-        key={statusIndicator.status}
-        initial={{ opacity: 0, scale: 0.88 }}
+        key={`${statusIndicator.status}-${statusIndicator.tone}`}
+        initial={{ opacity: 0, scale: 0.7 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.88 }}
+        exit={{ opacity: 0, scale: 0.7 }}
         transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+        role="status"
+        aria-label={statusIndicator.tooltip}
         data-portable-status={statusIndicator.status}
-        data-portable-out-of-sync="true"
-        className={`relative z-10 inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap shrink-0 border ${
-          statusIndicator.tone === 'rose'
-            ? 'bg-rose-500/20 text-rose-300 border-rose-500/35'
-            : 'bg-amber-500/20 text-amber-300 border-amber-500/35'
-        }`}
+        data-portable-tone={statusIndicator.tone}
+        data-portable-out-of-sync={statusIndicator.outOfSync ? 'true' : undefined}
+        className="relative z-10 inline-flex items-center justify-center p-0.5 shrink-0"
       >
         <span
           aria-hidden="true"
-          className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-            statusIndicator.tone === 'rose'
-              ? 'bg-rose-400 shadow-[0_0_6px_rgba(251,113,133,0.8)]'
-              : 'bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.8)]'
+          className={`h-2 w-2 rounded-full shrink-0 ${
+            statusIndicator.tone === 'emerald'
+              ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.75)]'
+              : statusIndicator.tone === 'rose'
+                ? 'bg-rose-400 shadow-[0_0_6px_rgba(251,113,133,0.85)]'
+                : 'bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.85)]'
           }`}
         />
-        <span>{statusIndicator.label}</span>
       </motion.span>
     </Tooltip>
   ) : null
@@ -1078,12 +1078,12 @@ export default function App(): React.JSX.Element | null {
   const navCounts = computeSidebarNavCounts(scan)
   const portableIndicator = getPortableSyncIndicator(portable.state)
   const portableNavIndicator: SidebarNavStatusIndicator | undefined =
-    portableIndicator.outOfSync && portableIndicator.navBadge
+    portableIndicator.tone !== 'neutral'
       ? {
-          label: portableIndicator.navBadge,
-          tone: portableIndicator.tone === 'rose' ? 'rose' : 'amber',
+          tone: portableIndicator.tone,
           tooltip: portableIndicator.tooltip,
-          status: portableIndicator.status
+          status: portableIndicator.status,
+          outOfSync: portableIndicator.outOfSync
         }
       : undefined
 

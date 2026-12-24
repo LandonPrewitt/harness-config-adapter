@@ -95,7 +95,7 @@ describe('portableSyncStatus helpers', () => {
     }
   })
 
-  it('produces clear badge, tone, tooltip, and preview action for each status', () => {
+  it('produces clear tone, tooltip, and preview action for each status', () => {
     const pushSingle = getPortableSyncIndicator(
       makePortableState('push', {
         localChanges: [{ path: 'mcps.json', status: 'modified' }]
@@ -103,7 +103,6 @@ describe('portableSyncStatus helpers', () => {
     )
     expect(pushSingle.outOfSync).toBe(true)
     expect(pushSingle.tone).toBe('amber')
-    expect(pushSingle.navBadge).toBe('Upload')
     expect(pushSingle.headline).toBe('1 local change to upload')
     expect(pushSingle.tooltip).toContain('1 local change ready to upload')
     expect(pushSingle.previewAction).toBe('push-toggle')
@@ -116,18 +115,18 @@ describe('portableSyncStatus helpers', () => {
         ]
       })
     )
-    expect(pullMulti.navBadge).toBe('Update')
+    expect(pullMulti.tone).toBe('amber')
     expect(pullMulti.headline).toBe('2 remote updates available')
     expect(pullMulti.previewAction).toBe('pull')
     expect(pullMulti.previewActionLabel).toBe('Get updates')
 
     const restore = getPortableSyncIndicator(makePortableState('restore'))
-    expect(restore.navBadge).toBe('Restore')
+    expect(restore.tone).toBe('amber')
     expect(restore.previewAction).toBe('restore')
     expect(restore.previewActionLabel).toBe('Restore sources')
 
     const review = getPortableSyncIndicator(makePortableState('review'))
-    expect(review.navBadge).toBe('Review')
+    expect(review.tone).toBe('amber')
     expect(review.previewAction).toBe('open-portable')
     expect(review.previewActionLabel).toBe('Review changes')
 
@@ -136,7 +135,7 @@ describe('portableSyncStatus helpers', () => {
         conflicts: [{ path: 'mcps.json', local: '{}', remote: '{}', editable: true }]
       })
     )
-    expect(conflict.navBadge).toBe('Conflict')
+    expect(conflict.tone).toBe('amber')
     expect(conflict.headline).toBe('1 conflict needs attention')
     expect(conflict.previewAction).toBe('open-portable')
     expect(conflict.previewActionLabel).toBe('Resolve conflicts')
@@ -145,7 +144,6 @@ describe('portableSyncStatus helpers', () => {
       makePortableState('error', { message: 'Remote unreachable' })
     )
     expect(error.tone).toBe('rose')
-    expect(error.navBadge).toBe('Error')
     expect(error.tooltip).toContain('Remote unreachable')
     expect(error.previewAction).toBe('retry')
     expect(error.previewActionLabel).toBe('Retry')
@@ -153,7 +151,7 @@ describe('portableSyncStatus helpers', () => {
     const current = getPortableSyncIndicator(makePortableState('current'))
     expect(current.outOfSync).toBe(false)
     expect(current.tone).toBe('emerald')
-    expect(current.navBadge).toBeUndefined()
+    expect(current.tooltip).toContain('in sync')
   })
 
   it('counts missing config sources across all categories', () => {
