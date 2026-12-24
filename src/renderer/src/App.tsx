@@ -53,7 +53,7 @@ import {
   type ToggleSection
 } from './utils/optimisticToggle'
 import { OnboardingModal } from './components/OnboardingModal'
-import { SyncPreviewModal } from './components/SyncPreviewModal'
+import { SyncPreviewModal, type PreviewFilter } from './components/SyncPreviewModal'
 import { DiscoveredDeletion } from './components/DeleteDiscoveredAsset'
 import { HarnessesView } from './components/HarnessesView'
 import { SkillsView } from './components/SkillsView'
@@ -62,7 +62,6 @@ import { AgentsView } from './components/AgentsView'
 import { AgentBuilderView, type AgentBuilderLaunchIntent } from './components/AgentBuilderView'
 import { McpsView } from './components/McpsView'
 import { PluginsView } from './components/PluginsView'
-import { ConflictsView } from './components/ConflictsView'
 import { PortableConfig } from './components/PortableConfig'
 import type { TourEnding } from './components/OnboardingTour'
 import { keepsPreviewNotice, usePortableSync } from './usePortableSync'
@@ -84,7 +83,7 @@ const OnboardingTour = lazy(() =>
   import('./components/OnboardingTour').then((module) => ({ default: module.OnboardingTour }))
 )
 
-type TabKey = 'overview' | 'harnesses' | 'skills' | 'instructions' | 'agents' | 'agent-builder' | 'mcps' | 'plugins' | 'conflicts' | 'portable' | 'settings'
+type TabKey = 'overview' | 'harnesses' | 'skills' | 'instructions' | 'agents' | 'agent-builder' | 'mcps' | 'plugins' | 'portable' | 'settings'
 const discoveredTabs = {
   skill: 'skills',
   instruction: 'instructions',
@@ -106,8 +105,8 @@ interface SidebarNavItemProps {
   icon: React.ReactNode
   active: boolean
   compact?: boolean
-  badge?: number | NavFractionCount
-  badgeTone?: 'amber' | 'indigo'
+  badge?: NavFractionCount
+  badgeTone?: 'indigo'
   statusIndicator?: SidebarNavStatusIndicator
   tourMark: string
   onClick: () => void
@@ -130,23 +129,15 @@ const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
     badge !== undefined ? (
       <span
         className={`relative z-10 text-[10px] font-semibold px-1.5 py-0.5 rounded-full tabular-nums whitespace-nowrap shrink-0 ${
-          badgeTone === 'amber'
-            ? 'bg-amber-500/20 text-amber-300'
-            : badgeTone === 'indigo'
-              ? 'bg-indigo-500/20 text-indigo-300'
-              : compact
-                ? 'bg-white/[0.06] text-slate-300'
-                : 'bg-slate-800 text-slate-300'
+          badgeTone === 'indigo'
+            ? 'bg-indigo-500/20 text-indigo-300'
+            : compact
+              ? 'bg-white/[0.06] text-slate-300'
+              : 'bg-slate-800 text-slate-300'
         }`}
       >
-        {typeof badge === 'number' ? (
-          badge
-        ) : (
-          <>
-            <span>{badge.enabled}</span>
-            <span className="opacity-60">/{badge.total}</span>
-          </>
-        )}
+        <span>{badge.enabled}</span>
+        <span className="opacity-60">/{badge.total}</span>
       </span>
     ) : null
 
@@ -209,17 +200,14 @@ const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
           {icon}
           <span className="truncate">{label}</span>
         </span>
-        {badgeEl &&
-          (typeof badge === 'number' ? (
-            badgeEl
-          ) : (
-            <Tooltip
-              content={`${badge!.enabled} enabled of ${badge!.total} total`}
-              side="right"
-            >
-              {badgeEl}
-            </Tooltip>
-          ))}
+        {badgeEl && (
+          <Tooltip
+            content={`${badge!.enabled} enabled of ${badge!.total} total`}
+            side="right"
+          >
+            {badgeEl}
+          </Tooltip>
+        )}
         <AnimatePresence mode="wait">{statusEl}</AnimatePresence>
       </button>
     </IconHoverContext.Provider>
@@ -231,9 +219,17 @@ const SyncCtaButton: React.FC<{
   className: string
   loading?: boolean
   portableIndicator?: PortableSyncIndicator
+  conflictCount?: number
   onClick: () => void
-}> = ({ label, className, loading = false, portableIndicator, onClick }) => {
+}> = ({ label, className, loading = false, portableIndicator, conflictCount = 0, onClick }) => {
   const showDot = Boolean(portableIndicator?.outOfSync)
+  const hasConflicts = conflictCount > 0
+  const tooltipParts = [
+    hasConflicts
+      ? `${conflictCount} conflict${conflictCount === 1 ? '' : 's'} need${conflictCount === 1 ? 's' : ''} review`
+      : null,
+    showDot && portableIndicator ? portableIndicator.tooltip : null
+  ].filter((part): part is string => Boolean(part))
   const button = (
     <HoverActionButton
       data-tour="preview-sync"
@@ -243,6 +239,16 @@ const SyncCtaButton: React.FC<{
     >
       <RefreshCwIcon size={14} animate={loading} />
       <span>{label}</span>
+      {hasConflicts && (
+        <span
+          data-conflict-cta-badge={conflictCount}
+          aria-label={`${conflictCount} conflict${conflictCount === 1 ? '' : 's'} to resolve`}
+          className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 border border-amber-300/40 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-100 tabular-nums shrink-0"
+        >
+          <AlertTriangle size={10} className="text-amber-300 shrink-0" aria-hidden="true" />
+          {conflictCount}
+        </span>
+      )}
       {showDot && portableIndicator && (
         <span
           aria-hidden="true"
@@ -257,9 +263,9 @@ const SyncCtaButton: React.FC<{
     </HoverActionButton>
   )
 
-  if (!showDot || !portableIndicator) return button
+  if (tooltipParts.length === 0) return button
   return (
-    <Tooltip content={portableIndicator.tooltip} side="right" className="w-full">
+    <Tooltip content={tooltipParts.join(' · ')} side="right" className="w-full">
       {button}
     </Tooltip>
   )
@@ -297,6 +303,7 @@ export default function App(): React.JSX.Element | null {
   const [loading, setLoading] = useState(true)
   const [startupSettingsLoaded, setStartupSettingsLoaded] = useState(false)
   const [syncPlan, setSyncPlan] = useState<SyncPlanPreview | null>(null)
+  const [syncPreviewInitialFilter, setSyncPreviewInitialFilter] = useState<PreviewFilter>('all')
   const [planningSync, setPlanningSync] = useState(false)
   const [applyingSync, setApplyingSync] = useState(false)
   const [syncWarnings, setSyncWarnings] = useState<string[]>([])
@@ -610,7 +617,7 @@ export default function App(): React.JSX.Element | null {
     return gen
   }, [drainAutoSync, settings?.autoSyncOnToggle])
 
-  const handlePreviewSync = async (): Promise<void> => {
+  const handlePreviewSync = async (options?: { initialFilter?: PreviewFilter }): Promise<void> => {
     if (planningSync) return
     setPlanningSync(true)
     try {
@@ -625,6 +632,7 @@ export default function App(): React.JSX.Element | null {
         await syncPromiseRef.current
       }
       const plan = await window.api.planSync()
+      setSyncPreviewInitialFilter(options?.initialFilter ?? 'all')
       setSyncPlan(plan)
       if (tab === 'portable' && !portable.busy) {
         void portable.run({ action: 'check' })
@@ -637,8 +645,13 @@ export default function App(): React.JSX.Element | null {
     }
   }
 
+  const openConflictsPreview = (): void => {
+    void handlePreviewSync({ initialFilter: 'conflict' })
+  }
+
   const closeSyncPreview = (applied?: SyncApplyResult): void => {
     setSyncPlan(null)
+    setSyncPreviewInitialFilter('all')
     manualPreviewOpenRef.current = false
     if (!keepsPreviewNotice(applied)) portable.clearPreview()
   }
@@ -1091,8 +1104,8 @@ export default function App(): React.JSX.Element | null {
     key: TabKey
     label: string
     icon: React.ReactNode
-    badge?: number | NavFractionCount
-    badgeTone?: 'amber' | 'indigo'
+    badge?: NavFractionCount
+    badgeTone?: 'indigo'
     statusIndicator?: SidebarNavStatusIndicator
   }> = [
     { key: 'overview', label: 'Overview', icon: <LayoutDashboardIcon size={16} /> },
@@ -1137,13 +1150,6 @@ export default function App(): React.JSX.Element | null {
       label: 'Plugins',
       icon: <PuzzleIcon size={16} />,
       badge: navCounts.plugins
-    },
-    {
-      key: 'conflicts',
-      label: 'Conflicts',
-      icon: <AlertTriangleIcon size={16} />,
-      badge: conflicts.length > 0 ? conflicts.length : undefined,
-      badgeTone: 'amber'
     },
     {
       key: 'portable',
@@ -1295,6 +1301,7 @@ export default function App(): React.JSX.Element | null {
               label="Preview & Sync"
               loading={planningSync}
               portableIndicator={portableIndicator}
+              conflictCount={conflicts.length}
               onClick={() => void handlePreviewSync()}
               className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-[11.5px] font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors shadow-md shadow-indigo-500/20 cursor-pointer"
             />
@@ -1310,6 +1317,7 @@ export default function App(): React.JSX.Element | null {
               label="Preview & Sync"
               loading={planningSync}
               portableIndicator={portableIndicator}
+              conflictCount={conflicts.length}
               onClick={() => void handlePreviewSync()}
               className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-500 hover:bg-indigo-400 text-white transition-colors shadow-md shadow-indigo-500/20 cursor-pointer"
             />
@@ -1566,7 +1574,7 @@ export default function App(): React.JSX.Element | null {
                 {conflicts.length > 0 && (
                   <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-2.5">
-                      <AlertTriangleIcon size={16} className="text-amber-400 shrink-0" />
+                      <AlertTriangle size={16} className="text-amber-400 shrink-0" aria-hidden="true" />
                       <div className="text-xs text-amber-100">
                         <span className="font-semibold">
                           {conflicts.length} conflict{conflicts.length === 1 ? '' : 's'}
@@ -1575,9 +1583,9 @@ export default function App(): React.JSX.Element | null {
                       </div>
                     </div>
                     <IconButton
-                      tooltip="Review conflicts"
+                      tooltip="Review conflicts in Preview & Sync"
                       variant="warning"
-                      onClick={() => setTab('conflicts')}
+                      onClick={openConflictsPreview}
                     >
                       <ArrowRightIcon size={15} />
                     </IconButton>
@@ -1661,7 +1669,7 @@ export default function App(): React.JSX.Element | null {
             repos={scan.repos}
             discoveredAssets={discoveredAssets}
             conflicts={conflicts.filter((c) => c.kind === 'skill')}
-            onOpenConflicts={() => setTab('conflicts')}
+            onOpenConflicts={openConflictsPreview}
             groupsConfig={settings.assetGroups?.skills ?? EMPTY_SECTION_GROUPS}
             onChangeGroups={(next) => handleSaveSectionGroups('skills', next)}
             density={viewDensity}
@@ -1898,7 +1906,7 @@ export default function App(): React.JSX.Element | null {
             pluginRepos={pluginRepos}
             discoveredPlugins={discoveredPlugins}
             conflicts={conflicts.filter((c) => c.kind === 'plugin')}
-            onOpenConflicts={() => setTab('conflicts')}
+            onOpenConflicts={openConflictsPreview}
             groupsConfig={settings.assetGroups?.plugins ?? EMPTY_SECTION_GROUPS}
             onChangeGroups={(next) => handleSaveSectionGroups('plugins', next)}
             density={viewDensity}
@@ -1977,6 +1985,7 @@ export default function App(): React.JSX.Element | null {
                 const hasPluginConflict = pluginItems.some((i) => i.action === 'conflict')
                 if (hasPluginConflict) {
                   manualPreviewOpenRef.current = true
+                  setSyncPreviewInitialFilter('conflict')
                   setSyncPlan(plan)
                   return
                 }
@@ -2006,10 +2015,6 @@ export default function App(): React.JSX.Element | null {
               }
             }}
           />
-        )}
-
-        {tab === 'conflicts' && (
-          <ConflictsView conflicts={conflicts} onResolve={handleResolveConflict} />
         )}
 
         {tab === 'portable' && (
@@ -2081,6 +2086,7 @@ export default function App(): React.JSX.Element | null {
 
       <SyncPreviewModal
         plan={syncPlan}
+        initialFilter={syncPreviewInitialFilter}
         applying={applyingSync}
         onConfirm={handleApplySync}
         onResolveConflict={handleResolveConflict}

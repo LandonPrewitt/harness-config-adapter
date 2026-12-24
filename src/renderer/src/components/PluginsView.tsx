@@ -843,7 +843,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                               )}
                               {pluginConflicts.length > 0 && (
                                 <Tooltip
-                                  content={`Conflict in ${pluginConflicts.map((c) => c.harnessName).join(', ')}`}
+                                  content={`Conflict in ${pluginConflicts.map((c) => c.harnessName).join(', ')} — resolve`}
                                 >
                                   <button
                                     type="button"
@@ -851,7 +851,7 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                                       e.stopPropagation()
                                       onOpenConflicts()
                                     }}
-                                    className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 shrink-0 cursor-pointer"
+                                    className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 shrink-0 cursor-pointer transition-colors"
                                   >
                                     <AlertTriangleIcon size={10} />
                                     {pluginConflicts.length === 1
@@ -1000,12 +1000,12 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                             </div>
                             {pluginConflicts.length > 0 && (
                               <Tooltip
-                                content={`Conflict in ${pluginConflicts.map((c) => c.harnessName).join(', ')}`}
+                                content={`Conflict in ${pluginConflicts.map((c) => c.harnessName).join(', ')} — resolve`}
                               >
                                 <button
                                   type="button"
                                   onClick={onOpenConflicts}
-                                  className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 shrink-0 cursor-pointer"
+                                  className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 shrink-0 cursor-pointer transition-colors"
                                 >
                                   <AlertTriangleIcon size={11} />
                                   {pluginConflicts.length === 1
@@ -1163,12 +1163,12 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                           {renderComponentBadges(plugin)}
                           {pluginConflicts.length > 0 && (
                             <Tooltip
-                              content={`Conflict in ${pluginConflicts.map((c) => c.harnessName).join(', ')}`}
+                              content={`Conflict in ${pluginConflicts.map((c) => c.harnessName).join(', ')} — resolve`}
                             >
                               <button
                                 type="button"
                                 onClick={onOpenConflicts}
-                                className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 shrink-0 cursor-pointer"
+                                className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 shrink-0 cursor-pointer transition-colors"
                               >
                                 <AlertTriangleIcon size={11} />
                                 {pluginConflicts.length === 1

@@ -777,7 +777,7 @@ export async function importDiscoveredAsset(
     if (!dto.canImport) {
       throw new Error(
         dto.alreadyInCentral
-          ? `"${dto.assetId}" already exists in your central skills folder. Resolve it under Conflicts instead.`
+          ? `"${dto.assetId}" already exists in your central skills folder. Resolve it in Preview & Sync instead.`
           : 'Cannot automatically import a symlinked skill.'
       )
     }

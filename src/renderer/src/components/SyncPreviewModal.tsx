@@ -34,6 +34,7 @@ import {
 
 interface SyncPreviewModalProps {
   plan: SyncPlanPreview | null
+  initialFilter?: PreviewFilter
   applying: boolean
   onConfirm: (options?: { includePortablePush?: boolean }) => Promise<void>
   onResolveConflict: (conflictId: string, action: ConflictResolutionAction) => Promise<void>
@@ -45,7 +46,18 @@ interface SyncPreviewModalProps {
   onOpenPortableConfig?: () => void
 }
 
-type PreviewFilter = 'all' | 'create' | 'update' | 'unchanged' | 'conflict' | 'skip'
+export type PreviewFilter = 'all' | 'create' | 'update' | 'unchanged' | 'conflict' | 'skip'
+
+export function resolveInitialPreviewFilter(
+  plan: SyncPlanPreview | null,
+  initialFilter: PreviewFilter = 'all'
+): PreviewFilter {
+  if (!plan || initialFilter === 'all') return 'all'
+  if (initialFilter === 'conflict') {
+    return plan.summary.conflicts > 0 ? 'conflict' : 'all'
+  }
+  return initialFilter
+}
 
 function getActionBadgeClass(action: SyncPreviewGroup['action']): string {
   switch (action) {
@@ -66,6 +78,7 @@ function getActionBadgeClass(action: SyncPreviewGroup['action']): string {
 
 export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
   plan,
+  initialFilter = 'all',
   applying,
   onConfirm,
   onResolveConflict,
@@ -76,7 +89,9 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
   onPortableAction,
   onOpenPortableConfig
 }) => {
-  const [filter, setFilter] = useState<PreviewFilter>('all')
+  const [filter, setFilter] = useState<PreviewFilter>(() =>
+    resolveInitialPreviewFilter(plan, initialFilter)
+  )
   const [showUnchanged, setShowUnchanged] = useState(false)
   const [showPortableChanges, setShowPortableChanges] = useState(false)
   const [includePortablePush, setIncludePortablePush] = useState(false)
@@ -96,7 +111,7 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
   useEffect(() => {
     const isOpen = plan !== null
     if (isOpen && !prevOpenRef.current) {
-      setFilter('all')
+      setFilter(resolveInitialPreviewFilter(plan, initialFilter))
       setShowUnchanged(false)
       setShowPortableChanges(false)
       setIncludePortablePush(false)
@@ -104,7 +119,13 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
       setExpandedGroups(new Set())
     }
     prevOpenRef.current = isOpen
-  }, [plan])
+  }, [plan, initialFilter])
+
+  useEffect(() => {
+    if (filter === 'conflict' && activePlan && activePlan.summary.conflicts === 0) {
+      setFilter('all')
+    }
+  }, [filter, activePlan])
 
   const actionable = activePlan ? activePlan.summary.toCreate + activePlan.summary.toUpdate : 0
   const skippedCount = activePlan ? activePlan.items.filter((i) => i.action === 'skip').length : 0
@@ -447,6 +468,7 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
             <Tooltip content="Missing from harness — will be linked or added" side="bottom">
               <button
                 type="button"
+                aria-pressed={filter === 'create'}
                 onClick={() => toggleFilter('create')}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
                   filter === 'create'
@@ -460,6 +482,7 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
             </Tooltip>
             <button
               type="button"
+              aria-pressed={filter === 'update'}
               onClick={() => toggleFilter('update')}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
                 filter === 'update'
@@ -472,6 +495,7 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
             </button>
             <button
               type="button"
+              aria-pressed={filter === 'unchanged'}
               onClick={() => toggleFilter('unchanged')}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
                 filter === 'unchanged'
@@ -485,6 +509,7 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
             {activePlan.summary.conflicts > 0 && (
               <button
                 type="button"
+                aria-pressed={filter === 'conflict'}
                 onClick={() => toggleFilter('conflict')}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
                   filter === 'conflict'
@@ -500,6 +525,7 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
             {skippedCount > 0 && (
               <button
                 type="button"
+                aria-pressed={filter === 'skip'}
                 onClick={() => toggleFilter('skip')}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-all cursor-pointer ${
                   filter === 'skip'

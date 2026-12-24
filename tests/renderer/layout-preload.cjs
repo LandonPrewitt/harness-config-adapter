@@ -8,6 +8,7 @@ let uploaded = false
 let incoming = false
 let portableMode = null
 let discoveredAssets = []
+let scanConflicts = []
 const syncRequests = []
 const appliedPlanIds = []
 const openedUrls = []
@@ -109,7 +110,10 @@ contextBridge.exposeInMainWorld('api', {
     }
   }),
   finishPortableEnableStateSave: ok => finishSave(ok),
-  scan: async () => ({ harnesses, skills, agents, instructions, repos: [], mcps, conflicts: [], discoveredAssets, plugins, disabledPlugins, pluginRepos }),
+  scan: async () => ({ harnesses, skills, agents, instructions, repos: [], mcps, conflicts: scanConflicts, discoveredAssets, plugins, disabledPlugins, pluginRepos }),
+  setScanConflicts: next => {
+    scanConflicts = next
+  },
   setHarnessEnabled: () => new Promise((_resolve, reject) => { rejectHarnessSave = reject }),
   rejectHarnessSave: () => rejectHarnessSave(new Error('Could not save harness.')),
   setDiscoveredKinds: kinds => {
@@ -160,6 +164,7 @@ contextBridge.exposeInMainWorld('api', {
   },
   resolveConflict: async (conflictId, action) => {
     resolvedConflicts.push({ conflictId, action })
+    scanConflicts = scanConflicts.filter(conflict => conflict.id !== conflictId)
     if (mockSyncPlan) {
       const items = mockSyncPlan.items.filter(item => item.id !== conflictId)
       const conflicts = mockSyncPlan.conflicts.filter(conflict => conflict.id !== conflictId)

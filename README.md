@@ -54,7 +54,7 @@ Choose **Take the tour** on Overview, or in **Settings → Guided Tour**, to sta
 ### Already Have Existing Harness Configs?
 Your existing files are **never silently overwritten**:
 1. Run the setup wizard and enable your detected harnesses.
-2. Click **`Preview & Sync`**. Any skill or MCP entry that already exists locally in a harness is safely skipped and flagged under **Conflicts**.
+2. Click **`Preview & Sync`**. Any skill or MCP entry that already exists locally in a harness is safely skipped and flagged as a conflict right inside **Preview & Sync** (you can filter directly to conflicts and resolve each item inline).
 3. For each conflict, choose:
    - **Adopt into Central Folder** — moves your existing local skill into `~/.agents/` and links the harness back to it (easiest way to migrate!).
    - **Back up & Replace** — saves a timestamped copy in `~/.agents/.backups/` before linking to your central version.

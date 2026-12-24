@@ -631,6 +631,143 @@ async function testPortableIndicatorAndSyncPreview(win, evaluate, waitFor) {
   }
 }
 
+async function testConflictsRoutedToSyncPreview(win, evaluate, waitFor) {
+  const consoleErrors = []
+  const onConsole = (_event, level, message) => {
+    if (level >= 3) consoleErrors.push(message)
+  }
+  win.webContents.on('console-message', onConsole)
+  try {
+    // 1) Conflicts tab no longer exists in the sidebar.
+    assert.equal(await evaluate(`document.querySelector('[data-tour="nav-conflicts"]')`), null)
+    assert.equal(
+      await evaluate(`[...document.querySelectorAll('nav button')].some(b => (b.querySelector('span.truncate')?.textContent ?? b.textContent).trim() === 'Conflicts')`),
+      false
+    )
+
+    const items = [
+      {
+        id: 'create-only',
+        harnessId: 'codex-cli',
+        harnessName: 'OpenAI Codex CLI',
+        kind: 'skill',
+        assetId: 'fresh-skill',
+        action: 'create',
+        reason: 'Link skill.',
+        targetPath: '/fixture/.codex/skills/fresh-skill'
+      },
+      {
+        id: 'conflict-claude',
+        harnessId: 'claude-code',
+        harnessName: 'Claude Code',
+        kind: 'skill',
+        assetId: 'taste-skill-fixture',
+        action: 'conflict',
+        reason: 'Local duplicate.',
+        targetPath: '/fixture/.claude/skills/taste-skill-fixture'
+      },
+      {
+        id: 'conflict-cursor',
+        harnessId: 'cursor',
+        harnessName: 'Cursor',
+        kind: 'skill',
+        assetId: 'taste-skill-fixture',
+        action: 'conflict',
+        reason: 'Local duplicate.',
+        targetPath: '/fixture/.cursor/skills/taste-skill-fixture'
+      }
+    ]
+    const conflicts = items
+      .filter(i => i.action === 'conflict')
+      .map(({ id, harnessId, harnessName, kind, assetId, targetPath, reason }) => ({
+        id, harnessId, harnessName, kind, assetId, targetPath, reason
+      }))
+    const plan = {
+      planId: 'conflict-routing-plan',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      items,
+      conflicts,
+      summary: { toCreate: 1, toUpdate: 0, unchanged: 0, conflicts: 2 }
+    }
+
+    await evaluate(`document.querySelector('[data-tour="nav-overview"]').click()`)
+    await waitFor(`document.querySelector('main h1')?.textContent === 'Overview'`)
+    await evaluate(`window.api.setScanConflicts(${JSON.stringify(conflicts)})`)
+    await evaluate(`window.api.setSyncPlan(${JSON.stringify(plan)})`)
+    await evaluate(`document.querySelector('button[aria-label="Refresh from disk"]').click()`)
+
+    // 2) Conflicts remain observable on Overview AND on the sidebar Preview & Sync button.
+    const conflictBannerBtn = `document.querySelector('button[aria-label="Review conflicts in Preview & Sync"]')`
+    await waitFor(`Boolean(${conflictBannerBtn})`)
+    await waitFor(`document.querySelector('[data-conflict-cta-badge="2"]') !== null`)
+    assert.equal(await evaluate(`document.querySelector('main').textContent.includes('2 conflicts skipped')`), true)
+
+    // 3) Overview conflict banner opens Preview & Sync filtered directly to conflicts.
+    await evaluate(`${conflictBannerBtn}.click()`)
+    const dialog = `document.querySelector('[aria-label="Sync Preview"]')`
+    await waitFor(`Boolean(${dialog})`)
+    const conflictPill = `[...${dialog}.querySelectorAll('[data-tour="preview-summary"] button')].find(b => b.textContent.includes('conflict'))`
+    await waitFor(`${conflictPill}?.getAttribute('aria-pressed') === 'true'`)
+
+    const visibleActions = () => evaluate(`[...${dialog}.querySelectorAll('[data-sync-group]')]
+      .filter(el => !el.closest('[aria-hidden="true"]'))
+      .map(el => el.getAttribute('data-sync-action'))`)
+    assert.deepEqual(await visibleActions(), ['conflict'])
+
+    // Resolve first conflict inside Preview & Sync: filter stays on conflicts with 1 remaining.
+    await evaluate(`${dialog}.querySelector('button[aria-label="Keep local & skip (Claude Code)"]').click()`)
+    await waitFor(`${dialog}.textContent.includes('1 conflict') && !${dialog}.textContent.includes('2 conflicts')`)
+    await waitFor(`document.querySelector('[data-conflict-cta-badge="1"]') !== null`)
+    assert.deepEqual(await visibleActions(), ['conflict'])
+
+    // Resolve final conflict: modal smoothly clears conflict filter back to 'all' so remaining changes show.
+    await evaluate(`${dialog}.querySelector('button[aria-label="Keep local & skip (Cursor)"]').click()`)
+    await waitFor(`${dialog}.textContent.includes('fresh-skill') && !${dialog}.textContent.includes('No matching items.')`)
+    assert.deepEqual(await visibleActions(), ['create'])
+    assert.deepEqual(await evaluate(`window.api.getResolvedConflicts()`), [
+      { conflictId: 'conflict-claude', action: 'ignore' },
+      { conflictId: 'conflict-cursor', action: 'ignore' }
+    ])
+
+    await evaluate(`${dialog}.querySelector('[data-tour="preview-close"]').click()`)
+    await waitFor(`!${dialog}`)
+    await waitFor(`document.querySelector('[data-conflict-cta-badge]') === null`)
+    assert.equal(await evaluate(`Boolean(${conflictBannerBtn})`), false)
+
+    // 4) Skill conflict pill on the Skills view also opens Preview & Sync filtered to conflicts.
+    const singleConflict = [conflicts[0]]
+    const singlePlan = {
+      planId: 'skill-conflict-plan',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      items: [items[0], items[1]],
+      conflicts: singleConflict,
+      summary: { toCreate: 1, toUpdate: 0, unchanged: 0, conflicts: 1 }
+    }
+    await evaluate(`window.api.setScanConflicts(${JSON.stringify(singleConflict)})`)
+    await evaluate(`window.api.setSyncPlan(${JSON.stringify(singlePlan)})`)
+    await evaluate(`document.querySelector('button[aria-label="Refresh from disk"]').click()`)
+    await waitFor(`document.querySelector('[data-conflict-cta-badge="1"]') !== null`)
+    await evaluate(`document.querySelector('[data-tour="nav-skills"]').click()`)
+    await waitFor(`document.querySelector('main h1')?.textContent === 'Skills'`)
+    const skillConflictBtn = `[...document.querySelectorAll('main button')].find(b => b.textContent.includes('Conflict (Claude Code)') || b.textContent.trim() === 'Claude Code')`
+    await waitFor(`Boolean(${skillConflictBtn})`)
+    await evaluate(`${skillConflictBtn}.click()`)
+    await waitFor(`Boolean(${dialog})`)
+    await waitFor(`${conflictPill}?.getAttribute('aria-pressed') === 'true'`)
+    assert.deepEqual(await visibleActions(), ['conflict'])
+    await evaluate(`${dialog}.querySelector('[data-tour="preview-close"]').click()`)
+    await waitFor(`!${dialog}`)
+
+    // Reset scan conflicts cleanly for any subsequent assertions.
+    await evaluate(`window.api.setScanConflicts([])`)
+    await evaluate(`document.querySelector('button[aria-label="Refresh from disk"]').click()`)
+    await waitFor(`document.querySelector('[data-conflict-cta-badge]') === null`)
+    assert.deepEqual(consoleErrors, [], `Expected zero console errors: ${consoleErrors.join('; ')}`)
+  } finally {
+    win.webContents.removeListener('console-message', onConsole)
+  }
+}
+
 async function testLayout() {
   hideDockIfHeadless(app)
   const win = new BrowserWindow({
@@ -774,6 +911,7 @@ async function testLayout() {
   await testConfigRowIconStatus(win, evaluate, waitFor)
   await testSyncPreviewGrouping(win, evaluate, waitFor)
   await testPortableIndicatorAndSyncPreview(win, evaluate, waitFor)
+  await testConflictsRoutedToSyncPreview(win, evaluate, waitFor)
 }
 
 app.whenReady().then(testLayout).then(() => app.exit(0), error => {
