@@ -39,6 +39,7 @@ import {
   TabularRow,
   Tooltip,
   configRowIconClass,
+  useConfirmDelete,
   type TabularColumn
 } from './ui'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
@@ -108,6 +109,31 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
   onSetDiscoveredIgnoredBatch,
   onOpenPath
 }) => {
+  const confirmDelete = useConfirmDelete()
+  const requestDeleteAgent = (item: AgentFileSummary, trigger: HTMLButtonElement): void => {
+    confirmDelete(
+      {
+        title: 'Delete agent?',
+        description: (
+          <>
+            Permanently delete agent <strong>{item.name}</strong>
+            {item.name !== item.filename && (
+              <>
+                {' '}
+                (<span className="font-mono text-xs text-slate-200">{item.filename}</span>)
+              </>
+            )}{' '}
+            from your central agents folder.
+          </>
+        ),
+        confirmLabel: 'Delete',
+        errorMessage: 'Failed to delete agent',
+        onConfirm: () => onDelete(item.id)
+      },
+      trigger
+    )
+  }
+
   const sorted = agents
     .slice()
     .sort(
@@ -366,7 +392,8 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                     size="xs"
                     variant="danger"
                     tooltip="Delete agent"
-                    onClick={() => void onDelete(item.id)}
+                    aria-label={`Delete ${item.name}`}
+                    onClick={(e) => requestDeleteAgent(item, e.currentTarget)}
                   >
                     <TrashIcon size={13} />
                   </IconButton>
@@ -431,7 +458,8 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                     size="xs"
                     variant="danger"
                     tooltip="Delete agent"
-                    onClick={() => void onDelete(item.id)}
+                    aria-label={`Delete ${item.name}`}
+                    onClick={(e) => requestDeleteAgent(item, e.currentTarget)}
                   >
                     <TrashIcon size={14} />
                   </IconButton>
@@ -539,7 +567,8 @@ export const AgentsView: React.FC<AgentsViewProps> = ({
                     size="sm"
                     variant="danger"
                     tooltip="Delete agent"
-                    onClick={() => void onDelete(item.id)}
+                    aria-label={`Delete ${item.name}`}
+                    onClick={(e) => requestDeleteAgent(item, e.currentTarget)}
                   >
                     <TrashIcon size={14} />
                   </IconButton>

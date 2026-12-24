@@ -2,7 +2,7 @@ import { LocationLink } from './components/ui/LocationLink'
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { AlertTriangle, Info } from 'lucide-react'
-import { FadeSlide, HoverActionButton, IconButton, Tooltip } from './components/ui'
+import { ConfirmDeleteProvider, FadeSlide, HoverActionButton, IconButton, Tooltip } from './components/ui'
 import {
   AlertTriangleIcon,
   ArchiveRestoreIcon,
@@ -1738,14 +1738,10 @@ export default function App(): React.JSX.Element | null {
             appearanceStyle={appearanceStyle}
             onTogglePluginEnabled={handleTogglePluginEnabled}
             onDeletePlugin={async (pluginId) => {
-              try {
-                await window.api.deletePlugin(pluginId)
-                await refresh()
-                scheduleAutoSync()
-                notify('success', `Removed plugin "${pluginId}"`)
-              } catch (err: unknown) {
-                notify('error', err instanceof Error ? err.message : 'Failed to remove plugin')
-              }
+              await window.api.deletePlugin(pluginId)
+              await refresh()
+              scheduleAutoSync()
+              notify('success', `Removed plugin "${pluginId}"`)
             }}
             onClonePluginRepo={async (url) => {
               try {
@@ -1795,14 +1791,10 @@ export default function App(): React.JSX.Element | null {
               }
             }}
             onRemovePluginRepo={async (slug) => {
-              try {
-                await window.api.removePluginRepo(slug)
-                await refresh()
-                scheduleAutoSync()
-                notify('success', `Removed cloned plugin repo "${slug}"`)
-              } catch (err: unknown) {
-                notify('error', err instanceof Error ? err.message : 'Failed to remove plugin repo')
-              }
+              await window.api.removePluginRepo(slug)
+              await refresh()
+              scheduleAutoSync()
+              notify('success', `Removed cloned plugin repo "${slug}"`)
             }}
             onOpenPath={(p) => window.api.openPathInExplorer(p)}
             onSetIgnored={handleSetDiscoveredIgnored}
@@ -1966,7 +1958,9 @@ export default function App(): React.JSX.Element | null {
       notify('success', message, backupPath)
       void refresh()
     }}>
-      {workspace}
+      <ConfirmDeleteProvider>
+        {workspace}
+      </ConfirmDeleteProvider>
     </DiscoveredDeletion>
   )
 }

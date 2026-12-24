@@ -14,6 +14,7 @@ import {
   XIcon
 } from './icons/AnimatedIcons'
 import { Collapsible, FadeSlide, IconButton } from './ui/MotionPrimitives'
+import { useConfirmDelete } from './ui/ConfirmDeleteModal'
 import { CopyUrlButton } from './ui/ClipboardButtons'
 import { Tooltip } from './ui/Tooltip'
 import {
@@ -754,8 +755,28 @@ function AssetRows<T>({
     return out
   }
 
+  const confirmDelete = useConfirmDelete()
+
   const handleDeleteGroup = async (groupId: string): Promise<void> => {
     await onChangeConfig(deleteGroup(config, groupId))
+  }
+
+  const requestDeleteGroup = (group: AssetGroup, trigger: HTMLButtonElement): void => {
+    confirmDelete(
+      {
+        title: 'Delete group?',
+        description: (
+          <>
+            Delete group <strong>{group.name}</strong>. Its items will move to{' '}
+            {group.parentId ? 'the parent group' : 'the root list'}.
+          </>
+        ),
+        confirmLabel: 'Delete',
+        errorMessage: 'Failed to delete group',
+        onConfirm: () => handleDeleteGroup(group.id)
+      },
+      trigger
+    )
   }
 
   const startDrag = (payload: DragPayload, e: React.DragEvent): void => {
@@ -1161,8 +1182,9 @@ function AssetRows<T>({
                 <PencilIcon size={14} />
               </IconButton>
               <IconButton
-                onClick={() => void handleDeleteGroup(group.id)}
+                onClick={(e) => requestDeleteGroup(group, e.currentTarget)}
                 tooltip={deleteTooltip}
+                aria-label={`Delete group ${group.name}`}
                 variant="danger"
                 size="xs"
               >
@@ -1408,8 +1430,9 @@ function AssetRows<T>({
                 <PencilIcon size={13} />
               </IconButton>
               <IconButton
-                onClick={() => void handleDeleteGroup(group.id)}
+                onClick={(e) => requestDeleteGroup(group, e.currentTarget)}
                 tooltip={deleteTooltip}
+                aria-label={`Delete group ${group.name}`}
                 variant="danger"
                 size="xs"
               >

@@ -56,6 +56,7 @@ import {
   TabularRow,
   Tooltip,
   tabularSubTabClass,
+  useConfirmDelete,
   type TabularColumn
 } from './ui'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
@@ -158,6 +159,60 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
   onToggleRepoSkill,
   onRemoveRepo
 }) => {
+  const confirmDelete = useConfirmDelete()
+  const requestDeleteSkill = (
+    skill: CentralSkillSummary,
+    trigger: HTMLButtonElement
+  ): void => {
+    const isRepo = skill.origin === 'repo'
+    confirmDelete(
+      {
+        title: isRepo ? 'Unlink skill?' : 'Delete skill?',
+        description: isRepo ? (
+          <>
+            Remove <strong>{skill.displayName}</strong> from your central skills. It will remain
+            in{' '}
+            {skill.repoSlug ? (
+              <>
+                the <strong>{skill.repoSlug}</strong> repository
+              </>
+            ) : (
+              'its cloned repository'
+            )}
+            .
+          </>
+        ) : (
+          <>
+            Permanently delete skill <strong>{skill.displayName}</strong> from your central skills
+            folder.
+          </>
+        ),
+        confirmLabel: isRepo ? 'Unlink' : 'Delete',
+        errorMessage: 'Failed to delete skill',
+        onConfirm: () => onDeleteSkill(skill.id)
+      },
+      trigger
+    )
+  }
+
+  const requestRemoveRepo = (repo: ClonedSourceRepo, trigger: HTMLButtonElement): void => {
+    confirmDelete(
+      {
+        title: 'Remove cloned repository?',
+        description: (
+          <>
+            Remove cloned skill repository <strong>{repo.slug}</strong> and unlink its skills from
+            your central folder.
+          </>
+        ),
+        confirmLabel: 'Remove',
+        errorMessage: 'Failed to remove cloned repository',
+        onConfirm: () => onRemoveRepo(repo.slug)
+      },
+      trigger
+    )
+  }
+
   const allCentralSkills = [
     ...skills.map((s) => ({ ...s, enabled: true })),
     ...disabledSkills.map((s) => ({ ...s, enabled: false }))
@@ -1100,7 +1155,12 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                               ? 'Unlink from central skills'
                               : 'Delete skill'
                           }
-                          onClick={() => void onDeleteSkill(skill.id)}
+                          aria-label={
+                            skill.origin === 'repo'
+                              ? `Unlink ${skill.displayName}`
+                              : `Delete ${skill.displayName}`
+                          }
+                          onClick={(e) => requestDeleteSkill(skill, e.currentTarget)}
                         >
                           <TrashIcon size={13} />
                         </IconButton>
@@ -1238,7 +1298,12 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                                 ? 'Unlink from central skills'
                                 : 'Delete skill'
                             }
-                            onClick={() => void onDeleteSkill(skill.id)}
+                            aria-label={
+                              skill.origin === 'repo'
+                                ? `Unlink ${skill.displayName}`
+                                : `Delete ${skill.displayName}`
+                            }
+                            onClick={(e) => requestDeleteSkill(skill, e.currentTarget)}
                           >
                             <TrashIcon size={14} />
                           </IconButton>
@@ -1427,7 +1492,12 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                               ? 'Unlink from central skills'
                               : 'Delete skill'
                           }
-                          onClick={() => void onDeleteSkill(skill.id)}
+                          aria-label={
+                            skill.origin === 'repo'
+                              ? `Unlink ${skill.displayName}`
+                              : `Delete ${skill.displayName}`
+                          }
+                          onClick={(e) => requestDeleteSkill(skill, e.currentTarget)}
                         >
                           <TrashIcon size={14} />
                         </IconButton>
@@ -1574,7 +1644,8 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                             size="sm"
                             variant="danger"
                             tooltip="Remove cloned repo"
-                            onClick={() => void onRemoveRepo(repo.slug)}
+                            aria-label={`Remove cloned repo ${repo.slug}`}
+                            onClick={(e) => requestRemoveRepo(repo, e.currentTarget)}
                           >
                             <TrashIcon size={15} />
                           </IconButton>

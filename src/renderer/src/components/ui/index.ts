@@ -1,4 +1,12 @@
 export {
+  ConfirmDeleteModal,
+  ConfirmDeleteProvider,
+  useConfirmDelete,
+  type ConfirmDeleteFn,
+  type ConfirmDeleteModalProps,
+  type ConfirmDeleteRequest
+} from './ConfirmDeleteModal'
+export {
   CopyUrlButton,
   PasteUrlButton,
   RepoUrlLink,

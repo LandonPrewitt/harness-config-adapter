@@ -34,6 +34,7 @@ import {
   TabularRow,
   Tooltip,
   configRowIconClass,
+  useConfirmDelete,
   type SelectOption,
   type TabularColumn
 } from './ui'
@@ -109,6 +110,25 @@ export const McpsView: React.FC<McpsViewProps> = ({
   onSetDiscoveredIgnored,
   onSetDiscoveredIgnoredBatch
 }) => {
+  const confirmDelete = useConfirmDelete()
+  const requestDeleteMcp = (server: CanonicalMcpEntry, trigger: HTMLButtonElement): void => {
+    confirmDelete(
+      {
+        title: 'Delete MCP server?',
+        description: (
+          <>
+            Permanently delete MCP server <strong>{server.id}</strong> from your central
+            configuration.
+          </>
+        ),
+        confirmLabel: 'Delete',
+        errorMessage: 'Failed to delete MCP server',
+        onConfirm: () => onDeleteMcp(server.id)
+      },
+      trigger
+    )
+  }
+
   const sortedMcps = mcps
     .slice()
     .sort((a, b) => compareNames(a.id, b.id))
@@ -407,7 +427,8 @@ export const McpsView: React.FC<McpsViewProps> = ({
                     size="xs"
                     variant="danger"
                     tooltip="Delete MCP server"
-                    onClick={() => void onDeleteMcp(server.id)}
+                    aria-label={`Delete ${server.id}`}
+                    onClick={(e) => requestDeleteMcp(server, e.currentTarget)}
                   >
                     <TrashIcon size={13} />
                   </IconButton>
@@ -461,7 +482,8 @@ export const McpsView: React.FC<McpsViewProps> = ({
                     size="xs"
                     variant="danger"
                     tooltip="Delete MCP server"
-                    onClick={() => void onDeleteMcp(server.id)}
+                    aria-label={`Delete ${server.id}`}
+                    onClick={(e) => requestDeleteMcp(server, e.currentTarget)}
                   >
                     <TrashIcon size={14} />
                   </IconButton>
@@ -572,7 +594,8 @@ export const McpsView: React.FC<McpsViewProps> = ({
                   size="sm"
                   variant="danger"
                   tooltip="Delete MCP server"
-                  onClick={() => void onDeleteMcp(server.id)}
+                  aria-label={`Delete ${server.id}`}
+                  onClick={(e) => requestDeleteMcp(server, e.currentTarget)}
                 >
                   <TrashIcon size={14} />
                 </IconButton>

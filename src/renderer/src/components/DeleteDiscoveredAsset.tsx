@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useRef, useState } from 'react'
 import type { DiscoveredHarnessAsset } from '@shared/ipc'
 import { TrashIcon } from './icons/AnimatedIcons'
-import { AnimatedModal, IconButton, type IconButtonSize } from './ui/MotionPrimitives'
+import { ConfirmDeleteModal } from './ui/ConfirmDeleteModal'
+import { IconButton, type IconButtonSize } from './ui/MotionPrimitives'
 
 const OpenDelete = createContext<((asset: DiscoveredHarnessAsset, trigger: HTMLButtonElement) => void) | null>(null)
 
@@ -32,9 +33,12 @@ export function DiscoveredDeletion({ children, onDeleted }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const trigger = useRef<HTMLButtonElement>(null)
-  const cancel = useRef<HTMLButtonElement>(null)
-  const confirm = useRef<HTMLButtonElement>(null)
-  const panel = useRef<HTMLDivElement>(null)
+  const lastAsset = useRef<DiscoveredHarnessAsset | null>(null)
+
+  if (asset) {
+    lastAsset.current = asset
+  }
+  const shown = asset ?? lastAsset.current
 
   const dismiss = (): void => {
     if (busy) return
@@ -46,7 +50,6 @@ export function DiscoveredDeletion({ children, onDeleted }: {
     if (!asset?.deletionToken || busy) return
     setBusy(true)
     setError('')
-    panel.current?.focus()
     try {
       const result = await window.api.deleteDiscoveredAsset(asset.id, asset.deletionToken)
       onDeleted(asset.id, result)
@@ -65,47 +68,23 @@ export function DiscoveredDeletion({ children, onDeleted }: {
       setAsset(item)
     }}>
       {children}
-      <AnimatedModal
+      <ConfirmDeleteModal
         open={asset !== null}
-        onClose={dismiss}
+        title={`Delete from ${shown?.harnessName ?? ''}?`}
         ariaLabel="Delete discovered item"
-        maxWidthClass="max-w-md"
-        panelClassName="rounded-2xl border border-slate-700 bg-[#111623] p-5 shadow-2xl"
-      >
-        <div ref={panel} tabIndex={-1} aria-busy={busy} className="space-y-4 outline-none" onKeyDown={event => {
-          if (event.key !== 'Tab') return
-          event.preventDefault()
-          if (!busy) {
-            const next = event.target === (event.shiftKey ? confirm.current : cancel.current)
-              ? (event.shiftKey ? cancel.current : confirm.current)
-              : (event.shiftKey ? confirm.current : cancel.current)
-            next?.focus()
-          }
-        }}>
-          <div className="space-y-2">
-            <h2 className="text-base font-semibold text-slate-100">Delete from {asset?.harnessName}?</h2>
-            <p className="text-sm text-slate-300">
-              {asset?.kind === 'mcp' ? (
-                <>Remove <strong>{asset.displayName}</strong> from {asset.harnessName}’s MCP configuration. The other entries will stay in place, and the original config will be backed up beside it.</>
-              ) : (
-                <>Move <strong>{asset?.displayName}</strong> out of {asset?.harnessName} into a recovery folder beside its original location.</>
-              )}
-            </p>
-          </div>
-          {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
-          <div className="flex items-center justify-end gap-2">
-            {busy && <span role="status" className="size-4 animate-spin rounded-full border border-rose-300 border-t-transparent" aria-label="Deleting" />}
-            <button type="button" ref={cancel} autoFocus disabled={busy} onClick={dismiss}
-              className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-200 transition-colors hover:bg-slate-800 disabled:opacity-50">
-              Cancel
-            </button>
-            <button type="button" ref={confirm} disabled={busy} onClick={() => void remove()}
-              className="rounded-lg border border-rose-500/45 bg-rose-700/35 px-3 py-1.5 text-sm font-medium text-rose-100 transition-colors hover:bg-rose-700/60 disabled:opacity-50">
-              Delete
-            </button>
-          </div>
-        </div>
-      </AnimatedModal>
+        description={
+          shown?.kind === 'mcp' ? (
+            <>Remove <strong>{shown.displayName}</strong> from {shown.harnessName}’s MCP configuration. The other entries will stay in place, and the original config will be backed up beside it.</>
+          ) : (
+            <>Move <strong>{shown?.displayName}</strong> out of {shown?.harnessName} into a recovery folder beside its original location.</>
+          )
+        }
+        confirmLabel="Delete"
+        busy={busy}
+        error={error}
+        onCancel={dismiss}
+        onConfirm={remove}
+      />
     </OpenDelete.Provider>
   )
 }

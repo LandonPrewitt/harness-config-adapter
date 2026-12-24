@@ -40,6 +40,7 @@ import {
   Tooltip,
   configRowIconClass,
   tabularSubTabClass,
+  useConfirmDelete,
   type TabularColumn
 } from './ui'
 import type {
@@ -260,6 +261,60 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
   onSetIgnored,
   onSetIgnoredBatch
 }) => {
+  const confirmDelete = useConfirmDelete()
+  const requestDeletePlugin = (
+    plugin: CentralPluginSummary,
+    trigger: HTMLButtonElement
+  ): void => {
+    const isRepo = plugin.origin === 'repo'
+    confirmDelete(
+      {
+        title: isRepo ? 'Unlink plugin?' : 'Delete plugin?',
+        description: isRepo ? (
+          <>
+            Remove <strong>{plugin.displayName}</strong> from your central plugins. It will remain
+            in{' '}
+            {plugin.repoSlug ? (
+              <>
+                the <strong>{plugin.repoSlug}</strong> repository
+              </>
+            ) : (
+              'its cloned repository'
+            )}
+            .
+          </>
+        ) : (
+          <>
+            Permanently delete plugin <strong>{plugin.displayName}</strong> from your central
+            plugins folder.
+          </>
+        ),
+        confirmLabel: isRepo ? 'Unlink' : 'Delete',
+        errorMessage: 'Failed to remove plugin',
+        onConfirm: () => onDeletePlugin(plugin.id)
+      },
+      trigger
+    )
+  }
+
+  const requestRemovePluginRepo = (repo: ClonedPluginRepo, trigger: HTMLButtonElement): void => {
+    confirmDelete(
+      {
+        title: 'Remove cloned repository?',
+        description: (
+          <>
+            Remove cloned plugin repository <strong>{repo.slug}</strong> and unlink its plugins
+            from your central folder.
+          </>
+        ),
+        confirmLabel: 'Remove',
+        errorMessage: 'Failed to remove plugin repo',
+        onConfirm: () => onRemovePluginRepo(repo.slug)
+      },
+      trigger
+    )
+  }
+
   const [subTab, setSubTab] = useState<'central' | 'repos' | 'discovered'>(
     openDiscovered ? 'discovered' : 'central'
   )
@@ -894,7 +949,12 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                                 ? 'Unlink from central'
                                 : 'Delete plugin'
                             }
-                            onClick={() => void onDeletePlugin(plugin.id)}
+                            aria-label={
+                              plugin.origin === 'repo'
+                                ? `Unlink ${plugin.displayName}`
+                                : `Delete ${plugin.displayName}`
+                            }
+                            onClick={(e) => requestDeletePlugin(plugin, e.currentTarget)}
                           >
                             <TrashIcon size={13} />
                           </IconButton>
@@ -992,7 +1052,12 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                                   ? 'Unlink from central'
                                   : 'Delete plugin'
                               }
-                              onClick={() => void onDeletePlugin(plugin.id)}
+                              aria-label={
+                                plugin.origin === 'repo'
+                                  ? `Unlink ${plugin.displayName}`
+                                  : `Delete ${plugin.displayName}`
+                              }
+                              onClick={(e) => requestDeletePlugin(plugin, e.currentTarget)}
                             >
                               <TrashIcon size={14} />
                             </IconButton>
@@ -1224,7 +1289,12 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                                 ? 'Unlink from central'
                                 : 'Delete plugin'
                             }
-                            onClick={() => void onDeletePlugin(plugin.id)}
+                            aria-label={
+                              plugin.origin === 'repo'
+                                ? `Unlink ${plugin.displayName}`
+                                : `Delete ${plugin.displayName}`
+                            }
+                            onClick={(e) => requestDeletePlugin(plugin, e.currentTarget)}
                           >
                             <TrashIcon size={14} />
                           </IconButton>
@@ -1366,7 +1436,8 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                             size="sm"
                             variant="danger"
                             tooltip="Remove cloned repo"
-                            onClick={() => void onRemovePluginRepo(repo.slug)}
+                            aria-label={`Remove cloned repo ${repo.slug}`}
+                            onClick={(e) => requestRemovePluginRepo(repo, e.currentTarget)}
                           >
                             <TrashIcon size={15} />
                           </IconButton>

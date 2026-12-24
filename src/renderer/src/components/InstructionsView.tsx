@@ -38,6 +38,7 @@ import {
   TabularRow,
   Tooltip,
   configRowIconClass,
+  useConfirmDelete,
   type TabularColumn
 } from './ui'
 import { ViewDensityToggle, type ViewDensity } from './ViewDensityToggle'
@@ -103,6 +104,34 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
   onSetDiscoveredIgnoredBatch,
   onOpenPath
 }) => {
+  const confirmDelete = useConfirmDelete()
+  const requestDeleteInstruction = (
+    item: InstructionFileSummary,
+    trigger: HTMLButtonElement
+  ): void => {
+    confirmDelete(
+      {
+        title: 'Delete instruction?',
+        description: (
+          <>
+            Permanently delete instruction <strong>{item.title}</strong>
+            {item.title !== item.filename && (
+              <>
+                {' '}
+                (<span className="font-mono text-xs text-slate-200">{item.filename}</span>)
+              </>
+            )}{' '}
+            from your central instructions folder.
+          </>
+        ),
+        confirmLabel: 'Delete',
+        errorMessage: 'Failed to delete instruction',
+        onConfirm: () => onDelete(item.id)
+      },
+      trigger
+    )
+  }
+
   const sortedInstructions = instructions
     .slice()
     .sort(
@@ -345,7 +374,8 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                     size="xs"
                     variant="danger"
                     tooltip="Delete instruction"
-                    onClick={() => void onDelete(item.id)}
+                    aria-label={`Delete ${item.title}`}
+                    onClick={(e) => requestDeleteInstruction(item, e.currentTarget)}
                   >
                     <TrashIcon size={13} />
                   </IconButton>
@@ -396,7 +426,8 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                     size="xs"
                     variant="danger"
                     tooltip="Delete instruction"
-                    onClick={() => void onDelete(item.id)}
+                    aria-label={`Delete ${item.title}`}
+                    onClick={(e) => requestDeleteInstruction(item, e.currentTarget)}
                   >
                     <TrashIcon size={14} />
                   </IconButton>
@@ -459,7 +490,8 @@ export const InstructionsView: React.FC<InstructionsViewProps> = ({
                   size="sm"
                   variant="danger"
                   tooltip="Delete instruction file"
-                  onClick={() => void onDelete(item.id)}
+                  aria-label={`Delete ${item.title}`}
+                  onClick={(e) => requestDeleteInstruction(item, e.currentTarget)}
                 >
                   <TrashIcon size={15} />
                 </IconButton>

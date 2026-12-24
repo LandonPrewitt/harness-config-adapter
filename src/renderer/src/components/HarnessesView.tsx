@@ -18,6 +18,7 @@ import {
   InlineSyncIndicator,
   Select,
   Tooltip,
+  useConfirmDelete,
   type SelectOption
 } from './ui'
 import type { CustomHarnessDefinition, HarnessCategory, HarnessStatus, McpFormatKind } from '@shared/ipc'
@@ -66,6 +67,28 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
   onOpenPath,
   onPickDirectory
 }) => {
+  const confirmDelete = useConfirmDelete()
+  const requestRemoveCustomHarness = (
+    harness: HarnessStatus,
+    trigger: HTMLButtonElement
+  ): void => {
+    confirmDelete(
+      {
+        title: 'Remove custom harness?',
+        description: (
+          <>
+            Remove custom harness <strong>{harness.name}</strong> from your configuration. Existing
+            files in its folders will stay untouched.
+          </>
+        ),
+        confirmLabel: 'Remove',
+        errorMessage: 'Failed to remove custom harness',
+        onConfirm: () => onRemoveCustom(harness.id)
+      },
+      trigger
+    )
+  }
+
   const [filter, setFilter] = useState<'all' | 'detected' | HarnessCategory>('all')
   const [statusFilter, setStatusFilter] = useState<EnabledStatusFilter>('all')
   const [query, setQuery] = useState('')
@@ -298,7 +321,8 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
                         size="xs"
                         variant="danger"
                         tooltip="Remove custom harness"
-                        onClick={() => void onRemoveCustom(h.id)}
+                        aria-label={`Remove custom harness ${h.name}`}
+                        onClick={(e) => requestRemoveCustomHarness(h, e.currentTarget)}
                       >
                         <TrashIcon size={14} />
                       </IconButton>
@@ -437,7 +461,8 @@ export const HarnessesView: React.FC<HarnessesViewProps> = ({
                           size="xs"
                           variant="danger"
                           tooltip="Remove custom harness"
-                          onClick={() => void onRemoveCustom(h.id)}
+                          aria-label={`Remove custom harness ${h.name}`}
+                          onClick={(e) => requestRemoveCustomHarness(h, e.currentTarget)}
                         >
                           <TrashIcon size={14} />
                         </IconButton>
