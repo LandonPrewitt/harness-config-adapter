@@ -307,6 +307,220 @@ async function testConfigRowIconStatus(win, evaluate, waitFor) {
   }
 }
 
+async function testSyncPreviewGrouping(win, evaluate, waitFor) {
+  const consoleErrors = []
+  const onConsole = (_event, level, message) => {
+    if (level >= 3) consoleErrors.push(message)
+  }
+  win.webContents.on('console-message', onConsole)
+  try {
+    const items = [
+      {
+        id: 'create-claude',
+        harnessId: 'claude-code',
+        harnessName: 'Claude Code',
+        kind: 'skill',
+        assetId: 'design-skill',
+        action: 'create',
+        reason: 'Link skill.',
+        targetPath: '/fixture/.claude/skills/design-skill'
+      },
+      {
+        id: 'create-codex',
+        harnessId: 'codex-cli',
+        harnessName: 'OpenAI Codex CLI',
+        kind: 'skill',
+        assetId: 'design-skill',
+        action: 'create',
+        reason: 'Link skill.',
+        targetPath: '/fixture/.codex/skills/design-skill'
+      },
+      {
+        id: 'create-cursor',
+        harnessId: 'cursor',
+        harnessName: 'Cursor',
+        kind: 'skill',
+        assetId: 'design-skill',
+        action: 'create',
+        reason: 'Link skill.',
+        targetPath: '/fixture/.cursor/skills/design-skill'
+      },
+      {
+        id: 'update-gemini',
+        harnessId: 'gemini-cli',
+        harnessName: 'Gemini CLI',
+        kind: 'skill',
+        assetId: 'design-skill',
+        action: 'update',
+        reason: 'Refresh link.',
+        targetPath: '/fixture/.gemini/skills/design-skill'
+      },
+      {
+        id: 'inst-claude',
+        harnessId: 'claude-code',
+        harnessName: 'Claude Code',
+        kind: 'instruction',
+        assetId: 'CLAUDE.md',
+        action: 'update',
+        reason: 'Update block.',
+        targetPath: '/fixture/.claude/CLAUDE.md'
+      },
+      {
+        id: 'inst-codex',
+        harnessId: 'codex-cli',
+        harnessName: 'OpenAI Codex CLI',
+        kind: 'instruction',
+        assetId: 'AGENTS.md',
+        action: 'update',
+        reason: 'Update block.',
+        targetPath: '/fixture/.codex/AGENTS.md'
+      },
+      {
+        id: 'conflict-claude',
+        harnessId: 'claude-code',
+        harnessName: 'Claude Code',
+        kind: 'skill',
+        assetId: 'local-dup',
+        action: 'conflict',
+        reason: 'Local duplicate.',
+        targetPath: '/fixture/.claude/skills/local-dup'
+      },
+      {
+        id: 'conflict-cursor',
+        harnessId: 'cursor',
+        harnessName: 'Cursor',
+        kind: 'skill',
+        assetId: 'local-dup',
+        action: 'conflict',
+        reason: 'Local duplicate.',
+        targetPath: '/fixture/.cursor/skills/local-dup'
+      },
+      {
+        id: 'skip-claude',
+        harnessId: 'claude-code',
+        harnessName: 'Claude Code',
+        kind: 'mcp',
+        assetId: 'broken-mcp',
+        action: 'skip',
+        reason: 'Invalid MCP URL',
+        targetPath: '/fixture/.claude.json'
+      },
+      {
+        id: 'skip-cursor',
+        harnessId: 'cursor',
+        harnessName: 'Cursor',
+        kind: 'mcp',
+        assetId: 'broken-mcp',
+        action: 'skip',
+        reason: 'Invalid MCP URL',
+        targetPath: '/fixture/.cursor/mcp.json'
+      },
+      {
+        id: 'unchanged-claude',
+        harnessId: 'claude-code',
+        harnessName: 'Claude Code',
+        kind: 'skill',
+        assetId: 'synced-skill',
+        action: 'unchanged',
+        reason: 'Up to date.',
+        targetPath: '/fixture/.claude/skills/synced-skill'
+      },
+      {
+        id: 'unchanged-cursor',
+        harnessId: 'cursor',
+        harnessName: 'Cursor',
+        kind: 'skill',
+        assetId: 'synced-skill',
+        action: 'unchanged',
+        reason: 'Up to date.',
+        targetPath: '/fixture/.cursor/skills/synced-skill'
+      }
+    ]
+    const plan = {
+      planId: 'mock-grouped-plan',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      items,
+      conflicts: items.filter(i => i.action === 'conflict').map(({ id, harnessId, harnessName, kind, assetId, targetPath, reason }) => ({
+        id, harnessId, harnessName, kind, assetId, targetPath, reason
+      })),
+      summary: { toCreate: 3, toUpdate: 3, unchanged: 2, conflicts: 2 }
+    }
+
+    await evaluate(`window.api.setSyncPlan(${JSON.stringify(plan)})`)
+    await evaluate(`document.querySelector('[data-tour="preview-sync"]').click()`)
+    const dialog = `document.querySelector('[aria-label="Sync Preview"]')`
+    await waitFor(`Boolean(${dialog})`)
+
+    const readVisibleGroups = () => evaluate(`(() => {
+      const root = ${dialog}
+      return [...root.querySelectorAll('[data-sync-group]')]
+        .filter(el => !el.closest('[aria-hidden="true"]'))
+        .map(el => ({
+          kind: el.getAttribute('data-sync-kind'),
+          action: el.getAttribute('data-sync-action'),
+          harnesses: [...el.querySelectorAll('[data-harness-id]')].map(h => h.getAttribute('data-harness-id')),
+          text: el.textContent
+        }))
+    })()`)
+
+    const groups = await readVisibleGroups()
+    assert.deepEqual(
+      groups.map(({ kind, action, harnesses }) => ({ kind, action, harnesses })),
+      [
+        { kind: 'skill', action: 'create', harnesses: ['claude-code', 'codex-cli', 'cursor'] },
+        { kind: 'skill', action: 'update', harnesses: ['gemini-cli'] },
+        { kind: 'skill', action: 'conflict', harnesses: ['claude-code', 'cursor'] },
+        { kind: 'instruction', action: 'update', harnesses: ['claude-code', 'codex-cli'] },
+        { kind: 'mcp', action: 'skip', harnesses: ['claude-code', 'cursor'] }
+      ]
+    )
+    assert.match(groups[0].text, /Link to harnesses/)
+    assert.match(groups[1].text, /Refresh link/)
+    assert.match(groups[3].text, /Global instructions/)
+    assert.match(groups[4].text, /Invalid MCP URL/)
+    assert.match(await evaluate(`${dialog}.textContent`), /Apply 6 Changes/)
+
+    // Expand target paths on the grouped create row and verify per-harness LocationLinks appear.
+    await evaluate(`${dialog}.querySelector('[data-sync-action="create"] button[aria-expanded]').click()`)
+    await waitFor(`${dialog}.querySelector('[data-sync-action="create"] button[aria-expanded]')?.getAttribute('aria-expanded') === 'true'`)
+    const expandedPaths = await evaluate(`[...${dialog}.querySelectorAll('[data-sync-action="create"] button[aria-label^="Show in file manager"]')].map(b => b.textContent)`)
+    assert.deepEqual(expandedPaths, [
+      '/fixture/.claude/skills/design-skill',
+      '/fixture/.codex/skills/design-skill',
+      '/fixture/.cursor/skills/design-skill'
+    ])
+
+    // Filter pill scopes to the grouped create row.
+    await evaluate(`[...${dialog}.querySelectorAll('[data-tour="preview-summary"] button')].find(b => b.textContent.includes('3 to add')).click()`)
+    await waitFor(`[...${dialog}.querySelectorAll('[data-sync-group]')].filter(el => !el.closest('[aria-hidden="true"]')).length === 1`)
+    await evaluate(`${dialog}.querySelector('button[aria-label="Clear filter"]').click()`)
+    await waitFor(`[...${dialog}.querySelectorAll('[data-sync-group]')].filter(el => !el.closest('[aria-hidden="true"]')).length === 5`)
+
+    // Expand "Up to date (2)" and verify unchanged items are also grouped into 1 row.
+    await evaluate(`[...${dialog}.querySelectorAll('button')].find(b => b.textContent.trim() === 'Up to date (2)').click()`)
+    await waitFor(`[...${dialog}.querySelectorAll('[data-sync-action="unchanged"]')].some(el => !el.closest('[aria-hidden="true"]'))`)
+    const unchangedGroups = await evaluate(`[...${dialog}.querySelectorAll('[data-sync-action="unchanged"]')]
+      .filter(el => !el.closest('[aria-hidden="true"]'))
+      .map(el => [...el.querySelectorAll('[data-harness-id]')].map(h => h.getAttribute('data-harness-id')))`)
+    assert.deepEqual(unchangedGroups, [['claude-code', 'cursor']])
+
+    // Resolve one harness inside the grouped conflict row independently.
+    await evaluate(`${dialog}.querySelector('button[aria-label="Keep local & skip (Claude Code)"]').click()`)
+    await waitFor(`${dialog}.textContent.includes('1 conflict') && !${dialog}.textContent.includes('2 conflicts')`)
+    assert.deepEqual(await evaluate(`window.api.getResolvedConflicts()`), [
+      { conflictId: 'conflict-claude', action: 'ignore' }
+    ])
+    const remainingConflictHarnesses = await evaluate(`[...${dialog}.querySelectorAll('[data-sync-action="conflict"] [data-harness-id]')].map(h => h.getAttribute('data-harness-id'))`)
+    assert.deepEqual(remainingConflictHarnesses, ['cursor'])
+
+    await evaluate(`${dialog}.querySelector('[data-tour="preview-close"]').click()`)
+    await waitFor(`!${dialog}`)
+    assert.deepEqual(consoleErrors, [], `Expected zero console errors: ${consoleErrors.join('; ')}`)
+  } finally {
+    win.webContents.removeListener('console-message', onConsole)
+  }
+}
+
 async function testLayout() {
   const win = new BrowserWindow({
     show: false,
@@ -440,6 +654,7 @@ async function testLayout() {
   await testHarnessGroups(evaluate, waitFor)
   await testTabularOriginFilesNoOverlap(evaluate, waitFor)
   await testConfigRowIconStatus(win, evaluate, waitFor)
+  await testSyncPreviewGrouping(win, evaluate, waitFor)
 }
 
 app.whenReady().then(testLayout).then(() => app.exit(0), error => {

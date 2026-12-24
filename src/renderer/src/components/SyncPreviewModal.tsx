@@ -1,7 +1,9 @@
 import { LocationLink } from './ui/LocationLink'
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'motion/react'
-import type { ConflictResolutionAction, SyncPlanItem, SyncPlanPreview } from '@shared/ipc'
+import { AlertTriangle, CheckCircle2 } from 'lucide-react'
+import type { ConflictResolutionAction, SyncPlanPreview } from '@shared/ipc'
+import { HarnessLogo } from './HarnessLogo'
 import { AnimatedModal, Collapsible, FadeSlide, IconButton, Tooltip } from './ui'
 import {
   AlertTriangleIcon,
@@ -16,6 +18,11 @@ import {
   RefreshCwIcon,
   XIcon
 } from './icons/AnimatedIcons'
+import {
+  getSyncGroupActionLabel,
+  groupSyncPlanItems,
+  type SyncPreviewGroup
+} from '../utils/syncPreviewGroups'
 
 interface SyncPreviewModalProps {
   plan: SyncPlanPreview | null
@@ -27,74 +34,20 @@ interface SyncPreviewModalProps {
 
 type PreviewFilter = 'all' | 'create' | 'update' | 'unchanged' | 'conflict' | 'skip'
 
-function getActionBadgeLabel(item: SyncPlanItem): string {
-  switch (item.action) {
+function getActionBadgeClass(action: SyncPreviewGroup['action']): string {
+  switch (action) {
     case 'create':
-      if (item.kind === 'skill' || item.kind === 'agent') return 'Link to harness'
-      if (item.kind === 'plugin') return 'Sync plugin'
-      if (item.kind === 'mcp') return 'Add server'
-      return 'Append block'
+      return 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/25'
     case 'update':
-      if (item.kind === 'skill' || item.kind === 'agent') return 'Refresh link'
-      if (item.kind === 'plugin') return 'Update plugin'
-      if (item.kind === 'mcp') return 'Update server'
-      return 'Update block'
+      return 'bg-sky-500/15 text-sky-300 border border-sky-500/25'
     case 'remove':
-      if (item.kind === 'skill' || item.kind === 'agent') return 'Unlink'
-      if (item.kind === 'plugin') return 'Remove plugin'
-      if (item.kind === 'mcp') return 'Remove server'
-      return 'Remove block'
+      return 'bg-rose-500/15 text-rose-300 border border-rose-500/25'
     case 'conflict':
-      return 'Conflict (skipped)'
+      return 'bg-amber-500/15 text-amber-300 border border-amber-500/25'
     case 'skip':
-      return 'Skipped'
+      return 'bg-slate-800 text-slate-300 border border-slate-700'
     case 'unchanged':
-      return 'Up to date'
-  }
-}
-
-function getActionDescription(item: SyncPlanItem): string {
-  switch (item.action) {
-    case 'create':
-      if (item.kind === 'skill' || item.kind === 'agent') {
-        return `Link into ${item.harnessName} from central library.`
-      }
-      if (item.kind === 'plugin') {
-        return `Adapt and copy plugin into ${item.harnessName}.`
-      }
-      if (item.kind === 'mcp') {
-        return `Add server entry to ${item.harnessName}.`
-      }
-      return `Append managed instructions block.`
-    case 'update':
-      if (item.kind === 'skill' || item.kind === 'agent') {
-        return `Refresh managed link in ${item.harnessName}.`
-      }
-      if (item.kind === 'plugin') {
-        return `Refresh adapted plugin copy in ${item.harnessName}.`
-      }
-      if (item.kind === 'mcp') {
-        return `Update managed server entry in ${item.harnessName}.`
-      }
-      return `Refresh managed instructions block.`
-    case 'remove':
-      if (item.kind === 'skill' || item.kind === 'agent') {
-        return `Disabled centrally — unlink from ${item.harnessName}.`
-      }
-      if (item.kind === 'plugin') {
-        return `Disabled centrally — remove plugin copy from ${item.harnessName}.`
-      }
-      if (item.kind === 'mcp') {
-        return `Disabled centrally — remove server entry from ${item.harnessName}.`
-      }
-      return `Remove managed instructions block.`
-    case 'conflict':
-      if (item.kind === 'instruction') {
-        return `Edited locally in ${item.harnessName} — skipped.`
-      }
-      return `Local ${item.kind} "${item.assetId}" exists in ${item.harnessName} — skipped.`
-    default:
-      return item.reason
+      return 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'
   }
 }
 
@@ -107,6 +60,7 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
 }) => {
   const [filter, setFilter] = useState<PreviewFilter>('all')
   const [showUnchanged, setShowUnchanged] = useState(false)
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set())
   const [resolvingKey, setResolvingKey] = useState<string | null>(null)
   const [confirmHovered, setConfirmHovered] = useState(false)
 
@@ -115,6 +69,21 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
     lastPlanRef.current = plan
   }
   const activePlan = plan ?? lastPlanRef.current
+
+  const prevOpenRef = useRef(false)
+  useEffect(() => {
+    const isOpen = plan !== null
+    if (isOpen && !prevOpenRef.current) {
+      setFilter('all')
+      setShowUnchanged(false)
+      setExpandedGroups(new Set())
+    }
+    prevOpenRef.current = isOpen
+  }, [plan])
+
+  const handleClose = (): void => {
+    onClose()
+  }
 
   const handleResolve = async (
     conflictId: string,
@@ -132,109 +101,256 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
     setFilter((prev) => (prev === next ? 'all' : next))
   }
 
+  const toggleGroupExpanded = (groupKey: string): void => {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev)
+      if (next.has(groupKey)) next.delete(groupKey)
+      else next.add(groupKey)
+      return next
+    })
+  }
+
   const actionable = activePlan ? activePlan.summary.toCreate + activePlan.summary.toUpdate : 0
   const skippedCount = activePlan ? activePlan.items.filter((i) => i.action === 'skip').length : 0
-  const nonUnchangedItems = activePlan ? activePlan.items.filter((i) => i.action !== 'unchanged') : []
-  const unchangedItems = activePlan ? activePlan.items.filter((i) => i.action === 'unchanged') : []
 
-  const filteredItems = !activePlan
-    ? []
-    : filter === 'all'
-      ? nonUnchangedItems
-      : filter === 'update'
-        ? activePlan.items.filter((i) => i.action === 'update' || i.action === 'remove')
-        : activePlan.items.filter((i) => i.action === filter)
+  const { nonUnchangedGroups, unchangedGroups, unchangedCount, filteredGroups } = useMemo(() => {
+    if (!activePlan) {
+      return {
+        nonUnchangedGroups: [] as SyncPreviewGroup[],
+        unchangedGroups: [] as SyncPreviewGroup[],
+        unchangedCount: 0,
+        filteredGroups: [] as SyncPreviewGroup[]
+      }
+    }
+    const nonUnchanged = activePlan.items.filter((i) => i.action !== 'unchanged')
+    const unchanged = activePlan.items.filter((i) => i.action === 'unchanged')
+    const filtered =
+      filter === 'all'
+        ? nonUnchanged
+        : filter === 'update'
+          ? activePlan.items.filter((i) => i.action === 'update' || i.action === 'remove')
+          : activePlan.items.filter((i) => i.action === filter)
 
-  const renderItem = (item: SyncPlanItem): React.JSX.Element => {
-    const isBusy = resolvingKey !== null && resolvingKey.startsWith(`${item.id}:`)
+    return {
+      nonUnchangedGroups: groupSyncPlanItems(nonUnchanged),
+      unchangedGroups: groupSyncPlanItems(unchanged),
+      unchangedCount: unchanged.length,
+      filteredGroups: groupSyncPlanItems(filtered)
+    }
+  }, [activePlan, filter])
+
+  const renderGroup = (group: SyncPreviewGroup): React.JSX.Element => {
+    const badgeLabel = getSyncGroupActionLabel(group.kind, group.action, group.harnesses.length)
+
+    if (group.action === 'conflict') {
+      return (
+        <div
+          key={group.key}
+          data-sync-group={group.key}
+          data-sync-kind={group.kind}
+          data-sync-action={group.action}
+          className="rounded-xl border border-amber-500/35 bg-amber-950/15 px-4 py-3 space-y-2.5"
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0 flex-1 flex items-center gap-2 flex-wrap">
+              <AlertTriangle size={14} className="text-amber-400 shrink-0" aria-hidden="true" />
+              <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">
+                {group.kind}
+              </span>
+              <span className="text-sm font-medium text-slate-100 truncate">
+                {group.displayName}
+              </span>
+            </div>
+
+            <span
+              className={`text-xs font-medium px-2.5 py-1 rounded-full shrink-0 ${getActionBadgeClass(
+                group.action
+              )}`}
+            >
+              {badgeLabel}
+            </span>
+          </div>
+
+          <div className="pt-2 border-t border-amber-500/15 space-y-2">
+            {group.items.map((item) => {
+              const isBusy = resolvingKey !== null && resolvingKey.startsWith(`${item.id}:`)
+              return (
+                <div
+                  key={item.id}
+                  className="flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-amber-100">
+                      <span
+                        data-harness-id={item.harnessId}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/25 bg-amber-950/40 px-2 py-0.5 text-[11px] font-medium text-amber-200"
+                      >
+                        <HarnessLogo harnessId={item.harnessId} size={13} />
+                        <span>{item.harnessName}</span>
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-400">
+                      <LocationLink path={item.targetPath} />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <IconButton
+                      tooltip={`Backup local file & replace with central (${item.harnessName})`}
+                      variant="primary"
+                      size="sm"
+                      disabled={isBusy}
+                      onClick={() => void handleResolve(item.id, 'backup-and-replace')}
+                    >
+                      {resolvingKey === `${item.id}:backup-and-replace` ? (
+                        <RefreshCwIcon size={14} animate />
+                      ) : (
+                        <ArchiveRestoreIcon size={14} />
+                      )}
+                    </IconButton>
+                    {item.kind !== 'instruction' && item.kind !== 'plugin' && (
+                      <IconButton
+                        tooltip={`Adopt local version into central store (${item.harnessName})`}
+                        variant="subtle"
+                        size="sm"
+                        disabled={isBusy}
+                        onClick={() => void handleResolve(item.id, 'adopt')}
+                      >
+                        {resolvingKey === `${item.id}:adopt` ? (
+                          <RefreshCwIcon size={14} animate />
+                        ) : (
+                          <DownloadIcon size={14} />
+                        )}
+                      </IconButton>
+                    )}
+                    <IconButton
+                      tooltip={`Keep local & skip (${item.harnessName})`}
+                      variant="ghost"
+                      size="sm"
+                      disabled={isBusy}
+                      onClick={() => void handleResolve(item.id, 'ignore')}
+                    >
+                      {resolvingKey === `${item.id}:ignore` ? (
+                        <RefreshCwIcon size={14} animate />
+                      ) : (
+                        <EyeOffIcon size={14} />
+                      )}
+                    </IconButton>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )
+    }
+
+    const isExpanded = expandedGroups.has(group.key)
+
     return (
       <div
-        key={item.id}
-        className={`rounded-xl border px-4 py-3 space-y-2.5 ${
-          item.action === 'conflict'
-            ? 'border-amber-500/35 bg-amber-950/15'
-            : 'border-slate-800/80 bg-[#0b0e14]'
-        }`}
+        key={group.key}
+        data-sync-group={group.key}
+        data-sync-kind={group.kind}
+        data-sync-action={group.action}
+        className="rounded-xl border border-slate-800/80 bg-[#0b0e14] px-4 py-3"
       >
-        <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
-                {item.kind}
-              </span>
-              <span className="text-sm font-medium text-slate-100">{item.assetId}</span>
-              <span className="text-xs text-slate-500">→ {item.harnessName}</span>
+        <div
+          onClick={() => toggleGroupExpanded(group.key)}
+          className="flex items-start justify-between gap-4 cursor-pointer"
+        >
+          <div className="flex items-start gap-2 min-w-0 flex-1">
+            <IconButton
+              tooltip={isExpanded ? 'Hide target paths' : 'Show target paths'}
+              aria-label={`${isExpanded ? 'Hide' : 'Show'} target paths for ${group.displayName}`}
+              aria-expanded={isExpanded}
+              size="xs"
+              variant="ghost"
+              className="mt-0.5 shrink-0"
+              onClick={(event) => {
+                event.stopPropagation()
+                toggleGroupExpanded(group.key)
+              }}
+            >
+              {isExpanded ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
+            </IconButton>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">
+                  {group.kind}
+                </span>
+                <span className="text-sm font-medium text-slate-100 truncate">
+                  {group.displayName}
+                </span>
+              </div>
+
+              <div
+                className="flex flex-wrap items-center gap-1.5 mt-2"
+                aria-label="Target harnesses"
+              >
+                {group.harnesses.map((target) => {
+                  const tooltipContent = (
+                    <div className="space-y-0.5">
+                      <div className="font-semibold text-white">{target.harnessName}</div>
+                      {target.items.map((item) => (
+                        <div
+                          key={item.id}
+                          className="font-mono text-[10px] text-slate-300 break-all"
+                        >
+                          {item.targetPath}
+                        </div>
+                      ))}
+                    </div>
+                  )
+                  return (
+                    <Tooltip key={target.harnessId} content={tooltipContent} side="top">
+                      <span
+                        data-harness-id={target.harnessId}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-slate-800 bg-slate-900/90 px-2 py-0.5 text-[11px] font-medium text-slate-300"
+                      >
+                        <HarnessLogo harnessId={target.harnessId} size={13} />
+                        <span>{target.harnessName}</span>
+                      </span>
+                    </Tooltip>
+                  )
+                })}
+              </div>
+
+              {group.action === 'skip' && group.sharedReason && (
+                <div className="text-xs text-slate-400 mt-1.5">{group.sharedReason}</div>
+              )}
             </div>
-            <div className="text-[11px] font-mono text-slate-500 mt-1">
-              <LocationLink path={item.targetPath} />
-            </div>
-            <div className="text-xs text-slate-400 mt-0.5">{getActionDescription(item)}</div>
           </div>
 
           <span
-            className={`text-xs font-medium px-2.5 py-1 rounded-full shrink-0 ${
-              item.action === 'create'
-                ? 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/25'
-                : item.action === 'update'
-                  ? 'bg-sky-500/15 text-sky-300 border border-sky-500/25'
-                  : item.action === 'remove'
-                    ? 'bg-rose-500/15 text-rose-300 border border-rose-500/25'
-                    : item.action === 'conflict'
-                      ? 'bg-amber-500/15 text-amber-300 border border-amber-500/25'
-                      : item.action === 'skip'
-                        ? 'bg-slate-800 text-slate-300 border border-slate-700'
-                        : 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'
-            }`}
+            className={`text-xs font-medium px-2.5 py-1 rounded-full shrink-0 ${getActionBadgeClass(
+              group.action
+            )}`}
           >
-            {getActionBadgeLabel(item)}
+            {badgeLabel}
           </span>
         </div>
 
-        {item.action === 'conflict' && (
-          <div className="pt-2 border-t border-amber-500/15 flex flex-wrap items-center gap-1.5">
-            <IconButton
-              tooltip="Backup local file & replace with central"
-              variant="primary"
-              size="sm"
-              disabled={isBusy}
-              onClick={() => void handleResolve(item.id, 'backup-and-replace')}
-            >
-              {resolvingKey === `${item.id}:backup-and-replace` ? (
-                <RefreshCwIcon size={14} animate />
-              ) : (
-                <ArchiveRestoreIcon size={14} />
-              )}
-            </IconButton>
-            {item.kind !== 'instruction' && item.kind !== 'plugin' && (
-              <IconButton
-                tooltip="Adopt local version into central store"
-                variant="subtle"
-                size="sm"
-                disabled={isBusy}
-                onClick={() => void handleResolve(item.id, 'adopt')}
+        <Collapsible open={isExpanded}>
+          <div className="mt-2.5 pt-2.5 border-t border-slate-800/70 space-y-1.5 pl-7">
+            {group.items.map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center gap-2 text-[11px] text-slate-400 min-w-0"
               >
-                {resolvingKey === `${item.id}:adopt` ? (
-                  <RefreshCwIcon size={14} animate />
-                ) : (
-                  <DownloadIcon size={14} />
-                )}
-              </IconButton>
-            )}
-            <IconButton
-              tooltip="Keep local & skip"
-              variant="ghost"
-              size="sm"
-              disabled={isBusy}
-              onClick={() => void handleResolve(item.id, 'ignore')}
-            >
-              {resolvingKey === `${item.id}:ignore` ? (
-                <RefreshCwIcon size={14} animate />
-              ) : (
-                <EyeOffIcon size={14} />
-              )}
-            </IconButton>
+                <span className="inline-flex items-center gap-1.5 shrink-0 text-slate-300 font-medium">
+                  <HarnessLogo harnessId={item.harnessId} size={13} />
+                  <span>{item.harnessName}</span>
+                </span>
+                <span className="text-slate-600 shrink-0">·</span>
+                <span className="font-mono text-slate-500 min-w-0 flex-1">
+                  <LocationLink path={item.targetPath} />
+                </span>
+              </div>
+            ))}
           </div>
-        )}
+        </Collapsible>
       </div>
     )
   }
@@ -242,7 +358,7 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
   return (
     <AnimatedModal
       open={plan !== null}
-      onClose={onClose}
+      onClose={handleClose}
       maxWidthClass="max-w-2xl"
       ariaLabel="Sync Preview"
     >
@@ -250,7 +366,7 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
         <div className="rounded-2xl border border-slate-800 bg-[#111622] shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
           <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-[#0e121c]">
             <h2 className="text-base font-semibold text-white">Sync Preview</h2>
-            <IconButton tooltip="Close" data-tour="preview-close" onClick={onClose}>
+            <IconButton tooltip="Close" data-tour="preview-close" onClick={handleClose}>
               <XIcon size={16} />
             </IconButton>
           </div>
@@ -338,59 +454,62 @@ export const SyncPreviewModal: React.FC<SyncPreviewModalProps> = ({
           {/* Items list */}
           <div className="p-6 overflow-y-auto space-y-3 flex-1">
             <FadeSlide key={filter} direction="up" distance={4} duration={0.11}>
-                {filter !== 'all' && activePlan.items.length > 0 ? (
-                  filteredItems.length === 0 ? (
-                    <div className="text-center py-10 text-xs text-slate-400">
-                      No matching items.
+              {filter !== 'all' && activePlan.items.length > 0 ? (
+                filteredGroups.length === 0 ? (
+                  <div className="text-center py-10 text-xs text-slate-400">
+                    No matching items.
+                  </div>
+                ) : (
+                  <div className="space-y-2">{filteredGroups.map(renderGroup)}</div>
+                )
+              ) : (
+                <div className="space-y-3">
+                  {nonUnchangedGroups.length === 0 ? (
+                    <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-5 text-center space-y-1.5">
+                      <CheckCircle2
+                        size={24}
+                        className="text-emerald-400 mx-auto"
+                        aria-hidden="true"
+                      />
+                      <div className="text-sm font-medium text-emerald-100">
+                        Everything is up to date
+                      </div>
+                      {unchangedCount > 0 && (
+                        <p className="text-xs text-emerald-200/75">
+                          {unchangedCount} item{unchangedCount === 1 ? '' : 's'} in sync
+                        </p>
+                      )}
                     </div>
                   ) : (
-                    <div className="space-y-2">{filteredItems.map(renderItem)}</div>
-                  )
-                ) : (
-                  <div className="space-y-3">
-                    {nonUnchangedItems.length === 0 ? (
-                      <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-5 text-center space-y-1.5">
-                        <CheckCircleIcon size={24} className="text-emerald-400 mx-auto" />
-                        <div className="text-sm font-medium text-emerald-100">
-                          Everything is up to date
-                        </div>
-                        {unchangedItems.length > 0 && (
-                          <p className="text-xs text-emerald-200/75">
-                            {unchangedItems.length} item{unchangedItems.length === 1 ? '' : 's'} in
-                            sync
-                          </p>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="space-y-2">{nonUnchangedItems.map(renderItem)}</div>
-                    )}
+                    <div className="space-y-2">{nonUnchangedGroups.map(renderGroup)}</div>
+                  )}
 
-                    {unchangedItems.length > 0 && (
-                      <div className="pt-2 border-t border-slate-800/70">
-                        <button
-                          type="button"
-                          onClick={() => setShowUnchanged((prev) => !prev)}
-                          className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
-                        >
-                          {showUnchanged ? (
-                            <ChevronDownIcon size={14} />
-                          ) : (
-                            <ChevronRightIcon size={14} />
-                          )}
-                          <span>Up to date ({unchangedItems.length})</span>
-                        </button>
-                        <Collapsible open={showUnchanged}>
-                          <div className="mt-2.5 space-y-2">{unchangedItems.map(renderItem)}</div>
-                        </Collapsible>
-                      </div>
-                    )}
-                  </div>
-                )}
+                  {unchangedGroups.length > 0 && (
+                    <div className="pt-2 border-t border-slate-800/70">
+                      <button
+                        type="button"
+                        onClick={() => setShowUnchanged((prev) => !prev)}
+                        className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+                      >
+                        {showUnchanged ? (
+                          <ChevronDownIcon size={14} />
+                        ) : (
+                          <ChevronRightIcon size={14} />
+                        )}
+                        <span>Up to date ({unchangedCount})</span>
+                      </button>
+                      <Collapsible open={showUnchanged}>
+                        <div className="mt-2.5 space-y-2">{unchangedGroups.map(renderGroup)}</div>
+                      </Collapsible>
+                    </div>
+                  )}
+                </div>
+              )}
             </FadeSlide>
           </div>
 
           <div className="px-6 py-4 border-t border-slate-800 bg-[#0e121c] flex items-center justify-end gap-2.5">
-            <IconButton tooltip="Cancel" variant="ghost" size="md" onClick={onClose}>
+            <IconButton tooltip="Cancel" variant="ghost" size="md" onClick={handleClose}>
               <XIcon size={15} />
             </IconButton>
             <IconHoverContext.Provider value={confirmHovered && !applying && actionable > 0}>

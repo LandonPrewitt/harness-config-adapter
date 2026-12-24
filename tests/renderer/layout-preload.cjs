@@ -9,6 +9,8 @@ let incoming = false
 let discoveredAssets = []
 const syncRequests = []
 const openedUrls = []
+let mockSyncPlan = null
+const resolvedConflicts = []
 const harnesses = [
   ['zulu', 'Zulu Active', 'ide', true, true],
   ['bravo', 'Bravo Disabled', 'cli', true, false],
@@ -130,6 +132,31 @@ contextBridge.exposeInMainWorld('api', {
   }),
   getPortableSyncRequests: () => syncRequests,
   showIncomingPortableChanges: () => { incoming = true },
+  setSyncPlan: plan => {
+    mockSyncPlan = plan
+    resolvedConflicts.length = 0
+  },
+  getResolvedConflicts: () => resolvedConflicts,
+  planSync: async () => mockSyncPlan,
+  resolveConflict: async (conflictId, action) => {
+    resolvedConflicts.push({ conflictId, action })
+    if (mockSyncPlan) {
+      const items = mockSyncPlan.items.filter(item => item.id !== conflictId)
+      const conflicts = mockSyncPlan.conflicts.filter(conflict => conflict.id !== conflictId)
+      mockSyncPlan = {
+        ...mockSyncPlan,
+        items,
+        conflicts,
+        summary: {
+          toCreate: items.filter(i => i.action === 'create').length,
+          toUpdate: items.filter(i => i.action === 'update' || i.action === 'remove').length,
+          unchanged: items.filter(i => i.action === 'unchanged').length,
+          conflicts: conflicts.length
+        }
+      }
+    }
+    return { ok: true, message: 'Kept the local version.' }
+  },
   portableSync: async request => {
     syncRequests.push(request)
     if (request.action === 'push') uploaded = true

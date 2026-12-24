@@ -41,7 +41,7 @@ Prerequisites: [Node.js 20+](https://nodejs.org/) and [Git](https://git-scm.com/
 2. **Confirm your central folder** — keep the recommended `~/.agents` default (or choose any custom directory, like a dotfiles folder).
 3. **Pick your harnesses** — the app auto-detects installed harnesses on your machine; toggle on the ones you want to sync (you can add or toggle harnesses anytime).
 4. **Add skills or MCPs** — create a local skill, shallow-clone an open-source skill repository and toggle individual skills on, or add an MCP server.
-5. **Click `Preview & Sync`** — review the exact links/changes and apply with one click.
+5. **Click `Preview & Sync`** — review grouped changes by configuration and target harness, expand any row for exact target paths, and apply with one click.
 
 ### Guided Tour
 
