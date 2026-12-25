@@ -14,6 +14,9 @@ const appliedPlanIds = []
 const openedUrls = []
 let mockSyncPlan = null
 let nextPlanAfterPull = null
+let planSyncCallCount = 0
+let deferPlanSync = false
+let pendingPlanSyncResolver = null
 const resolvedConflicts = []
 let skillRepos = []
 let finishRepoSkillToggle
@@ -180,8 +183,28 @@ contextBridge.exposeInMainWorld('api', {
     mockSyncPlan = plan
     resolvedConflicts.length = 0
   },
+  getPlanSyncCallCount: () => planSyncCallCount,
+  resetPlanSyncCallCount: () => { planSyncCallCount = 0 },
+  deferNextPlanSync: () => { deferPlanSync = true },
+  hasPendingPlanSync: () => Boolean(pendingPlanSyncResolver),
+  resolveDeferredPlanSync: plan => {
+    if (!pendingPlanSyncResolver) throw new Error('No pending planSync call to resolve')
+    const resolve = pendingPlanSyncResolver
+    pendingPlanSyncResolver = null
+    if (plan !== undefined) mockSyncPlan = plan
+    resolve(mockSyncPlan)
+  },
   getResolvedConflicts: () => resolvedConflicts,
-  planSync: async () => mockSyncPlan,
+  planSync: async () => {
+    planSyncCallCount += 1
+    if (deferPlanSync) {
+      deferPlanSync = false
+      return new Promise(resolve => {
+        pendingPlanSyncResolver = resolve
+      })
+    }
+    return mockSyncPlan
+  },
   applySync: async planId => {
     appliedPlanIds.push(planId)
     return {
@@ -231,7 +254,8 @@ contextBridge.exposeInMainWorld('api', {
           conflicts: []
         }
       }
-      if (request.action === 'pull' && portableMode === 'pull') {
+      if ((request.action === 'pull' && portableMode === 'pull') || (request.action === 'restore' && portableMode === 'restore')) {
+        const appliedAction = request.action
         portableMode = 'current'
         if (nextPlanAfterPull) {
           mockSyncPlan = nextPlanAfterPull
@@ -239,7 +263,7 @@ contextBridge.exposeInMainWorld('api', {
         }
         return {
           status: 'current',
-          token: 'mode-pulled',
+          token: `mode-${appliedAction}ed`,
           lastSync: Date.now(),
           checkedAt: Date.now(),
           applied: true,

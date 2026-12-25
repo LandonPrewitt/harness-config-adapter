@@ -21,12 +21,18 @@ export function keepsPreviewNotice(applied?: Pick<SyncApplyResult, 'errors'>): b
   return !!applied?.errors.length
 }
 
+export interface UsePortableSyncOptions {
+  onBeforeMutation?: () => void
+  onAppliedChanges?: () => void
+}
+
 export function usePortableSync(
   root: string | undefined,
   visible: boolean,
   revision: number,
   refresh: () => Promise<void>,
-  paused: boolean
+  paused: boolean,
+  options?: UsePortableSyncOptions
 ) {
   const [state, setState] = useState<PortableSyncState>()
   const [busy, setBusy] = useState<Request['action'] | null>(null)
@@ -37,6 +43,10 @@ export function usePortableSync(
   const running = useRef(false)
   const currentRoot = useRef(root)
   const generation = useRef(0)
+  const onBeforeMutationRef = useRef(options?.onBeforeMutation)
+  const onAppliedChangesRef = useRef(options?.onAppliedChanges)
+  onBeforeMutationRef.current = options?.onBeforeMutation
+  onAppliedChangesRef.current = options?.onAppliedChanges
 
   useEffect(() => {
     if (!feedback?.ok || feedback.action !== 'enableState') return
@@ -54,6 +64,9 @@ export function usePortableSync(
       const directory = currentRoot.current
       setBusy(request.action)
       setFeedback(undefined)
+      if (request.action !== 'check') {
+        onBeforeMutationRef.current?.()
+      }
       let localAction = false
       try {
         let result: PortableSyncState
@@ -72,16 +85,19 @@ export function usePortableSync(
                   ? window.api.syncConfigManifest()
                   : window.api.restoreConfigSources())
           // Import can succeed even if some sources still need restoration.
-          if (
+          const appliedOnMachine =
             directory === currentRoot.current &&
             request.action !== 'save' &&
             request.action !== 'enableState' &&
             (outcome.ok || 'restore' in outcome)
-          ) {
+          if (appliedOnMachine) {
             setPreview(true)
           }
           await refresh()
           if (start !== generation.current) return
+          if (appliedOnMachine) {
+            onAppliedChangesRef.current?.()
+          }
           setFeedback({ ...outcome, action: request.action })
           if ((outcome.ok || 'restore' in outcome) && (request.action === 'switch' || request.action === 'clone')) {
             setLastChecked(undefined)
@@ -93,8 +109,16 @@ export function usePortableSync(
         } else {
           if (request.action === 'check') setNextCheck(undefined)
           result = await window.api.portableSync(request)
-          if (result.applied && directory === currentRoot.current) setPreview(true)
+          const appliedOnMachine = Boolean(result.applied && directory === currentRoot.current)
+          if (appliedOnMachine) setPreview(true)
           if (request.action !== 'check' && result.status !== 'conflict' && !result.approvalExpired) await refresh()
+          if (start !== generation.current) return
+          if (result.checkedAt !== undefined) setLastChecked(result.checkedAt)
+          setState(result)
+          if (appliedOnMachine) {
+            onAppliedChangesRef.current?.()
+          }
+          return result
         }
         if (start !== generation.current) return
         if (result.checkedAt !== undefined) setLastChecked(result.checkedAt)

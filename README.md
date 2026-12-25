@@ -77,7 +77,7 @@ The app checks for updates on startup, when you open **Portable Config**, and wh
 On the **Portable Config** page, the main button changes with the result:
 
 - **Upload changes** saves the folder layout and source list, commits portable files, and pushes the current branch, including existing local commits when enable states are synced.
-- **Get updates** applies incoming changes and restores missing sources. Use **Preview harness changes** to review what will change in local harnesses.
+- **Get updates** applies incoming changes and restores missing sources, then proactively runs a background harness sync check. While it runs, **Preview & Sync** shows a running state; once finished, a pending-changes badge appears if local harnesses need updates, and clicking **Preview & Sync** (or **Preview harness changes**) opens directly to those cached results without running the check again.
 - **Review changes** shows edits from both machines. Choose **Combine changes** to merge compatible edits and upload the result. For conflicts, keep one version or edit supported text files manually.
 - **Check for updates** checks again when the configuration is already synced.
 

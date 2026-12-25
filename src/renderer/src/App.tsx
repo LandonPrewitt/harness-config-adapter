@@ -71,6 +71,7 @@ import {
   getPortableSyncIndicator,
   type PortableSyncIndicator
 } from './utils/portableSyncStatus'
+import { getSyncCtaIndicator } from './utils/proactiveSyncPreview'
 import type { ViewDensity } from './components/ViewDensityToggle'
 import {
   formatOutOfSyncSummary,
@@ -218,38 +219,79 @@ const SyncCtaButton: React.FC<{
   label: string
   className: string
   loading?: boolean
+  proactivePlanning?: boolean
+  cachedPlan?: SyncPlanPreview | null
   portableIndicator?: PortableSyncIndicator
   conflictCount?: number
   onClick: () => void
-}> = ({ label, className, loading = false, portableIndicator, conflictCount = 0, onClick }) => {
-  const showDot = Boolean(portableIndicator?.outOfSync)
-  const hasConflicts = conflictCount > 0
-  const tooltipParts = [
-    hasConflicts
-      ? `${conflictCount} conflict${conflictCount === 1 ? '' : 's'} need${conflictCount === 1 ? 's' : ''} review`
-      : null,
-    showDot && portableIndicator ? portableIndicator.tooltip : null
-  ].filter((part): part is string => Boolean(part))
+}> = ({
+  label,
+  className,
+  loading = false,
+  proactivePlanning = false,
+  cachedPlan = null,
+  portableIndicator,
+  conflictCount = 0,
+  onClick
+}) => {
+  const indicator = getSyncCtaIndicator({
+    baseLabel: label,
+    manualPlanning: loading,
+    proactivePlanning,
+    cachedPlan,
+    scanConflictCount: conflictCount,
+    portableIndicator
+  })
+  const hasPendingChanges = indicator.pendingChangesCount > 0
+  const hasConflicts = indicator.conflictCount > 0
   const button = (
     <HoverActionButton
       data-tour="preview-sync"
-      disabled={loading}
+      data-proactive-sync-state={indicator.state}
+      disabled={indicator.disabled}
+      aria-busy={indicator.busy || undefined}
       onClick={onClick}
-      className={`${className}${loading ? ' opacity-75 cursor-wait' : ''}`}
+      className={`${className}${
+        indicator.busy
+          ? ' opacity-75 cursor-wait'
+          : hasPendingChanges
+            ? ' ring-1 ring-cyan-300/60 shadow-cyan-400/20'
+            : ''
+      }`}
     >
-      <RefreshCwIcon size={14} animate={loading} />
-      <span>{label}</span>
+      <RefreshCwIcon size={14} animate={indicator.busy} />
+      <span className="truncate">{indicator.label}</span>
+      <AnimatePresence initial={false}>
+        {hasPendingChanges && (
+          <motion.span
+            key="pending-sync-badge"
+            initial={{ opacity: 0, scale: 0.75 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.75 }}
+            transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            data-pending-sync-badge={indicator.pendingChangesCount}
+            aria-label={`${indicator.pendingChangesCount} sync change${indicator.pendingChangesCount === 1 ? '' : 's'} ready`}
+            className="inline-flex items-center gap-1 rounded-full bg-white/20 border border-white/35 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white tabular-nums shrink-0"
+          >
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 rounded-full bg-cyan-200 shadow-[0_0_6px_rgba(165,243,252,0.95)] shrink-0"
+            />
+            {indicator.pendingChangesCount}
+          </motion.span>
+        )}
+      </AnimatePresence>
       {hasConflicts && (
         <span
-          data-conflict-cta-badge={conflictCount}
-          aria-label={`${conflictCount} conflict${conflictCount === 1 ? '' : 's'} to resolve`}
+          data-conflict-cta-badge={indicator.conflictCount}
+          aria-label={`${indicator.conflictCount} conflict${indicator.conflictCount === 1 ? '' : 's'} to resolve`}
           className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 border border-amber-300/40 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-100 tabular-nums shrink-0"
         >
           <AlertTriangle size={10} className="text-amber-300 shrink-0" aria-hidden="true" />
-          {conflictCount}
+          {indicator.conflictCount}
         </span>
       )}
-      {showDot && portableIndicator && (
+      {indicator.showPortableDot && portableIndicator && (
         <span
           aria-hidden="true"
           data-portable-cta-indicator={portableIndicator.status}
@@ -263,9 +305,9 @@ const SyncCtaButton: React.FC<{
     </HoverActionButton>
   )
 
-  if (tooltipParts.length === 0) return button
+  if (!indicator.tooltip) return button
   return (
-    <Tooltip content={tooltipParts.join(' · ')} side="right" className="w-full">
+    <Tooltip content={indicator.tooltip} side="right" className="w-full">
       {button}
     </Tooltip>
   )
@@ -303,8 +345,10 @@ export default function App(): React.JSX.Element | null {
   const [loading, setLoading] = useState(true)
   const [startupSettingsLoaded, setStartupSettingsLoaded] = useState(false)
   const [syncPlan, setSyncPlan] = useState<SyncPlanPreview | null>(null)
+  const [cachedSyncPlan, setCachedSyncPlan] = useState<SyncPlanPreview | null>(null)
   const [syncPreviewInitialFilter, setSyncPreviewInitialFilter] = useState<PreviewFilter>('all')
   const [planningSync, setPlanningSync] = useState(false)
+  const [proactivePlanningSync, setProactivePlanningSync] = useState(false)
   const [applyingSync, setApplyingSync] = useState(false)
   const [syncWarnings, setSyncWarnings] = useState<string[]>([])
   const [liveSyncState, setLiveSyncState] = useState<LiveSyncState>('idle')
@@ -358,6 +402,8 @@ export default function App(): React.JSX.Element | null {
   const syncPromiseRef = useRef<Promise<void> | null>(null)
   const syncDebounceRef = useRef<number | null>(null)
   const manualPreviewOpenRef = useRef(false)
+  const cachedSyncPlanRef = useRef<SyncPlanPreview | null>(null)
+  const proactivePlanGenRef = useRef(0)
   const toggleSeqRef = useRef(0)
   const pendingOptimisticRef = useRef<Map<string, OptimisticToggleOp & { seq: number }>>(new Map())
   const syncingToggleMetaRef = useRef<Map<string, { seq: number; targetSyncGen: number | null }>>(
@@ -428,11 +474,54 @@ export default function App(): React.JSX.Element | null {
       })
   }, [notify])
 
+  const invalidateCachedSyncPlan = useCallback(() => {
+    proactivePlanGenRef.current += 1
+    cachedSyncPlanRef.current = null
+    setCachedSyncPlan(null)
+    setProactivePlanningSync(false)
+  }, [])
+
+  const runProactiveSyncPreview = useCallback(() => {
+    if (manualPreviewOpenRef.current) return
+    const gen = ++proactivePlanGenRef.current
+    cachedSyncPlanRef.current = null
+    setCachedSyncPlan(null)
+    setProactivePlanningSync(true)
+    void (async () => {
+      try {
+        if (syncDebounceRef.current !== null) {
+          window.clearTimeout(syncDebounceRef.current)
+          syncDebounceRef.current = null
+          clearSyncingTogglesUpToGen(null)
+        }
+        if (syncPromiseRef.current) {
+          await syncPromiseRef.current
+        }
+        if (gen !== proactivePlanGenRef.current || manualPreviewOpenRef.current) return
+        const plan = await window.api.planSync()
+        if (gen !== proactivePlanGenRef.current || manualPreviewOpenRef.current) return
+        cachedSyncPlanRef.current = plan
+        setCachedSyncPlan(plan)
+      } catch {
+        if (gen !== proactivePlanGenRef.current) return
+        cachedSyncPlanRef.current = null
+        setCachedSyncPlan(null)
+      } finally {
+        if (gen === proactivePlanGenRef.current) {
+          setProactivePlanningSync(false)
+        }
+      }
+    })()
+  }, [clearSyncingTogglesUpToGen])
+
   const [configRevision, setConfigRevision] = useState(0)
   const latestRefreshRef = useRef(0)
   const refresh = useCallback(
     async (options?: { refreshVersions?: boolean }, fromPortable = false) => {
       const refreshId = ++latestRefreshRef.current
+      if (!fromPortable) {
+        invalidateCachedSyncPlan()
+      }
       try {
         const repoStatus = window.api.getConfigRepoStatus().catch(() => null)
         const [loadedSettings, scanResult] = await Promise.all([
@@ -466,7 +555,7 @@ export default function App(): React.JSX.Element | null {
         if (refreshId === latestRefreshRef.current) setLoading(false)
       }
     },
-    [notify]
+    [invalidateCachedSyncPlan, notify]
   )
 
   useEffect(() => {
@@ -530,7 +619,11 @@ export default function App(): React.JSX.Element | null {
     tab === 'portable' || syncPlan !== null,
     configRevision,
     refreshAfterPortable,
-    restoringConfig || applyingSync || liveSyncState === 'syncing'
+    restoringConfig || applyingSync || liveSyncState === 'syncing',
+    {
+      onBeforeMutation: invalidateCachedSyncPlan,
+      onAppliedChanges: runProactiveSyncPreview
+    }
   )
 
   const handleManualRefresh = useCallback(async () => {
@@ -545,6 +638,7 @@ export default function App(): React.JSX.Element | null {
 
   const drainAutoSync = useCallback(async () => {
     if (syncRunningRef.current || manualPreviewOpenRef.current) return
+    invalidateCachedSyncPlan()
     syncRunningRef.current = true
     const run = (async () => {
       while (true) {
@@ -600,10 +694,11 @@ export default function App(): React.JSX.Element | null {
       syncRunningRef.current = false
       syncPromiseRef.current = null
     }
-  }, [clearSyncingTogglesUpToGen, notify, refresh])
+  }, [clearSyncingTogglesUpToGen, invalidateCachedSyncPlan, notify, refresh])
 
   const scheduleAutoSync = useCallback((): number | null => {
     if (settings?.autoSyncOnToggle === false || manualPreviewOpenRef.current) return null
+    invalidateCachedSyncPlan()
     syncGenRef.current += 1
     const gen = syncGenRef.current
     setLiveSyncState('syncing')
@@ -615,10 +710,20 @@ export default function App(): React.JSX.Element | null {
       void drainAutoSync()
     }, 250)
     return gen
-  }, [drainAutoSync, settings?.autoSyncOnToggle])
+  }, [drainAutoSync, invalidateCachedSyncPlan, settings?.autoSyncOnToggle])
 
   const handlePreviewSync = async (options?: { initialFilter?: PreviewFilter }): Promise<void> => {
-    if (planningSync) return
+    if (planningSync || proactivePlanningSync) return
+    const cached = cachedSyncPlanRef.current
+    if (cached) {
+      manualPreviewOpenRef.current = true
+      setSyncPreviewInitialFilter(options?.initialFilter ?? 'all')
+      setSyncPlan(cached)
+      if (tab === 'portable' && !portable.busy) {
+        void portable.run({ action: 'check' })
+      }
+      return
+    }
     setPlanningSync(true)
     try {
       // Serialize with any pending or in-flight auto-sync so the manual planId stays valid
@@ -664,6 +769,7 @@ export default function App(): React.JSX.Element | null {
     )
     if (actionable === 0 && !shouldPushPortable) return
 
+    invalidateCachedSyncPlan()
     setApplyingSync(true)
     try {
       let harnessResult: SyncApplyResult | undefined
@@ -814,6 +920,7 @@ export default function App(): React.JSX.Element | null {
 
   const handleToggleHarness = async (harnessId: string, enabled: boolean): Promise<void> => {
     if (pendingHarnesses.has(harnessId)) return
+    invalidateCachedSyncPlan()
     setPendingHarnesses((prev) => new Map(prev).set(harnessId, enabled))
 
     // Each save reads and rewrites the settings file, so keep rapid changes in order.
@@ -855,6 +962,7 @@ export default function App(): React.JSX.Element | null {
     conflictId: string,
     action: ConflictResolutionAction
   ): Promise<void> => {
+    invalidateCachedSyncPlan()
     try {
       const res = await window.api.resolveConflict(conflictId, action)
       await refresh()
@@ -893,6 +1001,7 @@ export default function App(): React.JSX.Element | null {
       const seq = ++toggleSeqRef.current
       const op: OptimisticToggleOp = { section, id, enabled }
 
+      invalidateCachedSyncPlan()
       pendingOptimisticRef.current.set(key, { ...op, seq })
       setScan((prev) => (prev ? applyOptimisticToggle(prev, op) : prev))
       syncingToggleMetaRef.current.set(key, { seq, targetSyncGen: null })
@@ -938,7 +1047,7 @@ export default function App(): React.JSX.Element | null {
         toggleQueueRef.current.delete(key)
       }
     },
-    [notify, refresh, scheduleAutoSync, syncSyncingToggleKeysState]
+    [invalidateCachedSyncPlan, notify, refresh, scheduleAutoSync, syncSyncingToggleKeysState]
   )
 
   const handleToggleSkillEnabled = (skillId: string, enabled: boolean): Promise<void> =>
@@ -1045,6 +1154,7 @@ export default function App(): React.JSX.Element | null {
     nextConfig: SectionGroupsConfig
   ): Promise<void> => {
     try {
+      invalidateCachedSyncPlan()
       const updated = await window.api.saveSectionGroups(section, nextConfig)
       setSettings(updated)
       setConfigRevision(value => value + 1)
@@ -1300,6 +1410,8 @@ export default function App(): React.JSX.Element | null {
             <SyncCtaButton
               label="Preview & Sync"
               loading={planningSync}
+              proactivePlanning={proactivePlanningSync}
+              cachedPlan={cachedSyncPlan}
               portableIndicator={portableIndicator}
               conflictCount={conflicts.length}
               onClick={() => void handlePreviewSync()}
@@ -1316,6 +1428,8 @@ export default function App(): React.JSX.Element | null {
             <SyncCtaButton
               label="Preview & Sync"
               loading={planningSync}
+              proactivePlanning={proactivePlanningSync}
+              cachedPlan={cachedSyncPlan}
               portableIndicator={portableIndicator}
               conflictCount={conflicts.length}
               onClick={() => void handlePreviewSync()}
@@ -1977,6 +2091,7 @@ export default function App(): React.JSX.Element | null {
             onSetIgnoredBatch={handleSetDiscoveredIgnoredBatch}
             onFixPluginConfig={async (pluginId) => {
               try {
+                invalidateCachedSyncPlan()
                 if (syncPromiseRef.current) await syncPromiseRef.current
                 const plan = await window.api.planSync()
                 const pluginItems = plan.items.filter(
@@ -2027,7 +2142,7 @@ export default function App(): React.JSX.Element | null {
             enableState={settings.portableEnableState !== false}
             onPickDirectory={handlePickCentralRoot}
             onPreview={handlePreviewSync}
-            planning={planningSync || restoringConfig || liveSyncState === 'syncing'}
+            planning={planningSync || proactivePlanningSync || restoringConfig || liveSyncState === 'syncing'}
           />
         )}
 

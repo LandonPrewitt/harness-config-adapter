@@ -598,7 +598,8 @@ async function testPortableIndicatorAndSyncPreview(win, evaluate, waitFor) {
     await waitFor(`${portableNav}.querySelector('[data-portable-out-of-sync]') === null`)
     assert.deepEqual(await evaluate(`window.api.getAppliedPlanIds()`), ['one-change-plan'])
 
-    // 3) Remote updates available (pull): inline Get updates refreshes sync preview plan in place
+    // 3) Remote updates available (pull): inline Get updates refreshes sync preview plan in place (no duplicate planSync)
+    await evaluate(`window.api.resetPlanSyncCallCount()`)
     await evaluate(`window.api.setPortableMode('pull', ${JSON.stringify(oneChangePlan)})`)
     await evaluate(`window.api.setSyncPlan(${JSON.stringify(emptyPlan)})`)
     await evaluate(`document.querySelector('[data-tour="preview-sync"]').click()`)
@@ -609,6 +610,7 @@ async function testPortableIndicatorAndSyncPreview(win, evaluate, waitFor) {
     await evaluate(`${getUpdatesBtn}.click()`)
     await waitFor(`${portableSection}?.getAttribute('data-sync-portable-status') === 'current'`)
     await waitFor(`${dialog}.textContent.includes('remote-skill') && ${dialog}.textContent.includes('Apply 1 Change')`)
+    assert.equal(await evaluate(`window.api.getPlanSyncCallCount()`), 2)
     await evaluate(`${dialog}.querySelector('[data-tour="preview-close"]').click()`)
     await waitFor(`!${dialog}`)
 
@@ -911,8 +913,179 @@ async function testLayout() {
   await testConfigRowIconStatus(win, evaluate, waitFor)
   await testSyncPreviewGrouping(win, evaluate, waitFor)
   await testPortableIndicatorAndSyncPreview(win, evaluate, waitFor)
+  await testProactiveSyncPreviewAfterPortableUpdates(win, evaluate, waitFor)
   await testConflictsRoutedToSyncPreview(win, evaluate, waitFor)
   await testRepoItemToggleLoading(evaluate, waitFor)
+}
+
+async function testProactiveSyncPreviewAfterPortableUpdates(win, evaluate, waitFor) {
+  const consoleErrors = []
+  const onConsole = (_event, level, message) => {
+    if (level >= 3) consoleErrors.push(message)
+  }
+  win.webContents.on('console-message', onConsole)
+  try {
+    const cta = `document.querySelector('[data-tour="preview-sync"]')`
+    const card = `document.querySelector('[aria-label="Portable Config"]')`
+    const dialog = `document.querySelector('[aria-label="Sync Preview"]')`
+    const twoChangePlan = {
+      planId: 'proactive-two-changes',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      items: [
+        {
+          id: 'create-remote-skill',
+          harnessId: 'claude-code',
+          harnessName: 'Claude Code',
+          kind: 'skill',
+          assetId: 'proactive-skill',
+          action: 'create',
+          reason: 'Link skill.',
+          targetPath: '/fixture/.claude/skills/proactive-skill'
+        },
+        {
+          id: 'update-remote-mcp',
+          harnessId: 'cursor',
+          harnessName: 'Cursor',
+          kind: 'mcp',
+          assetId: 'proactive-mcp',
+          action: 'update',
+          reason: 'Update MCP.',
+          targetPath: '/fixture/.cursor/mcp.json'
+        }
+      ],
+      conflicts: [],
+      summary: { toCreate: 1, toUpdate: 1, unchanged: 0, conflicts: 0 }
+    }
+    const oneChangePlan = {
+      planId: 'proactive-one-change',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      items: [
+        {
+          id: 'create-restored-skill',
+          harnessId: 'claude-code',
+          harnessName: 'Claude Code',
+          kind: 'skill',
+          assetId: 'restored-skill',
+          action: 'create',
+          reason: 'Link skill.',
+          targetPath: '/fixture/.claude/skills/restored-skill'
+        }
+      ],
+      conflicts: [],
+      summary: { toCreate: 1, toUpdate: 0, unchanged: 0, conflicts: 0 }
+    }
+    const upToDatePlan = {
+      planId: 'proactive-up-to-date',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      items: [
+        {
+          id: 'unchanged-skill',
+          harnessId: 'claude-code',
+          harnessName: 'Claude Code',
+          kind: 'skill',
+          assetId: 'already-synced',
+          action: 'unchanged',
+          reason: 'Up to date.',
+          targetPath: '/fixture/.claude/skills/already-synced'
+        }
+      ],
+      conflicts: [],
+      summary: { toCreate: 0, toUpdate: 0, unchanged: 1, conflicts: 0 }
+    }
+
+    // 1) Navigate to Portable Config with remote updates available, defer planSync to inspect running state
+    await evaluate(`window.api.resetPlanSyncCallCount()`)
+    await evaluate(`window.api.clearAppliedPlanIds()`)
+    await evaluate(`window.api.setPortableMode('pull')`)
+    await evaluate(`document.querySelector('[data-tour="nav-portable"]').click()`)
+    await waitFor(`document.querySelector('main h1')?.textContent === 'Portable Config'`)
+    const checkBtn = `${card}.querySelector('button[aria-label="Check for updates"]')`
+    const primaryBtn = label => `[...${card}.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(label)})`
+    if (await evaluate(`Boolean(${checkBtn}) && !${checkBtn}.disabled`)) {
+      await evaluate(`${checkBtn}.click()`)
+    }
+    await waitFor(`Boolean(${primaryBtn('Get updates')}) && !${primaryBtn('Get updates')}.disabled`)
+
+    await evaluate(`window.api.deferNextPlanSync()`)
+    await evaluate(`${primaryBtn('Get updates')}.click()`)
+
+    // 2) Once download completes, Preview & Sync disables and shows running state while planSync runs in background
+    await waitFor(`window.api.hasPendingPlanSync()`)
+    await waitFor(`${cta}.disabled === true && ${cta}.getAttribute('aria-busy') === 'true' && ${cta}.getAttribute('data-proactive-sync-state') === 'running'`)
+    assert.equal(await evaluate(`${cta}.textContent.includes('Checking sync')`), true)
+    assert.equal(await evaluate(`Boolean(${dialog})`), false, 'SyncPreviewModal must not pop open automatically')
+    assert.equal(await evaluate(`window.api.getPlanSyncCallCount()`), 1)
+
+    // 3) Resolve background planSync with 2 pending changes: button re-enables with pending badge
+    await evaluate(`window.api.resolveDeferredPlanSync(${JSON.stringify(twoChangePlan)})`)
+    await waitFor(`${cta}.disabled === false && ${cta}.getAttribute('data-proactive-sync-state') === 'changes-pending'`)
+    await waitFor(`${cta}.querySelector('[data-pending-sync-badge="2"]') !== null`)
+    assert.equal(await evaluate(`Boolean(${dialog})`), false)
+
+    // 4) Clicking Preview & Sync opens stored results immediately WITHOUT re-running planSync
+    await evaluate(`${cta}.click()`)
+    await waitFor(`Boolean(${dialog}) && ${dialog}.textContent.includes('proactive-skill') && ${dialog}.textContent.includes('Apply 2 Changes')`)
+    assert.equal(await evaluate(`window.api.getPlanSyncCallCount()`), 1)
+
+    // Closing without applying keeps the cached plan & pending indicator
+    await evaluate(`${dialog}.querySelector('[data-tour="preview-close"]').click()`)
+    await waitFor(`!${dialog}`)
+    assert.equal(await evaluate(`${cta}.querySelector('[data-pending-sync-badge="2"]') !== null`), true)
+    await evaluate(`${cta}.click()`)
+    await waitFor(`Boolean(${dialog}) && ${dialog}.textContent.includes('Apply 2 Changes')`)
+    assert.equal(await evaluate(`window.api.getPlanSyncCallCount()`), 1)
+
+    // 5) Applying sync clears the cached plan and badge so the next click runs a fresh planSync
+    const applyBtn = `[...${dialog}.querySelectorAll('button')].find(b => b.textContent.trim() === 'Apply 2 Changes')`
+    await waitFor(`Boolean(${applyBtn}) && !${applyBtn}.disabled`)
+    await evaluate(`${applyBtn}.click()`)
+    await waitFor(`!${dialog}`)
+    await waitFor(`${cta}.querySelector('[data-pending-sync-badge]') === null && ${cta}.getAttribute('data-proactive-sync-state') === 'idle'`)
+    assert.deepEqual(await evaluate(`window.api.getAppliedPlanIds()`), ['proactive-two-changes'])
+
+    await evaluate(`window.api.setSyncPlan(${JSON.stringify(upToDatePlan)})`)
+    await evaluate(`${cta}.click()`)
+    await waitFor(`Boolean(${dialog}) && ${dialog}.textContent.includes('Everything is up to date')`)
+    assert.equal(await evaluate(`window.api.getPlanSyncCallCount()`), 2)
+    await evaluate(`${dialog}.querySelector('[data-tour="preview-close"]').click()`)
+    await waitFor(`!${dialog}`)
+
+    // 6) Restore sources also triggers proactive preview, and Refresh from disk invalidates the cache & badge
+    await evaluate(`window.api.setPortableMode('restore', ${JSON.stringify(oneChangePlan)})`)
+    await evaluate(`${primaryBtn('Check for updates')}.click()`)
+    await waitFor(`Boolean(${primaryBtn('Restore sources')}) && !${primaryBtn('Restore sources')}.disabled`)
+    await evaluate(`${primaryBtn('Restore sources')}.click()`)
+    await waitFor(`${cta}.querySelector('[data-pending-sync-badge="1"]') !== null && ${cta}.getAttribute('data-proactive-sync-state') === 'changes-pending'`)
+    assert.equal(await evaluate(`window.api.getPlanSyncCallCount()`), 3)
+
+    await evaluate(`document.querySelector('button[aria-label="Refresh from disk"]').click()`)
+    await waitFor(`${cta}.querySelector('[data-pending-sync-badge]') === null && ${cta}.getAttribute('data-proactive-sync-state') === 'idle'`)
+    await evaluate(`${cta}.click()`)
+    await waitFor(`Boolean(${dialog})`)
+    assert.equal(await evaluate(`window.api.getPlanSyncCallCount()`), 4)
+    await evaluate(`${dialog}.querySelector('[data-tour="preview-close"]').click()`)
+    await waitFor(`!${dialog}`)
+
+    // 7) Proactive preview with zero pending changes shows no pending-changes badge and still opens from cache
+    await evaluate(`window.api.setPortableMode('pull', ${JSON.stringify(upToDatePlan)})`)
+    await evaluate(`${primaryBtn('Check for updates')}.click()`)
+    await waitFor(`Boolean(${primaryBtn('Get updates')}) && !${primaryBtn('Get updates')}.disabled`)
+    await evaluate(`${primaryBtn('Get updates')}.click()`)
+    await waitFor(`${cta}.disabled === false && ${cta}.getAttribute('data-proactive-sync-state') === 'up-to-date'`)
+    assert.equal(await evaluate(`${cta}.querySelector('[data-pending-sync-badge]')`), null)
+    assert.equal(await evaluate(`window.api.getPlanSyncCallCount()`), 5)
+
+    await evaluate(`${cta}.click()`)
+    await waitFor(`Boolean(${dialog}) && ${dialog}.textContent.includes('Everything is up to date')`)
+    assert.equal(await evaluate(`window.api.getPlanSyncCallCount()`), 5)
+    await evaluate(`${dialog}.querySelector('[data-tour="preview-close"]').click()`)
+    await waitFor(`!${dialog}`)
+
+    await evaluate(`window.api.setPortableMode(null)`)
+    assert.deepEqual(consoleErrors, [], `Expected zero console errors: ${consoleErrors.join('; ')}`)
+  } finally {
+    win.webContents.removeListener('console-message', onConsole)
+  }
 }
 
 async function testRepoItemToggleLoading(evaluate, waitFor) {
