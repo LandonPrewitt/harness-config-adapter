@@ -1687,8 +1687,10 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
                                       enabled={skill.enabled}
                                       removeTooltip="Remove from central skills"
                                       addTooltip="Add to central skills"
+                                      addingTooltip="Adding to central skills…"
+                                      removingTooltip="Removing from central skills…"
                                       onClick={() =>
-                                        void onToggleRepoSkill(
+                                        onToggleRepoSkill(
                                           repo.slug,
                                           skill.relativePath,
                                           skill.skillName,

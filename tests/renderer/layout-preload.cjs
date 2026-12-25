@@ -15,6 +15,9 @@ const openedUrls = []
 let mockSyncPlan = null
 let nextPlanAfterPull = null
 const resolvedConflicts = []
+let skillRepos = []
+let finishRepoSkillToggle
+let repoSkillToggleCalls = 0
 const harnesses = [
   ['zulu', 'Zulu Active', 'ide', true, true],
   ['bravo', 'Bravo Disabled', 'cli', true, false],
@@ -110,7 +113,35 @@ contextBridge.exposeInMainWorld('api', {
     }
   }),
   finishPortableEnableStateSave: ok => finishSave(ok),
-  scan: async () => ({ harnesses, skills, agents, instructions, repos: [], mcps, conflicts: scanConflicts, discoveredAssets, plugins, disabledPlugins, pluginRepos }),
+  scan: async () => ({ harnesses, skills, agents, instructions, repos: skillRepos, mcps, conflicts: scanConflicts, discoveredAssets, plugins, disabledPlugins, pluginRepos }),
+  setSkillRepos: next => {
+    skillRepos = next
+    repoSkillToggleCalls = 0
+  },
+  getRepoSkillToggleCalls: () => repoSkillToggleCalls,
+  setRepoSkillEnabled: (slug, relativePath, _skillName, enabled) => {
+    repoSkillToggleCalls += 1
+    return new Promise((resolve, reject) => {
+      finishRepoSkillToggle = ok => {
+        if (ok) {
+          skillRepos = skillRepos.map(repo =>
+            repo.slug !== slug
+              ? repo
+              : {
+                  ...repo,
+                  skills: repo.skills.map(skill =>
+                    skill.relativePath === relativePath ? { ...skill, enabled } : skill
+                  )
+                }
+          )
+          resolve()
+        } else {
+          reject(new Error('Could not toggle repo skill.'))
+        }
+      }
+    })
+  },
+  finishRepoSkillToggle: ok => finishRepoSkillToggle(ok),
   setScanConflicts: next => {
     scanConflicts = next
   },

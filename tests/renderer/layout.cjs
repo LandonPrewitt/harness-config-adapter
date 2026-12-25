@@ -912,6 +912,57 @@ async function testLayout() {
   await testSyncPreviewGrouping(win, evaluate, waitFor)
   await testPortableIndicatorAndSyncPreview(win, evaluate, waitFor)
   await testConflictsRoutedToSyncPreview(win, evaluate, waitFor)
+  await testRepoItemToggleLoading(evaluate, waitFor)
+}
+
+async function testRepoItemToggleLoading(evaluate, waitFor) {
+  await evaluate(`window.api.setSkillRepos([{
+    slug: 'demo-repo',
+    remoteUrl: 'https://github.com/example/demo-repo',
+    branch: 'main',
+    commitShort: 'abc1234',
+    localPath: '/fixture/repos/demo-repo',
+    skills: [{
+      skillName: 'impeccable',
+      relativePath: '.agents/skills/impeccable',
+      description: 'Demo repo skill',
+      enabled: false
+    }]
+  }])`)
+  await evaluate(`document.querySelector('[data-tour="nav-skills"]').click()`)
+  await waitFor(`document.querySelector('main h1')?.textContent === 'Skills'`)
+  await evaluate(`document.querySelector('button[aria-label="Refresh from disk"]').click()`)
+  const gitReposTab = `[...document.querySelectorAll('main button')].find(b => b.textContent.trim() === 'Git Repos (1)')`
+  await waitFor(`Boolean(${gitReposTab})`)
+  await evaluate(`${gitReposTab}.click()`)
+  const repoHeader = `[...document.querySelectorAll('main [role="button"]')].find(el => el.textContent.includes('demo-repo'))`
+  await waitFor(`Boolean(${repoHeader})`)
+  await evaluate(`${repoHeader}.click()`)
+
+  const addButton = `document.querySelector('main button[aria-label="Add to central skills"]')`
+  await waitFor(`Boolean(${addButton})`)
+  await evaluate(`${addButton}.click()`)
+
+  const addingButton = `document.querySelector('main button[data-pending-action="adding"]')`
+  await waitFor(`Boolean(${addingButton}) && ${addingButton}.getAttribute('aria-busy') === 'true' && ${addingButton}.disabled && Boolean(${addingButton}.querySelector('.animate-spin'))`)
+  assert.equal(await evaluate(`${addingButton}.getAttribute('aria-label')`), 'Adding to central skills…')
+  // Duplicate click while loading is ignored
+  await evaluate(`${addingButton}.click()`)
+  assert.equal(await evaluate(`window.api.getRepoSkillToggleCalls()`), 1)
+
+  await evaluate(`window.api.finishRepoSkillToggle(true)`)
+  const removeButton = `document.querySelector('main button[aria-label="Remove from central skills"]')`
+  await waitFor(`Boolean(${removeButton}) && !${removeButton}.disabled && !document.querySelector('main button[data-pending-action]')`)
+
+  // Failed toggle cleanly clears spinner and keeps previous state
+  await evaluate(`${removeButton}.click()`)
+  const removingButton = `document.querySelector('main button[data-pending-action="removing"]')`
+  await waitFor(`Boolean(${removingButton}) && ${removingButton}.getAttribute('aria-busy') === 'true' && Boolean(${removingButton}.querySelector('.animate-spin'))`)
+  await evaluate(`window.api.finishRepoSkillToggle(false)`)
+  await waitFor(`Boolean(${removeButton}) && !${removeButton}.disabled && !document.querySelector('main button[data-pending-action]')`)
+
+  await evaluate(`window.api.setSkillRepos([])`)
+  await evaluate(`document.querySelector('button[aria-label="Refresh from disk"]').click()`)
 }
 
 app.whenReady().then(testLayout).then(() => app.exit(0), error => {

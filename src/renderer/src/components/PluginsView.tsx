@@ -1487,8 +1487,10 @@ export const PluginsView: React.FC<PluginsViewProps> = ({
                                       enabled={plugin.enabled}
                                       removeTooltip="Remove from central plugins"
                                       addTooltip="Add to central plugins"
+                                      addingTooltip="Adding to central plugins…"
+                                      removingTooltip="Removing from central plugins…"
                                       onClick={() =>
-                                        void onToggleRepoPlugin(
+                                        onToggleRepoPlugin(
                                           repo.slug,
                                           plugin.relativePath,
                                           plugin.pluginName,
