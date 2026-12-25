@@ -170,8 +170,8 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
         title: isRepo ? 'Unlink skill?' : 'Delete skill?',
         description: isRepo ? (
           <>
-            Remove <strong>{skill.displayName}</strong> from your central skills. It will remain
-            in{' '}
+            Remove <strong>{skill.displayName}</strong> from your central skills and synced
+            harnesses. It will remain in{' '}
             {skill.repoSlug ? (
               <>
                 the <strong>{skill.repoSlug}</strong> repository
@@ -183,8 +183,8 @@ export const SkillsView: React.FC<SkillsViewProps> = ({
           </>
         ) : (
           <>
-            Permanently delete skill <strong>{skill.displayName}</strong> from your central skills
-            folder.
+            Permanently delete <strong>{skill.displayName}</strong> from your central skills and
+            remove its synced links and copies from harnesses.
           </>
         ),
         confirmLabel: isRepo ? 'Unlink' : 'Delete',

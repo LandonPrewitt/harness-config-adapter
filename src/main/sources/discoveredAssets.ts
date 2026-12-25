@@ -4,7 +4,14 @@ import path from 'node:path'
 import { readServers } from '../../core/formats'
 import { detectHarnesses } from '../../core/harnesses/detect'
 import { fromNative } from '../../core/harnesses/mcp'
-import { fingerprint, linkSkill, resolveSkill } from '../../core/linking'
+import {
+  fingerprint,
+  isPathInsideDir,
+  linkSkill,
+  realpathWithMissingTail,
+  resolveSkill,
+  resolveSymlinkDestinations
+} from '../../core/linking'
 import { inspectCentralAgentLink } from '../../core/sync/agents'
 import { digest, openState } from '../../core/state/store'
 import { runResolveConflict } from '../../core'
@@ -186,10 +193,22 @@ export async function discoverExternalAssets(
   const ownership = await openState(scan.centralRoot).catch(() => undefined)
   const state = ownership ?? { entries: {} as Record<string, { managed?: string; ignored?: string }> }
 
-  const centralSkillsReal = await safeRealpath(path.join(scan.centralRoot, 'skills'))
-  const centralSourcesReal = await safeRealpath(path.join(scan.centralRoot, '.sources'))
-  const centralPluginsReal = await safeRealpath(path.join(scan.centralRoot, 'plugins'))
-  const centralPluginSourcesReal = await safeRealpath(path.join(scan.centralRoot, '.plugin-sources'))
+  const centralSkillsReal = await realpathWithMissingTail(path.join(scan.centralRoot, 'skills'))
+  const centralDisabledSkillsReal = await realpathWithMissingTail(
+    path.join(scan.centralRoot, '.disabled', 'skills')
+  )
+  const centralSourcesReal = await realpathWithMissingTail(path.join(scan.centralRoot, '.sources'))
+  const centralPluginsReal = await realpathWithMissingTail(path.join(scan.centralRoot, 'plugins'))
+  const centralPluginSourcesReal = await realpathWithMissingTail(
+    path.join(scan.centralRoot, '.plugin-sources')
+  )
+  const centralSkillLinkRoots = [
+    centralSkillsReal,
+    centralDisabledSkillsReal,
+    centralSourcesReal,
+    centralPluginsReal,
+    centralPluginSourcesReal
+  ]
   const centralSkillIds = new Set(scan.skills.map((s) => s.id.toLowerCase()))
   const centralMcpIds = new Set(scan.mcps.map((m) => m.id))
   const centralInstructionFiles = new Set<string>()
@@ -235,14 +254,12 @@ export async function discoverExternalAssets(
 
           const isSymlink = stat.isSymbolicLink()
           if (isSymlink) {
-            const targetReal = await safeRealpath(fullPath)
-            if (
-              isInsideDir(targetReal, centralSkillsReal) ||
-              isInsideDir(targetReal, centralSourcesReal) ||
-              isInsideDir(targetReal, centralPluginsReal) ||
-              isInsideDir(targetReal, centralPluginSourcesReal)
-            ) {
-              // Already linked to central store (local skill, .sources repo skill, or bundled plugin skill)
+            const linkTargets = await resolveSymlinkDestinations(fullPath)
+            const pointsInsideCentral = linkTargets.some((target) =>
+              centralSkillLinkRoots.some((rootDir) => isPathInsideDir(target, rootDir))
+            )
+            if (pointsInsideCentral) {
+              // Already linked to central store (local skill, disabled skill, .sources repo skill, or bundled plugin skill)
               continue
             }
           } else if (!stat.isDirectory()) {

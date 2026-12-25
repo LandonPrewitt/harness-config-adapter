@@ -1,6 +1,11 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
+import {
+  cleanupDeletedCentralSkill,
+  collectCentralSkillTargetPaths
+} from '../../core/linking/cleanup'
+import type { CustomHarnessDefinition } from '../../shared/ipc'
 import { safeSyncConfigManifest } from './configManifest'
 import { parseSkillFrontmatter } from './gitSources'
 
@@ -397,8 +402,13 @@ export async function saveSkillMarkdown(
   await fs.writeFile(targetPath, content, 'utf8')
 }
 
-export async function deleteCentralSkill(centralRoot: string, skillId: string): Promise<void> {
+export async function deleteCentralSkill(
+  centralRoot: string,
+  skillId: string,
+  options?: { customHarnesses?: CustomHarnessDefinition[] }
+): Promise<void> {
   const cleanId = validateSkillId(skillId)
+  const expectedTargets = await collectCentralSkillTargetPaths(centralRoot, cleanId)
   let removedSymlink = false
   for (const targetPath of [
     path.join(centralRoot, 'skills', cleanId),
@@ -414,6 +424,12 @@ export async function deleteCentralSkill(centralRoot: string, skillId: string): 
       await fs.rm(targetPath, { recursive: true, force: true })
     }
   }
+  await cleanupDeletedCentralSkill(
+    centralRoot,
+    cleanId,
+    expectedTargets,
+    options?.customHarnesses
+  )
   if (removedSymlink) {
     await safeSyncConfigManifest(centralRoot)
   }

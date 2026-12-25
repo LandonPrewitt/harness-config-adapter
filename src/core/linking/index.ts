@@ -1,6 +1,79 @@
 ﻿import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+
+export function stripWindowsExtendedPrefix(
+  filePath: string,
+  platform: NodeJS.Platform = process.platform
+): string {
+  if (platform !== 'win32') return filePath
+  if (filePath.startsWith('\\\\?\\UNC\\')) return '\\\\' + filePath.slice(8)
+  if (filePath.startsWith('\\\\?\\')) return filePath.slice(4)
+  return filePath
+}
+
+export function normalizeComparablePath(
+  filePath: string,
+  platform: NodeJS.Platform = process.platform
+): string {
+  const resolved = resolve(stripWindowsExtendedPrefix(filePath, platform))
+  return platform === 'win32' ? resolved.toLowerCase() : resolved
+}
+
+export function isPathInsideDir(
+  childPath: string,
+  parentDir: string,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  const rel = relative(
+    normalizeComparablePath(parentDir, platform),
+    normalizeComparablePath(childPath, platform)
+  )
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
+}
+
+export async function realpathWithMissingTail(targetPath: string): Promise<string> {
+  const resolved = resolve(stripWindowsExtendedPrefix(targetPath))
+  const direct = await fs.realpath(resolved).catch(() => undefined)
+  if (direct) return stripWindowsExtendedPrefix(direct)
+  const tail: string[] = []
+  let current = resolved
+  while (true) {
+    const parent = dirname(current)
+    if (parent === current) return resolved
+    tail.unshift(basename(current))
+    current = parent
+    const realParent = await fs.realpath(current).catch(() => undefined)
+    if (realParent) {
+      return join(stripWindowsExtendedPrefix(realParent), ...tail)
+    }
+  }
+}
+
+export async function resolveSymlinkDestinations(linkPath: string): Promise<string[]> {
+  const rawLink = await fs.readlink(linkPath).catch(() => undefined)
+  if (!rawLink) return []
+  const cleaned = stripWindowsExtendedPrefix(rawLink)
+  const rawDestinations = new Set<string>()
+  if (isAbsolute(cleaned)) {
+    rawDestinations.add(resolve(cleaned))
+  } else {
+    rawDestinations.add(resolve(dirname(linkPath), cleaned))
+    const realParent = await fs.realpath(dirname(linkPath)).catch(() => undefined)
+    if (realParent) {
+      rawDestinations.add(resolve(stripWindowsExtendedPrefix(realParent), cleaned))
+    }
+  }
+  const results = new Set<string>(rawDestinations)
+  for (const dest of rawDestinations) {
+    results.add(await realpathWithMissingTail(dest))
+  }
+  const directReal = await fs.realpath(linkPath).catch(() => undefined)
+  if (directReal) {
+    results.add(stripWindowsExtendedPrefix(directReal))
+  }
+  return Array.from(results)
+}
 
 type Inspection = {
   action: 'create' | 'update' | 'unchanged' | 'conflict'

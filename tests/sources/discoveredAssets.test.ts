@@ -445,4 +445,85 @@ describe('discoverExternalAssets & importDiscoveredAsset', () => {
     expect((await fs.lstat(topLevelLink)).isSymbolicLink()).toBe(true)
     expect(await fs.realpath(topLevelLink)).toBe(await fs.realpath(centralSkillDir))
   })
+
+  it('ignores dangling symlinks pointing inside centralRoot while still reporting external symlinks outside centralRoot', async () => {
+    const tmp = await makeTempDir()
+    const centralRoot = path.join(tmp, '.agents')
+    await ensureCentralRoot(centralRoot)
+
+    const claudeSkills = path.join(tmp, '.claude', 'skills')
+    await fs.mkdir(claudeSkills, { recursive: true })
+
+    // 1. Dangling symlink pointing to a removed skill inside centralRoot/skills
+    const deletedCentralSkill = path.join(centralRoot, 'skills', 'orphan-central')
+    await fs.mkdir(deletedCentralSkill, { recursive: true })
+    const danglingCentralLink = path.join(claudeSkills, 'orphan-central')
+    await fs.symlink(
+      deletedCentralSkill,
+      danglingCentralLink,
+      process.platform === 'win32' ? 'junction' : 'dir'
+    )
+    await fs.rm(deletedCentralSkill, { recursive: true, force: true })
+
+    // 2. Valid external symlink pointing outside centralRoot
+    const externalSkill = path.join(tmp, 'external-repo', 'ext-valid')
+    await fs.mkdir(externalSkill, { recursive: true })
+    await fs.writeFile(
+      path.join(externalSkill, 'SKILL.md'),
+      '---\nname: ext-valid\ndescription: External repo skill\n---\n\n# External\n',
+      'utf8'
+    )
+    const validExternalLink = path.join(claudeSkills, 'ext-valid')
+    await fs.symlink(
+      externalSkill,
+      validExternalLink,
+      process.platform === 'win32' ? 'junction' : 'dir'
+    )
+
+    // 3. Dangling external symlink pointing outside centralRoot
+    const deletedExternalSkill = path.join(tmp, 'external-repo', 'ext-dangling')
+    await fs.mkdir(deletedExternalSkill, { recursive: true })
+    const danglingExternalLink = path.join(claudeSkills, 'ext-dangling')
+    await fs.symlink(
+      deletedExternalSkill,
+      danglingExternalLink,
+      process.platform === 'win32' ? 'junction' : 'dir'
+    )
+    await fs.rm(deletedExternalSkill, { recursive: true, force: true })
+
+    const scan: ScanResult = {
+      centralRoot,
+      platform: process.platform,
+      harnesses: [
+        {
+          id: 'claude-code',
+          name: 'Claude Code',
+          category: 'cli',
+          detected: true,
+          enabled: true,
+          skillsPath: claudeSkills,
+          mcpFormat: 'mcpServers-json',
+          usesNativeAgentsDir: false,
+          existingSkillCount: 1,
+          existingMcpCount: 0,
+          syncedSkillCount: 0,
+          conflictCount: 0
+        }
+      ],
+      skills: [],
+      mcps: [],
+      repos: [],
+      conflicts: [],
+      scannedAt: new Date().toISOString()
+    }
+
+    const discovered = await discoverExternalAssets(scan)
+    const skillIds = discovered.filter((d) => d.kind === 'skill').map((d) => d.assetId)
+    expect(skillIds).not.toContain('orphan-central')
+    expect(skillIds).toEqual(['ext-dangling', 'ext-valid'])
+    expect(discovered.find((d) => d.assetId === 'ext-dangling')?.description).toBe(
+      'External symlink (outside central store)'
+    )
+    expect(discovered.find((d) => d.assetId === 'ext-valid')?.isSymlink).toBe(true)
+  })
 })

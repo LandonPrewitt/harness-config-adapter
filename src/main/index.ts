@@ -358,7 +358,12 @@ function registerIpcHandlers(): void {
     changeCentral(root => setSkillEnabled(root, skillId, enabled)))
 
   ipcMain.handle('skills:delete', (_e, skillId: string) =>
-    changeCentral(root => deleteCentralSkill(root, skillId)))
+    changeBetweenScans(async () => {
+      const settings = await loadSettings()
+      return deleteCentralSkill(settings.centralRoot, skillId, {
+        customHarnesses: settings.customHarnesses
+      })
+    }))
 
   // Modular global instructions
   ipcMain.handle('instructions:create', async (_e, input: { name: string; content: string }) => {
